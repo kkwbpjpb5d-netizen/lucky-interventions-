@@ -366,3 +366,22 @@ alter table public.jobs add column if not exists entrepot text not null default 
 alter table public.settings add column if not exists copies jsonb not null default '{}'::jsonb;
 -- Tarifs par type de bon : {"metro":{"z1":..,"z2":..,"z3":..,"taux":66,"km":..},"lucky":{...}}
 alter table public.settings add column if not exists tarifs jsonb not null default '{}'::jsonb;
+
+-- Préfactures : lisibles et modifiables UNIQUEMENT par le bureau (les techniciens ne voient jamais les prix)
+create table if not exists public.prefactures (
+  bon_id uuid primary key references public.bons (id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  status text not null default 'brouillon' check (status in ('brouillon', 'prete', 'exportee')),
+  numero text not null default '',
+  updated_at timestamptz not null default now()
+);
+revoke all on public.prefactures from anon;
+grant select, insert, update, delete on public.prefactures to authenticated;
+alter table public.prefactures enable row level security;
+drop policy if exists "prefactures_bureau" on public.prefactures;
+create policy "prefactures_bureau" on public.prefactures for all to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
+-- Informations de facturation de l'entreprise (SIRET, TVA, IBAN…)
+alter table public.settings add column if not exists societe jsonb not null default '{}'::jsonb;
+

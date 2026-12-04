@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0130';
+const APPV='20261205.0230';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -85,7 +85,7 @@ async function loadAll(){
   ]);
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
   ME=PROF.find(p=>p.id===ME.id)||ME;
-  await loadCat();
+  await loadCat();await loadPF();
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -125,13 +125,14 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
 function chrome(){
-  const v=V==='bon'?'bons':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
-  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS]:VIEWS;
+  const v=V==='bon'?'bons':V==='pf'?'pfs':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
+  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1]]:VIEWS;
   const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
-  const bbtns=list.map(([k,l,sh])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${sh||l}</button>`).join('');
+  const blist=list.filter(x=>!x[3]);
+  const bbtns=blist.map(([k,l,sh])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${sh||l}</button>`).join('');
   $('nav').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
   $('bot').innerHTML=bbtns;
-  $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
+  $('bot').style.gridTemplateColumns=`repeat(${blist.length},minmax(0,1fr))`;
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span>${isB()?`<button type="button" class="gear" data-go="reglages" aria-label="Réglages" title="Réglages">⚙</button>`:''}<button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
@@ -155,7 +156,7 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():'';
+  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():'';
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -410,7 +411,7 @@ function vBon(){
   const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan');
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
   return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
-  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
+  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
@@ -548,7 +549,7 @@ function vBons(){
   if(ftech)list=list.filter(b=>b.tech_id===ftech);
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
-  return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row"><button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
+  return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
   ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
@@ -885,7 +886,9 @@ function catPick(target){
   const i=$('catq');i.focus();i.oninput=()=>{$('catres').innerHTML=catList(i.value,'data-pick')};
 }
 function addFromCat(code){
-  const b=bon(cur),c=catOf(code);if(!b||!c||locked(b))return;
+  const b=bon(cur),c=catOf(code);
+  if(catFor==='pf'){const b0=bon(cur);if(b0&&c){const P=PRIX[c.code];pfDoc(b0).lines.push({ref:c.code,des:c.designation,q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});pfSave(b0);toast('Ajouté : '+c.designation.slice(0,40))}return}
+  if(!b||!c||locked(b))return;
   if(catFor==='prod'){const ix=b.liv.produits.findIndex(p=>!p.nom&&!p.code);const p=Object.assign(blankProd(),{nom:c.designation,code:c.code});if(ix>=0)b.liv.produits[ix]=p;else b.liv.produits.push(p)}
   else b.lignes.push({code:c.code,ref:c.code,des:c.designation,q:'1',pu:''});
   touchBon();toast('Ajouté : '+c.designation.slice(0,40));
@@ -953,6 +956,9 @@ function vReglages(){
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
   <div class="sheetf"><div class="side">CATALOGUE</div><div class="sec"><p style="margin:0 0 10px">${CAT.length} article${CAT.length>1?'s':''} : les techniciens voient les références et les désignations, <b>jamais les prix</b>.</p><button type="button" class="btn-k" data-go="catalogue">Ouvrir le catalogue</button></div></div>
+  <div class="sheetf"><div class="side">FACTURATION</div><div class="sec"><p style="margin:0 0 10px">Informations de l'entreprise reprises sur les préfactures et dans les fichiers de facturation électronique.</p>
+   <div class="grid">${[['nom','Raison sociale'],['forme','Forme juridique et capital (ex. SAS au capital de 1 000 €)'],['siret','SIRET'],['tva','N° de TVA intracommunautaire (FR…)'],['adresse','Adresse'],['cp','Code postal'],['ville','Ville'],['email','Email de facturation'],['tel','Téléphone'],['iban','IBAN'],['bic','BIC'],['delai','Délai de paiement (jours)']].map(([k,l])=>`<label class="f">${l}<input data-soc="${k}" value="${esc(SOC()[k]??(k==='nom'?CO.name:k==='delai'?'30':''))}"></label>`).join('')}</div>
+   <div class="grid" style="margin-top:10px">${[['penalites','Mention pénalités de retard','pmd'],['recouvrement','Mention indemnité de recouvrement (40 €)','pmt'],['escompte','Mention escompte','aab']].map(([k,l,m])=>`<label class="f">${l}<textarea data-soc="${k}" rows="2">${esc(pfMentions()[m])}</textarea></label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><p style="margin:0 0 10px">Métro et Lucky ne sont pas facturés pareil : chaque bon prend les tarifs de son type (bon Métro → tarifs Métro, bon SAV Lucky → tarifs Lucky). Montants en € HT.</p>
    <div class="tgrid"><div></div><b>Métro</b><b>Lucky</b>
    ${[['z1','Forfait diagnostic zone 1'],['z2','Forfait diagnostic zone 2'],['z3','Forfait diagnostic zone 3'],['taux',"Taux horaire main d'œuvre"],['km','Hors zone : prix au km']].map(([k,l])=>`<span>${l}</span>${['metro','lucky'].map(t=>`<input data-tarif="${t}|${k}" value="${esc(S.tarifs&&S.tarifs[t]&&S.tarifs[t][k]!=null?S.tarifs[t][k]:S[k])}" inputmode="decimal" aria-label="${l} ${t==='metro'?'Métro':'Lucky'}">`).join('')}`).join('')}
@@ -1071,10 +1077,129 @@ async function plMail(mode,ids,ent){
 
 function plBtn(){const b=document.querySelector('[data-act=plsend]');if(!b)return;const P=plLoad();const n=plDates().reduce((s,d)=>s+plRows(d).filter(r=>r.client_id||r.cq.trim()).length,0);b.disabled=!(P.tech&&n);b.textContent=`Envoyer le programme${P.tech?' de '+tname(P.tech):''} (${n} intervention${n>1?'s':''})`}
 
+/* ========= Préfacturation (bureau) ========= */
+// Les préfactures sont dans une table lisible UNIQUEMENT par le bureau : les techniciens ne voient jamais les prix.
+let PF={};
+const PFK=['lucky','lrms','metro'];
+const PFST={brouillon:'À vérifier',prete:'Prête',exportee:'Transmise'};
+const UNITS=[['U','Unité','C62'],['h','Heure','HUR'],['km','Km','KMT'],['forfait','Forfait','C62']];
+const SOC=()=>S.societe&&typeof S.societe==='object'?S.societe:{};
+async function loadPF(){PF={};if(!isB())return;const {data,error}=await sb.from('prefactures').select('*');if(!error)data.forEach(r=>PF[r.bon_id]=r)}
+const r2=x=>Math.round((num(x)+Number.EPSILON)*100)/100;
+function pfGen(b){
+  const L=[];const tv=num(S.tva)||20;const cat=c=>CAT.find(x=>x.code===c);
+  if(b.kind==='lrms'){
+    b.liv.produits.filter(p=>p.nom.trim()).forEach(p=>{const st=[p.livre==='oui'?'livré':'',p.racc==='oui'?'raccordé':'',p.serv==='oui'?'mis en service':'',p.expl==='oui'?'explication fonctionnement':''].filter(Boolean).join(', ');
+      L.push({ref:p.code||'',des:p.nom+(st?' ('+st+')':''),q:1,unit:'U',pu:p.code&&PRIX[p.code]?num(PRIX[p.code].prix_ht):0,tva:p.code&&cat(p.code)?num(cat(p.code).tva):tv})});
+    if(b.liv.fourniture.trim())L.push({ref:'',des:'Fourniture : '+b.liv.fourniture.trim(),q:1,unit:'U',pu:0,tva:tv});
+  }else{
+    b.lignes.forEach(l=>L.push({ref:l.code||l.ref||'',des:l.des||'',q:num(l.q),unit:l.code&&cat(l.code)&&/h/i.test(cat(l.code).unite)?'h':'U',pu:r2(lpu(l)),tva:l.code&&cat(l.code)?num(cat(l.code).tva):tv}));
+    if(b.diag)L.push({ref:'DIAG-'+b.diag,des:'Forfait diagnostic '+b.diag.replace('Z','zone '),q:1,unit:'forfait',pu:tf(b.kind,b.diag.toLowerCase()),tva:tv});
+    if(b.horsZone&&num(b.km))L.push({ref:'KM',des:'Déplacement hors zone',q:num(b.km),unit:'km',pu:tf(b.kind,'km'),tva:tv});
+    if(num(b.temps))L.push({ref:'MO',des:"Main d'œuvre"+(b.mat.design?' – '+b.mat.design:''),q:num(b.temps),unit:'h',pu:num(b.taux)||tf(b.kind,'taux'),tva:tv});
+  }
+  return L;
+}
+function pfNew(b){
+  const c=client(b.client_id)||{};const d=iso(today());const dl=num(SOC().delai)||30;
+  const ref=b.kind==='metro'?[b.metro.num&&'Bon Métro '+b.metro.num,b.metro.dossier&&'Dossier SAV '+b.metro.dossier].filter(Boolean).join(' – '):b.kind==='lrms'?(b.liv.metroDe?'Métro de '+b.liv.metroDe:''):'';
+  const note=b.kind==='lrms'?`Livraison / installation du ${fd(b.date)} – rapport LRMS N° ${nb(b.num)}`:`Intervention du ${fd(b.date)} – bon N° ${nb(b.num)}${b.mat.design?' – '+[b.mat.design,b.mat.marque].filter(Boolean).join(' '):''}${b.mat.travaux?'\nTravaux : '+b.mat.travaux:''}`;
+  return {numero:'PF-'+nb(b.num),date:d,echeance:iso(addD(parse(d),dl)),livraison:b.date,ref,note,acompte:num(b.acompte),
+    buyer:{client_id:b.client_id||'',rs:b.cli.rs||c.rs||'',adresse:b.cli.adresse||c.adresse||'',cp:b.cli.cp||c.cp||'',ville:b.cli.ville||c.ville||'',siret:c.siret||'',tva:'',email:c.email||''},
+    lines:pfGen(b)};
+}
+function pfTot(D){
+  const lines=D.lines.map(l=>({...l,tot:r2(num(l.q)*num(l.pu))}));
+  const ht=r2(lines.reduce((s,l)=>s+l.tot,0));const by={};
+  lines.forEach(l=>{const k=String(num(l.tva));by[k]=(by[k]||0)+l.tot});
+  const taxes=Object.entries(by).map(([rate,base])=>({rate:num(rate),base:r2(base),amount:r2(base*num(rate)/100)}));
+  const tva=r2(taxes.reduce((s,t)=>s+t.amount,0));const ttc=r2(ht+tva);const ac=r2(D.acompte);
+  return {lines,ht,taxes,tva,ttc,acompte:ac,net:r2(ttc-ac)};
+}
+function vPfs(){
+  if(!isB())return '<p>Réservé au bureau.</p>';
+  const list=BN.filter(b=>PFK.includes(b.kind)&&b.status!=='brouillon').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const soc=SOC();
+  return `<div class="head"><div><h1>Préfacturation</h1><p>Rapports SAV Lucky, LRMS et Métro envoyés : vérifiez chaque préfacture, puis exportez-la vers votre logiciel ou votre plateforme de facturation électronique.</p></div>
+  <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
+  ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>Type</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
+  ${list.map(b=>{const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `<tr class="click" data-pf="${b.id}"><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Type">${esc(kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="7" class="free">Aucun rapport SAV Lucky, LRMS ou Métro envoyé pour l\'instant.</td></tr>'}
+  </tbody></table></div>`;
+}
+function pfDoc(b){if(!PF[b.id])PF[b.id]={bon_id:b.id,data:pfNew(b),status:'brouillon',_new:true};return PF[b.id].data}
+function vPf(){
+  const b=bon(cur);if(!b||!isB())return '<p>Introuvable.</p>';
+  const D=pfDoc(b);const p=PF[b.id];const T=pfTot(D);const soc=SOC();const B=D.buyer;
+  const I=(l,k,o={})=>`<label class="f">${l}<input data-pfh="${k}" value="${esc(k.split('.').reduce((a,x)=>a&&a[x],D)??'')}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''}></label>`;
+  const miss=[!soc.siret&&'SIRET de l\'entreprise',!soc.tva&&'n° de TVA de l\'entreprise',!B.rs&&'nom du client facturé',!B.siret&&'SIRET du client (obligatoire en facturation électronique entre entreprises)',!D.lines.length&&'au moins une ligne',D.lines.some(l=>!num(l.pu))&&'un prix sur chaque ligne'].filter(Boolean);
+  return `<div class="head"><div><button type="button" data-go="pfs" style="margin-bottom:8px">← Préfacturation</button><h1>Préfacture ${esc(D.numero)}</h1><p>${esc(kname(b.kind))} N° ${nb(b.num)} du ${fd(b.date)} · ${esc(tname(b.tech_id)||'')} · <button type="button" data-bon="${b.id}" class="lnk">ouvrir le rapport</button></p></div>
+   <div class="row"><span class="sv" id="sv"></span><select id="pfst" aria-label="État">${Object.entries(PFST).map(([k,l])=>`<option value="${k}" ${p.status===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
+  ${!p._new?'':'<p class="note">Préfacture préparée automatiquement à partir du rapport : vérifiez-la, elle est enregistrée dès la première modification.</p>'}
+  ${miss.length?`<p class="mailko">À compléter avant l'export : ${esc(miss.join(', '))}.</p>`:''}
+  <div class="sheetf"><div class="side">FACTURE</div><div class="sec"><div class="grid">${I('N° de facture','numero')}${I('Date de facture','date',{type:'date'})}${I('Date d\'échéance','echeance',{type:'date'})}${I('Date de la prestation','livraison',{type:'date'})}${I('Référence client / commande (n° de bon Métro, dossier…)','ref')}</div></div></div>
+  <div class="sheetf"><div class="side">CLIENT</div><div class="sec">
+   <div class="csearch"><label class="f" for="pfq">Facturer à (par défaut le client du rapport ; pour un LRMS, ce peut être Métro)</label><input type="search" id="pfq" autocomplete="off" placeholder="🔎 Chercher une autre fiche client"><div id="pfres" class="cres"></div></div>
+   <div class="grid" style="margin-top:8px">${I('Raison sociale','buyer.rs')}${I('Adresse','buyer.adresse')}${I('Code postal','buyer.cp',{im:'numeric'})}${I('Ville','buyer.ville')}${I('SIRET','buyer.siret',{im:'numeric'})}${I('N° de TVA intracommunautaire','buyer.tva')}${I('Email de facturation','buyer.email',{type:'email'})}</div></div></div>
+  <div class="sheetf"><div class="side">LIGNES</div><div class="sec"><div class="scroll"><table class="pft"><thead><tr><th>Réf.</th><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>TVA %</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
+   ${T.lines.map((l,i)=>`<tr><td><input data-pfl="${i}.ref" value="${esc(l.ref)}" aria-label="Référence"></td><td><input data-pfl="${i}.des" value="${esc(l.des)}" aria-label="Désignation"></td><td><input data-pfl="${i}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-pfl="${i}.unit" aria-label="Unité">${UNITS.map(([k,lb])=>`<option value="${k}" ${l.unit===k?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-pfl="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n${num(l.pu)?'':' warn'}" aria-label="Prix unitaire HT"></td><td><input data-pfl="${i}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-pflt="${i}">${eur(l.tot)}</td><td><button type="button" data-pfdel="${i}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
+   </tbody></table></div>
+   <div class="row" style="margin-top:8px"><button type="button" data-act="pfadd">+ Ligne</button><button type="button" data-act="pfcat" class="btn-k">+ Depuis le catalogue</button><button type="button" data-act="pfregen">↺ Recalculer depuis le rapport</button></div>
+   <div class="tot" id="pftot" style="margin-top:12px">${pfTotHtml(T)}</div>
+   <label class="f" style="margin-top:10px">Mention / description (apparaît sur la facture)<textarea data-pfh="note" rows="3">${esc(D.note)}</textarea></label>
+   <label class="f" style="max-width:220px">Acompte déjà reçu (€ TTC)<input data-pfh="acompte" value="${esc(D.acompte||'')}" inputmode="decimal"></label></div></div>
+  <div class="sheetf"><div class="side">EXPORT</div><div class="sec"><p style="margin:0 0 8px">Le fichier <b>XML Factur-X (CII, norme européenne EN 16931)</b> s'importe dans la plupart des plateformes agréées et logiciels de facturation (Chorus Pro, Pennylane, Sage, Cegid…). Le numéro de facture définitif doit suivre la numérotation de votre logiciel.</p>
+   <div class="row"><button type="button" class="btn-y" data-act="pfxml">⬇ XML Factur-X (EN 16931)</button><button type="button" data-act="pfcsv">⬇ CSV (Excel)</button><button type="button" data-act="pfprint">🖨 Imprimer / PDF</button></div></div></div>`;
+}
+function pfMentions(){const s=SOC();return {pmd:s.penalites??"En cas de retard de paiement, pénalités au taux de 3 fois le taux d'intérêt légal.",pmt:s.recouvrement??'Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.',aab:s.escompte??"Pas d'escompte pour paiement anticipé."}}
+function pfTotHtml(T){return `<span>Total HT</span><span>${eur(T.ht)}</span>${T.taxes.map(t=>`<span>TVA ${String(t.rate).replace('.',',')} % sur ${eur(t.base)}</span><span>${eur(t.amount)}</span>`).join('')}<span class="big">Total TTC</span><span class="big">${eur(T.ttc)}</span>${T.acompte?`<span>Acompte reçu</span><span>− ${eur(T.acompte)}</span><span><b>Net à payer</b></span><span><b>${eur(T.net)}</b></span>`:''}`}
+function pfUpd(){const b=bon(cur);const T=pfTot(pfDoc(b));T.lines.forEach((l,i)=>{const e=document.querySelector(`[data-pflt="${i}"]`);if(e)e.textContent=eur(l.tot)});const t=$('pftot');if(t)t.innerHTML=pfTotHtml(T)}
+function pfSave(b,status){
+  const D=pfDoc(b);const ex=PF[b.id];const row={bon_id:b.id,data:D,status:status||ex.status||'brouillon',numero:D.numero,updated_at:new Date().toISOString()};
+  PF[b.id]=row;
+  later('pf'+b.id,async()=>{const {error}=await sb.from('prefactures').upsert(row);if(error)toast(/prefactures/.test(error.message)?'Lancez le fichier SQL « préfacturation » dans Supabase pour enregistrer les préfactures.':errMsg(error))});
+}
+const dl=(name,txt,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)};
+const xe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const d102=s=>String(s||'').replace(/-/g,'');
+const a2=n=>r2(n).toFixed(2);
+const siren=s=>String(s||'').replace(/\D/g,'').slice(0,9);
+function pfXml(b){
+  const D=pfDoc(b),T=pfTot(D),soc=SOC(),B=D.buyer;const uc=u=>(UNITS.find(x=>x[0]===u)||UNITS[0])[2];
+  const cat=r=>num(r)?'S':'Z';
+  const party=(tag,p)=>`<ram:${tag}><ram:Name>${xe(p.nom)}</ram:Name>${siren(p.siret)?`<ram:SpecifiedLegalOrganization><ram:ID schemeID="0002">${siren(p.siret)}</ram:ID></ram:SpecifiedLegalOrganization>`:''}<ram:PostalTradeAddress>${p.cp?`<ram:PostcodeCode>${xe(p.cp)}</ram:PostcodeCode>`:''}${p.adresse?`<ram:LineOne>${xe(p.adresse)}</ram:LineOne>`:''}${p.ville?`<ram:CityName>${xe(p.ville)}</ram:CityName>`:''}<ram:CountryID>FR</ram:CountryID></ram:PostalTradeAddress>${siren(p.siret)?`<ram:URIUniversalCommunication><ram:URIID schemeID="0225">${siren(p.siret)}</ram:URIID></ram:URIUniversalCommunication>`:p.email?`<ram:URIUniversalCommunication><ram:URIID schemeID="EM">${xe(p.email)}</ram:URIID></ram:URIUniversalCommunication>`:''}${p.tva?`<ram:SpecifiedTaxRegistration><ram:ID schemeID="VA">${xe(p.tva.replace(/\s/g,''))}</ram:ID></ram:SpecifiedTaxRegistration>`:''}</ram:${tag}>`;
+  const lines=T.lines.map((l,i)=>`<ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>${i+1}</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct>${l.ref?`<ram:SellerAssignedID>${xe(l.ref)}</ram:SellerAssignedID>`:''}<ram:Name>${xe(l.des||'Prestation')}</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>${num(l.pu).toFixed(4)}</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="${uc(l.unit)}">${num(l.q).toFixed(4)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>${cat(l.tva)}</ram:CategoryCode><ram:RateApplicablePercent>${num(l.tva).toFixed(2)}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>${a2(l.tot)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>`).join('');
+  const taxes=T.taxes.map(t=>`<ram:ApplicableTradeTax><ram:CalculatedAmount>${a2(t.amount)}</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode>${num(t.rate)?'':'<ram:ExemptionReason>Exonération de TVA</ram:ExemptionReason>'}<ram:BasisAmount>${a2(t.base)}</ram:BasisAmount><ram:CategoryCode>${cat(t.rate)}</ram:CategoryCode><ram:RateApplicablePercent>${num(t.rate).toFixed(2)}</ram:RateApplicablePercent></ram:ApplicableTradeTax>`).join('');
+  const M=pfMentions();
+  const notes=[[D.note,''],[M.pmd,'PMD'],[M.pmt,'PMT'],[M.aab,'AAB']].filter(([n])=>n).map(([n,c])=>`<ram:IncludedNote><ram:Content>${xe(n)}</ram:Content>${c?`<ram:SubjectCode>${c}</ram:SubjectCode>`:''}</ram:IncludedNote>`).join('');
+  const proc=T.lines.every(l=>['h','km','forfait'].includes(l.unit))?'S1':T.lines.every(l=>l.unit==='U')?'B1':'M1';
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:qdt="urn:un:unece:uncefact:data:standard:QualifiedDataType:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100"><rsm:ExchangedDocumentContext><ram:BusinessProcessSpecifiedDocumentContextParameter><ram:ID>${proc}</ram:ID></ram:BusinessProcessSpecifiedDocumentContextParameter><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext><rsm:ExchangedDocument><ram:ID>${xe(D.numero)}</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format="102">${d102(D.date)}</udt:DateTimeString></ram:IssueDateTime>${notes}</rsm:ExchangedDocument><rsm:SupplyChainTradeTransaction>${lines}<ram:ApplicableHeaderTradeAgreement>${D.ref?`<ram:BuyerReference>${xe(D.ref)}</ram:BuyerReference>`:''}${party('SellerTradeParty',{nom:soc.nom||CO.name,siret:soc.siret,adresse:soc.adresse,cp:soc.cp,ville:soc.ville,email:soc.email,tva:soc.tva})}${party('BuyerTradeParty',{nom:B.rs,siret:B.siret,adresse:B.adresse,cp:B.cp,ville:B.ville,email:B.email,tva:B.tva})}</ram:ApplicableHeaderTradeAgreement><ram:ApplicableHeaderTradeDelivery>${D.livraison?`<ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime><udt:DateTimeString format="102">${d102(D.livraison)}</udt:DateTimeString></ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent>`:''}</ram:ApplicableHeaderTradeDelivery><ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>${soc.iban?`<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>${xe(soc.iban.replace(/\s/g,''))}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount></ram:SpecifiedTradeSettlementPaymentMeans>`:''}${taxes}<ram:SpecifiedTradePaymentTerms>${soc.delai?`<ram:Description>Paiement à ${xe(soc.delai)} jours</ram:Description>`:''}${D.echeance?`<ram:DueDateDateTime><udt:DateTimeString format="102">${d102(D.echeance)}</udt:DateTimeString></ram:DueDateDateTime>`:''}</ram:SpecifiedTradePaymentTerms><ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>${a2(T.ht)}</ram:LineTotalAmount><ram:TaxBasisTotalAmount>${a2(T.ht)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID="EUR">${a2(T.tva)}</ram:TaxTotalAmount><ram:GrandTotalAmount>${a2(T.ttc)}</ram:GrandTotalAmount><ram:TotalPrepaidAmount>${a2(T.acompte)}</ram:TotalPrepaidAmount><ram:DuePayableAmount>${a2(T.net)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>`;
+}
+const csvq=v=>{const s=String(v??'');return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+const fr2=n=>r2(n).toFixed(2).replace('.',',');
+function pfCsv(bons){
+  const H=['N° facture','Date','Échéance','N° rapport','Type','Client','SIRET client','Adresse','CP','Ville','Référence','Réf. article','Désignation','Quantité','Unité','PU HT','TVA %','Total HT ligne','Total HT facture','TVA facture','TTC facture'];
+  const rows=[H];bons.forEach(b=>{const D=pfDoc(b),T=pfTot(D);T.lines.forEach(l=>rows.push([D.numero,fd(D.date),fd(D.echeance),nb(b.num),kname(b.kind),D.buyer.rs,D.buyer.siret,D.buyer.adresse,D.buyer.cp,D.buyer.ville,D.ref,l.ref,l.des,fr2(l.q),l.unit,fr2(l.pu),fr2(l.tva),fr2(l.tot),fr2(T.ht),fr2(T.tva),fr2(T.ttc)]))});
+  return '﻿'+rows.map(r=>r.map(csvq).join(';')).join('\r\n');
+}
+function pfPrint(b){
+  const D=pfDoc(b),T=pfTot(D),soc=SOC(),B=D.buyer;const w=window.open('','_blank');if(!w)return toast('Autorisez les fenêtres pour imprimer');
+  w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Préfacture ${xe(D.numero)}</title><style>body{font:13px/1.4 Arial,sans-serif;color:#111;margin:24px}h1{font-size:22px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right;white-space:nowrap}.two{display:flex;justify-content:space-between;gap:20px;margin-top:16px}.box{border:1px solid #999;padding:10px;min-width:240px}.tot{margin-left:auto;width:300px;margin-top:12px}.tot td{border:0}.big{font-weight:bold;font-size:15px}.m{font-size:11px;color:#444;margin-top:18px;white-space:pre-wrap}</style></head><body>
+  <div class="two"><div><h1>${xe(soc.nom||CO.name)}</h1><div>${xe([soc.forme].filter(Boolean).join(''))}</div><div>${xe(soc.adresse||'')} ${xe(soc.cp||'')} ${xe(soc.ville||'')}</div><div>SIRET ${xe(soc.siret||'—')} · TVA ${xe(soc.tva||'—')}</div><div>${xe(soc.email||'')} ${xe(soc.tel||'')}</div></div>
+  <div style="text-align:right"><h1>PRÉFACTURE</h1><div>N° ${xe(D.numero)}</div><div>Date : ${fd(D.date)}</div><div>Échéance : ${fd(D.echeance)}</div>${D.ref?`<div>Réf. : ${xe(D.ref)}</div>`:''}</div></div>
+  <div class="two"><div></div><div class="box"><b>${xe(B.rs)}</b><br>${xe(B.adresse)}<br>${xe(B.cp)} ${xe(B.ville)}${B.siret?'<br>SIRET '+xe(B.siret):''}${B.tva?'<br>TVA '+xe(B.tva):''}</div></div>
+  ${D.note?`<p style="white-space:pre-wrap;margin-top:14px">${xe(D.note)}</p>`:''}
+  <table><thead><tr><th>Réf.</th><th>Désignation</th><th class="n">Qté</th><th>Unité</th><th class="n">PU HT</th><th class="n">TVA</th><th class="n">Total HT</th></tr></thead><tbody>${T.lines.map(l=>`<tr><td>${xe(l.ref)}</td><td>${xe(l.des)}</td><td class="n">${fr2(l.q)}</td><td>${xe((UNITS.find(x=>x[0]===l.unit)||UNITS[0])[1])}</td><td class="n">${eur(l.pu)}</td><td class="n">${fr2(l.tva)} %</td><td class="n">${eur(l.tot)}</td></tr>`).join('')}</tbody></table>
+  <table class="tot"><tr><td>Total HT</td><td class="n">${eur(T.ht)}</td></tr>${T.taxes.map(t=>`<tr><td>TVA ${fr2(t.rate)} %</td><td class="n">${eur(t.amount)}</td></tr>`).join('')}<tr class="big"><td>Total TTC</td><td class="n">${eur(T.ttc)}</td></tr>${T.acompte?`<tr><td>Acompte reçu</td><td class="n">− ${eur(T.acompte)}</td></tr><tr class="big"><td>Net à payer</td><td class="n">${eur(T.net)}</td></tr>`:''}</table>
+  <div class="m">${soc.iban?'IBAN : '+xe(soc.iban)+(soc.bic?' · BIC : '+xe(soc.bic):'')+'\n':''}${xe([pfMentions().pmd,pfMentions().pmt,pfMentions().aab].join(' '))}</div>
+  <script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();
+}
+
 /* ========= Événements ========= */
 const m=$('main');
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom]');if(!t||t.disabled)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
@@ -1099,6 +1224,9 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
+  if(d.pf)return go('pf',d.pf);
+  if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
+  if(d.pfdel!==undefined){const b=bon(cur);pfDoc(b).lines.splice(+d.pfdel,1);pfSave(b);return render()}
   if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
   if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
   if(d.pltech){const P=plLoad();P.tech=d.pltech;plSave();return render()}
@@ -1116,6 +1244,13 @@ document.addEventListener('click',e=>{
   const a=d.act;if(!a)return;
   if(a==='close')return close();
   if(a==='plsend')return plSend(t);
+  if(a==='pfadd'){const b=bon(cur);pfDoc(b).lines.push({ref:'',des:'',q:1,unit:'U',pu:0,tva:num(S.tva)||20});pfSave(b);return render()}
+  if(a==='pfregen'){const b=bon(cur);if(!confirm('Remplacer les lignes par celles calculées depuis le rapport ?'))return;pfDoc(b).lines=pfGen(b);pfSave(b);return render()}
+  if(a==='pfcat')return catPick('pf');
+  if(a==='pfxml'){const b=bon(cur);const D=pfDoc(b);pfSave(b);dl(`Facture_${String(D.numero).replace(/[^\w.-]+/g,'_')}.xml`,pfXml(b),'application/xml');return toast('Fichier XML téléchargé : importez-le dans votre plateforme de facturation')}
+  if(a==='pfcsv'){const b=bon(cur);const D=pfDoc(b);pfSave(b);return dl(`Prefacture_${String(D.numero).replace(/[^\w.-]+/g,'_')}.csv`,pfCsv([b]),'text/csv')}
+  if(a==='pfprint'){const b=bon(cur);pfSave(b);return pfPrint(b)}
+  if(a==='pfcsvall'){const bs=BN.filter(b=>PF[b.id]&&!PF[b.id]._new&&PF[b.id].status==='prete');if(!bs.length)return toast('Aucune préfacture « Prête » pour l\'instant');return dl(`Prefactures_${iso(today())}.csv`,pfCsv(bs),'text/csv')}
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout')return sb.auth.signOut();
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);render();toast('À jour')});
@@ -1156,8 +1291,12 @@ m.addEventListener('input',e=>{
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
   if(d.tog){const b=bon(cur);if(!b||locked(b))return;setPath(b,d.tog,t.checked?d.v:'');if(d.tog==='kind')return;touchBon();return render()}
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
+  if(d.pfh){const b=bon(cur);const D=pfDoc(b);const ks=d.pfh.split('.');let o=D;for(const k of ks.slice(0,-1))o=o[k];o[ks.at(-1)]=t.value;pfSave(b);if(d.pfh==='acompte')pfUpd();return}
+  if(d.pfl){const b=bon(cur);const [i,k]=d.pfl.split('.');pfDoc(b).lines[+i][k]=t.value;pfSave(b);pfUpd();if(k==='pu')t.classList.toggle('warn',!num(t.value));return}
+  if(t.id==='pfq'){const r=cliFind(t.value);$('pfres').innerHTML=t.value.trim()?r.map(c=>`<button type="button" data-pfbuy="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' '),c.siret&&'SIRET '+c.siret].filter(Boolean).join(' · '))}</span></button>`).join('')||'<p class="note">Aucune fiche trouvée</p>':'';return}
   if(d.pl){const [dt,i,f]=d.pl.split('|');plRows(dt)[+i][f]=t.value;plSave();return}
   if(d.plc){const [dt,i]=d.plc.split('|');const r=plRows(dt)[+i];r.cq=t.value;r.client_id='';t.closest('.plr').classList.remove('ok');plSave();plSug(d.plc);plBtn();return}
+  if(d.soc){const o={...SOC()};document.querySelectorAll('[data-soc]').forEach(x=>o[x.dataset.soc]=x.value.trim());S.societe=o;later('soc',async()=>{const {error}=await sb.from('settings').update({societe:o}).eq('id',1);if(error)toast(/societe/.test(error.message)?'Lancez le fichier SQL « préfacturation » dans Supabase pour enregistrer ces informations.':errMsg(error))});return}
   if(d.tarif){const [tk,k]=d.tarif.split('|');const T=JSON.parse(JSON.stringify(S.tarifs&&typeof S.tarifs==='object'?S.tarifs:{}));for(const x of ['metro','lucky']){T[x]=T[x]||{};for(const y of ['z1','z2','z3','taux','km'])if(T[x][y]==null)T[x][y]=num(S[y])}T[tk][k]=t.value.replace(',','.');S.tarifs=T;
     later('tarifs',async()=>{const clean={};for(const x in T){clean[x]={};for(const y in T[x])clean[x][y]=num(T[x][y])}const {error}=await sb.from('settings').update({tarifs:clean}).eq('id',1);if(error)toast(/tarifs/.test(error.message)?'Lancez le fichier SQL « tarifs » dans Supabase pour enregistrer les tarifs Métro / Lucky.':errMsg(error))});return}
   if(d.copy){S.copies={...COPIES(),[d.copy]:t.value};later('copies',async()=>{const {error}=await sb.from('settings').update({copies:COPIES()}).eq('id',1);if(error)toast(/copies/.test(error.message)?'Lancez le fichier SQL « copies » dans Supabase pour enregistrer les copies.':errMsg(error))});return}
@@ -1170,6 +1309,7 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
+  if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}
   if(t.id==='pldays'){plLoad().days=+t.value;plSave();return render()}
   if(t.id==='plnotify'||t.id==='plents'){plLoad()[t.id==='plnotify'?'notify':'ents']=t.checked;plSave();return}
