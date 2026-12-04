@@ -194,6 +194,12 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 alter table public.profiles add column if not exists budget numeric(10,2) check (budget is null or budget >= 0);
 
+-- Date d'envoi des rapports, et tickets rattachés à un rapport
+alter table public.bons add column if not exists sent_at timestamptz;
+alter table public.tickets add column if not exists bon_id uuid references public.bons (id) on delete set null;
+create index if not exists tickets_bon_idx on public.tickets (bon_id);
+update public.bons set sent_at = updated_at where sent_at is null and status <> 'brouillon';
+
 -- ---------- Accès à l'API : seulement les personnes connectées ----------
 revoke all on public.profiles, public.settings, public.clients, public.jobs, public.bons, public.photos, public.tickets from anon;
 grant select, insert, update, delete on public.profiles, public.settings, public.clients, public.jobs, public.bons, public.photos, public.tickets to authenticated;

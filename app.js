@@ -44,7 +44,7 @@ const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.index
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
 function blankBon(){return {type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:''}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),r.data||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at})}
+function fromRow(r){const b=Object.assign(blankBon(),r.data||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -70,6 +70,9 @@ async function loadTickets(){
   TK=a;TKP=b;
   await signUrls('tickets',TK.map(t=>t.path).filter(Boolean));
 }
+let BT=[];
+async function loadBonTickets(id){BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.map(t=>t.path).filter(Boolean))}
+async function refreshTickets(){if(V==='bon')await loadBonTickets(cur);else await loadTickets()}
 async function loadPhotos(filter){
   let qy=sb.from('photos').select('*').order('created_at');
   qy=filter.bon?qy.eq('bon_id',filter.bon):qy.eq('client_id',filter.client);
@@ -97,18 +100,21 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
 function chrome(){
-  const v=V==='bon'?'bons':V==='client'?'clients':V==='reglages'?'':V;
-  const btns=VIEWS.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
+  const v=V==='bon'?'bons':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'?'':V;
+  const list=isB()?[['equipe','Équipe'],...VIEWS]:VIEWS;
+  const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
   $('nav').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
-  $('bot').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
-  $('bot').style.gridTemplateColumns=`repeat(${isB()?5:4},minmax(0,1fr))`;
-  $('who').innerHTML=`<span class="me">${esc(ME.name)}${isB()?'':''}</span><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
+  $('bot').innerHTML=btns;
+  $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
+  $('who').innerHTML=`<span class="me">${esc(ME.name)}</span>${isB()?`<button type="button" class="gear" data-go="reglages" aria-label="Réglages" title="Réglages">⚙</button>`:''}<button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
   V=v;cur=id??null;
   try{
     if(v==='frais')await loadTickets();
-    if(v==='bon')await loadPhotos({bon:id});
+    if(v==='equipe'){month=eqDay.slice(0,7);await loadTickets()}
+    if(v==='tech'){ftech=id;tDay=null;await loadTickets()}
+    if(v==='bon'){await loadPhotos({bon:id});await loadBonTickets(id)}
     if(v==='client')await loadPhotos({client:id});
   }catch(e){toast(errMsg(e))}
   render();window.scrollTo(0,0);
@@ -117,10 +123,11 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():'';
+  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():'';
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
-  if(V==='frais')drawCum();
+  if(V==='frais'||V==='tech')drawCum();
+  document.querySelectorAll('.days').forEach(el=>{const b=el.querySelector('[aria-pressed=true]');if(b)el.scrollLeft=b.offsetLeft-el.offsetLeft-(el.clientWidth-b.offsetWidth)/2});
   if(V==='prog'){const a=m.querySelector('.days [aria-pressed=true]');if(a)a.scrollIntoView({inline:'center',block:'nearest'})}
 }
 let toastT;
@@ -154,9 +161,13 @@ async function start(session){
   $('main').innerHTML='<p>Chargement…</p>';
   try{await loadAll()}catch(e){$('main').innerHTML=`<p style="color:var(--red)">${esc(errMsg(e))}</p><button type="button" data-act="refresh">Réessayer</button>`;return}
   if(!ME.name){$('main').innerHTML='<p>Ce compte n\'a pas de profil. Le bureau doit vérifier sa création dans Supabase.</p><button type="button" data-act="logout">Sortir</button>';return}
+  if(isB()){eqDay=iso(today());return go('equipe')}
   render();
 }
 
+function techTabs(all){
+  return `<div class="ttabs" role="tablist" aria-label="Technicien"><button type="button" role="tab" data-ft="" aria-selected="${!ftech}">${all}</button>${techs().map(t=>`<button type="button" role="tab" data-ft="${t.id}" aria-selected="${t.id===ftech}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')}</div>`;
+}
 /* ========= Programme ========= */
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
 function jobCard(j){
@@ -170,12 +181,19 @@ function jobCard(j){
 }
 function vProg(){
   const t=today();const days=[];for(let i=-2;i<=7;i++)days.push(addD(t,i));
-  const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>j.date===s).length;
+  const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
+  const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>j.date===s&&pf(j)).length;
     return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' interv.':'—'}</small></button>`}).join('');
-  const js=JB.filter(j=>j.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const js=JB.filter(j=>j.date===day&&pf(j)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const T=techs();
   let body;
-  if(isB()){
+  if(isB()&&ftech){
+    const tp=PROF.find(x=>x.id===ftech);
+    const wk=[];for(let i=0;i<7;i++)wk.push(iso(addD(t,i)));
+    const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&j.date!==day).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+    body=`<div class="psplit"><div><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
+     <div><h3 class="ph">Les 7 prochains jours</h3>${up.length?up.map(j=>`<div class="pday">${cap(wdF.format(parse(j.date)))} ${parse(j.date).getDate()}</div>${jobCard(j)}`).join(''):'<div class="col free">Rien d\'autre de prévu cette semaine.</div>'}</div></div>`;
+  }else if(isB()){
     const unassigned=js.filter(j=>!j.tech_id);
     body=`<div class="cols">${T.map(tp=>{const mine=js.filter(j=>j.tech_id===tp.id);
       return `<div class="col"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><small>${mine.length}</small></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
@@ -184,13 +202,13 @@ function vProg(){
   }else{
     body=`<div style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>`;
   }
-  return `<div class="head"><div><h1>${isB()?'Programme':'Mon programme'}</h1><p>${cap(longF.format(parse(day)))} · ${js.length} intervention${js.length>1?'s':''}</p></div>
+  return `<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${cap(longF.format(parse(day)))} · ${js.length} intervention${js.length>1?'s':''}</p></div>
   ${isB()?'<button type="button" class="btn-y" data-act="newjob">+ Intervention</button>':''}</div>
-  <div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+  ${isB()?techTabs('Toute l\'équipe'):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 function jobForm(j){
   const T=techs();
-  j=j||{client_id:'',tech_id:T[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''};
+  j=j||{client_id:'',tech_id:ftech||T[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''};
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${j.id?'Modifier':'Nouvelle'} intervention</h2>
   <form id="jf" class="grid">
    <label class="f" style="grid-column:1/-1">Client<select id="jc" required><option value="">Choisir…</option>${CL.map(c=>`<option value="${c.id}" ${c.id===j.client_id?'selected':''}>${esc(c.rs)}${c.ville?' ('+esc(c.ville)+')':''}</option>`).join('')}<option value="__new">+ Nouveau client…</option></select></label>
@@ -283,6 +301,11 @@ function vBon(){
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
+  </fieldset>
+  <div class="sheetf"><div class="side">DÉPENSES</div><div class="sec"><p class="note" style="margin-top:0">Tickets liés à cette intervention (pièces achetées, carburant, péage…). Ils apparaissent aussi dans les dépenses.</p>
+   <div class="tks">${BT.map(tkCard).join('')}${lk?'':'<button type="button" class="addph" data-act="bonticket" style="min-height:150px">+ Ajouter un ticket</button>'}</div>
+   ${BT.length?`<p style="margin:8px 0 0">Total des dépenses : <b>${eur(tkSum(BT))}</b></p>`:''}</div></div>
+  <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
 
   <div class="sheetf"><div class="side">SIGNATURES</div><div class="sec">
    ${F('Nom du client signataire','nomClient',b.nomClient)}
@@ -332,8 +355,10 @@ function preview(){
 }
 async function setStatus(b,status,btn){
   await busy(btn,async()=>{clearTimeout(timers.bon);timers.bon=null;
-    await must(sb.from('bons').update({status,data:bonData(b),total_ttc:Math.round(calc(b).ttc*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id));
-    b.status=status;render();});
+    const row={status,data:bonData(b),total_ttc:Math.round(calc(b).ttc*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
+    if(status==='envoye'&&(!b.sent_at||b.status==='brouillon'))row.sent_at=new Date().toISOString();
+    await must(sb.from('bons').update(row).eq('id',b.id));
+    b.status=status;if(row.sent_at)b.sent_at=row.sent_at;render();});
 }
 async function send(btn){
   const b=bon(cur);const miss=[];
@@ -354,7 +379,7 @@ function vBons(){
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
   return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row"><button type="button" data-act="newscan">Scanner un bon papier</button><button type="button" class="btn-y" data-act="newbon">+ Bon sans rendez-vous</button></div></div>
-  <div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px">${isB()?`<select id="ft" style="width:auto"><option value="">Tous les techniciens</option>${techs().map(t=>`<option value="${t.id}" ${t.id===ftech?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}</div>
+  ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
   ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${eur(calc(b).ttc)}</td></tr>`).join('')||'<tr><td colspan="6" class="free">Aucun bon pour l\'instant.</td></tr>'}
   </tbody></table></div>`;
@@ -460,8 +485,8 @@ function vFrais(){
   Object.entries(seen).filter(([,n])=>n>1).forEach(([k,n])=>{const [id,dt]=k.split('|');al.push(`${tname(id)}, ${fd(dt)} : ${n} pleins le même jour`)});
   const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
   return `<div class="head"><div><h1>${title}</h1><p>${cap(mname)} · ${curL.length} ticket${curL.length>1?'s':''}</p></div>
-  <div class="row">${isB()?`<select id="ftf" style="width:auto"><option value="">Toute l'équipe</option>${techs().map(t=>`<option value="${t.id}" ${t.id===ftech?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`:''}<button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="btn-y" data-act="newticket">+ Scanner un ticket</button></div></div>
-  <p class="finding">${finding}</p>
+  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="btn-y" data-act="newticket">+ Scanner un ticket</button></div></div>
+  ${isB()?techTabs('Toute l\'équipe'):''}<p class="finding">${finding}</p>
   ${budget?`<div class="budget"><div class="row" style="justify-content:space-between"><span>Budget du mois : <b>${eur(budget)}</b></span><span class="${pct>100?'over':''}">${pct>100?'Dépassé de '+eur(total-budget):'Reste '+eur(budget-total)}</span></div><div class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></div>${proj!=null?`<p class="note" style="margin:6px 0 0">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:''}</div>`:(proj!=null?`<p class="note">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:'')}
   <div class="fgrid"><div class="panel"><h3>Cumul du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>${cap(mname)} <span class="lg prv"></span>Mois précédent${budget?' <span class="lg bud"></span>Budget':''}</p></div>
   <div class="panel"><h3>Par type de dépense</h3>${byCat.length?`<div class="bars">${byCat.map(x=>`<div class="br"><span>${esc(x.c)}</span><div class="tr"><i style="width:${(x.v/mxc*100).toFixed(1)}%"></i></div><span class="num">${eur(x.v)}</span></div>`).join('')}</div>`:'<p class="note">Aucune dépense ce mois-ci.</p>'}
@@ -469,7 +494,7 @@ function vFrais(){
   ${per.length?`<h2 style="margin-top:22px">Par technicien</h2><div class="bars tech">${per.map(p=>`<button type="button" class="br" data-ft="${p.p.id}"><b>${esc(p.p.name)}</b><div class="tr"><i style="width:${(p.eur/mxp*100).toFixed(1)}%" class="${p.b&&p.eur>p.b?'over':''}"></i>${p.b?`<s style="left:${(p.b/mxp*100).toFixed(1)}%" title="Budget"></s>`:''}</div><span class="num">${eur(p.eur)}<br><small class="note">${p.b?'sur '+eur(p.b):p.n+' ticket'+(p.n>1?'s':'')}</small></span></button>`).join('')}</div>`:''}
   ${al.length?`<div class="alerts"><h3>À vérifier</h3><ul>${al.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></div>`:''}
   <h2 style="margin-top:24px">Tickets</h2>
-  <div class="tks">${curL.map(t=>`<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}<br><span class="note">${esc(t.station)}</span></div></button>`).join('')||'<p class="note">Aucun ticket ce mois-ci.</p>'}</div>`;
+  <div class="tks">${curL.map(tkCard).join('')||'<p class="note">Aucun ticket ce mois-ci.</p>'}</div>`;
 }
 function drawCum(){
   const box=$('cum');if(!box)return;const C=fraisCtx();
@@ -523,11 +548,11 @@ function scanSheet(){
       scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
 }
-function ticketForm(t){
+function ticketForm(t,preset){
   const T=techs();
-  const e=t||{tech_id:isB()?(ftech||T[0]?.id):ME.id,date:iso(today()),category:'Carburant',montant:'',litres:'',station:'',immat:'',km:'',path:''};
+  const e=t||Object.assign({tech_id:isB()?(ftech||T[0]?.id):ME.id,date:iso(today()),category:'Carburant',montant:'',litres:'',station:'',immat:'',km:'',path:'',bon_id:null},preset||{});
   const ro=t&&!isB();
-  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${t?'Ticket':'Scanner un ticket'}</h2>
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${t?'Ticket':'Scanner un ticket'}</h2>${e.bon_id&&bonNum(e.bon_id)?`<p class="note" style="margin-top:0">Lié au bon N° ${bonNum(e.bon_id)}</p>`:''}
   ${t?(e.path?`<img src="${esc(purl('tickets',e.path))}" alt="Ticket" style="max-width:100%;max-height:60vh;display:block;margin:0 auto 12px">`:''):scanUI('Prendre la photo du ticket')}
   <form id="tkf" class="grid pen"><fieldset ${ro?'disabled':''} style="display:contents">
    <label class="f">Technicien<select id="tt" ${isB()?'':'disabled'}>${(isB()?T:[ME]).map(x=>`<option value="${x.id}" ${x.id===e.tech_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
@@ -551,11 +576,78 @@ function ticketForm(t){
       if(t){await must(sb.from('tickets').update(row).eq('id',t.id))}
       else{const blob=await blobOf($('scv'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
-        row.path=path;URLS['tickets/'+path]=URL.createObjectURL(blob);
+        row.path=path;row.bon_id=e.bon_id||null;URLS['tickets/'+path]=URL.createObjectURL(blob);
         await must(sb.from('tickets').insert(row))}
-      month=row.date.slice(0,7);close();await loadTickets();render();toast('Ticket enregistré');
+      if(V!=='bon')month=row.date.slice(0,7);close();await refreshTickets();render();toast('Ticket enregistré');
     });
   };
+}
+
+/* ========= Équipe (compte exploitation) ========= */
+const tsF=new Intl.DateTimeFormat('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const dayLongF=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+const sentDay=b=>b.sent_at?iso(new Date(b.sent_at)):b.date;
+const sentBons=()=>BN.filter(b=>b.status!=='brouillon');
+const tkSum=l=>l.reduce((s,t)=>s+num(t.montant),0);
+const bonNum=id=>{const b=bon(id);return b?nb(b.num):''};
+let eqDay=iso(today()),tDay=null;
+function bonRow(b){
+  return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([b.mat.design,b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${eur(calc(b).ttc)}</span></button>`;
+}
+function tkCard(t){
+  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
+}
+function vEquipe(){
+  const t=today();const days=[];for(let i=-13;i<=0;i++)days.push(addD(t,i));
+  const strip=days.map(d=>{const s=iso(d);const n=sentBons().filter(b=>sentDay(b)===s).length+TK.filter(x=>x.date===s).length;
+    return `<button type="button" data-eqday="${s}" aria-pressed="${s===eqDay}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' reçu'+(n>1?'s':''):'—'}</small></button>`}).join('');
+  const T=techs();
+  const dayBons=sentBons().filter(b=>sentDay(b)===eqDay),dayTk=TK.filter(x=>x.date===eqDay);
+  const cards=T.map(p=>{
+    const bs=dayBons.filter(b=>b.tech_id===p.id),tk=dayTk.filter(x=>x.tech_id===p.id);
+    const js=JB.filter(j=>j.tech_id===p.id&&j.date===eqDay),done=js.filter(j=>{const s=jobStatus(j);return s==='envoye'||s==='traite'}).length;
+    const mon=tkSum(TK.filter(x=>x.tech_id===p.id)),bud=p.budget!=null?num(p.budget):null,pct=bud?mon/bud*100:0;
+    return `<button type="button" class="tcard" data-tech="${p.id}"><span class="th"><span class="av">${esc(p.name[0]||'?')}</span><b>${esc(p.name)}</b></span>
+     <span class="tbig"><b>${bs.length}</b> rapport${bs.length>1?'s':''} reçu${bs.length>1?'s':''}</span>
+     <span class="tl">${js.length?`${done}/${js.length} intervention${js.length>1?'s':''} du jour terminée${done>1?'s':''}`:'Aucune intervention prévue'}</span>
+     <span class="tl">Dépenses du jour : <b>${eur(tkSum(tk))}</b>${tk.length?' ('+tk.length+' ticket'+(tk.length>1?'s':'')+')':''}</span>
+     <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
+     <span class="more">Voir le détail →</span></button>`}).join('');
+  const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div></div>
+  <div class="days" role="group" aria-label="Jour">${strip}</div>
+  <div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>
+  <h2 style="margin-top:24px">À traiter <small class="note">${todo.length} rapport${todo.length>1?'s':''} envoyé${todo.length>1?'s':''} par l'équipe</small></h2>
+  <div class="rlist">${todo.map(b=>bonRow(b).replace('<span class="rc">',`<span class="rt">${esc(tname(b.tech_id))}<small>${fd(sentDay(b))}</small></span><span class="rc">`)).join('')||'<p class="note">Rien à traiter pour l\'instant.</p>'}</div>`;
+}
+function vTech(){
+  const p=PROF.find(x=>x.id===cur);if(!p)return '<p>Technicien introuvable.</p>';
+  const [y,mo]=month.split('-').map(Number);
+  const bs=sentBons().filter(b=>b.tech_id===p.id&&sentDay(b).slice(0,7)===month);
+  const enc=BN.filter(b=>b.tech_id===p.id&&b.status==='brouillon');
+  const tk=TK.filter(x=>x.tech_id===p.id);
+  const mon=tkSum(tk),bud=p.budget!=null?num(p.budget):null;
+  const ca=bs.reduce((s,b)=>s+calc(b).ttc,0);
+  const map={};
+  bs.forEach(b=>{const d=sentDay(b);(map[d]=map[d]||{b:[],t:[]}).b.push(b)});
+  tk.forEach(x=>{(map[x.date]=map[x.date]||{b:[],t:[]}).t.push(x)});
+  const dlist=Object.keys(map).sort().reverse();
+  if(!tDay||!map[tDay])tDay=dlist[0]||null;
+  const sel=tDay?map[tDay]:null;
+  const byCat=CATS.map(c=>({c,v:tkSum(tk.filter(t=>(t.category||'Carburant')===c))})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const mxc=Math.max(1,...byCat.map(x=>x.v));
+  const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
+  return `<div class="head"><div><button type="button" data-go="equipe" style="margin-bottom:8px">← Équipe</button><h1><span class="av big">${esc(p.name[0]||'?')}</span>${esc(p.name)}</h1><p>${cap(monF.format(new Date(y,mo-1,1)))}</p></div>
+  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button></div></div>
+  <div class="kpis"><div class="kpi"><b>${bs.length}</b><span>Rapports envoyés</span></div><div class="kpi"><b>${bs.filter(b=>b.status==='envoye').length}</b><span>À traiter</span></div><div class="kpi"><b>${eur(ca)}</b><span>Total TTC des bons</span></div><div class="kpi"><b>${eur(mon)}</b><span>Dépenses carte${bud?' sur '+eur(bud):''}</span></div>${enc.length?`<div class="kpi"><b>${enc.length}</b><span>Bon${enc.length>1?'s':''} en cours (pas envoyé${enc.length>1?'s':''})</span></div>`:''}</div>
+  <div class="fgrid"><div class="panel"><h3>Dépenses cumulées du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>Ce mois <span class="lg prv"></span>Mois précédent${bud?' <span class="lg bud"></span>Budget':''}</p></div>
+   <div class="panel"><h3>Par type de dépense</h3>${byCat.length?`<div class="bars">${byCat.map(x=>`<div class="br"><span>${esc(x.c)}</span><div class="tr"><i style="width:${(x.v/mxc*100).toFixed(1)}%"></i></div><span class="num">${eur(x.v)}</span></div>`).join('')}</div>`:'<p class="note">Aucune dépense ce mois-ci.</p>'}</div></div>
+  <h2 style="margin-top:22px">Jour par jour</h2>
+  ${dlist.length?`<div class="dsplit"><div class="dlist">${dlist.map(d=>`<button type="button" data-tday="${d}" aria-pressed="${d===tDay}"><b>${cap(dayLongF.format(parse(d)))}</b><span>${map[d].b.length} rapport${map[d].b.length>1?'s':''} · ${eur(tkSum(map[d].t))} de dépenses</span></button>`).join('')}</div>
+   <div class="panel dday"><h3>${cap(dayLongF.format(parse(tDay)))}</h3>
+    <h4>Rapports (${sel.b.length})</h4><div class="rlist">${sel.b.map(bonRow).join('')||'<p class="note">Aucun rapport ce jour.</p>'}</div>
+    <h4>Dépenses (${sel.t.length}) · ${eur(tkSum(sel.t))}</h4><div class="tks">${sel.t.map(tkCard).join('')||'<p class="note">Aucune dépense ce jour.</p>'}</div></div></div>`
+  :'<p class="note">Aucun rapport ni dépense ce mois-ci.</p>'}`;
 }
 
 /* ========= Réglages ========= */
@@ -576,7 +668,7 @@ function vReglages(){
 const m=$('main');
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom]');if(!t||t.disabled)return;const d=t.dataset;
-  if(d.go){q='';ftech='';return go(d.go)}
+  if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
   if(d.job)return openJob(d.job,t);
@@ -586,8 +678,11 @@ document.addEventListener('click',e=>{
   if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
   if(d.bon){close();return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
-  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk));
-  if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&tk.path)await sb.storage.from('tickets').remove([tk.path]);close();await loadTickets();render();toast('Ticket supprimé')});
+  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk));
+  if(d.tech)return go('tech',d.tech);
+  if(d.tday){tDay=d.tday;return render()}
+  if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
+  if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk)||BT.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&tk.path)await sb.storage.from('tickets').remove([tk.path]);close();await refreshTickets();render();toast('Ticket supprimé')});
   if(d.zoom)return zoom(purl('photos',d.zoom));
   if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
@@ -596,7 +691,7 @@ document.addEventListener('click',e=>{
   const a=d.act;if(!a)return;
   if(a==='close')return close();
   if(a==='logout')return sb.auth.signOut();
-  if(a==='refresh')return busy(t,async()=>{await loadAll();if(V==='frais')await loadTickets();render();toast('À jour')});
+  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
@@ -611,6 +706,7 @@ document.addEventListener('click',e=>{
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
   if(a==='newticket')return ticketForm();
+  if(a==='bonticket'){const b=bon(cur);return ticketForm(null,{bon_id:b.id,tech_id:isB()?(b.tech_id||techs()[0]?.id):ME.id,date:b.date||iso(today())})}
   if(a==='scan')return scanSheet();
   if(a==='scandone'){close();return render()}
   if(a==='newscan')return busy(t,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:blankBon()}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);scanSheet()});
@@ -637,7 +733,7 @@ m.addEventListener('change',e=>{
   if(d.addph&&t.files.length)return addPhotos([...t.files],d.addph);
   if(d.b==='diag'||d.b==='horsZone')render();
 });
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&ME.name&&$('ov').hidden&&!['bon','client','reglages'].includes(V)){loadAll().then(render).catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&ME.name&&$('ov').hidden&&!['bon','client','reglages'].includes(V)){loadAll().then(()=>['frais','equipe','tech'].includes(V)?loadTickets():null).then(render).catch(()=>{})}});
 
 /* ========= Démarrage ========= */
 let started;
