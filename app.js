@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261204.1752';
+const APPV='20261204.1930';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -281,68 +281,100 @@ function calc(b,withCat=true){
   return {pieces,diag,km,mo,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
 }
 const F=(label,path,val,o={})=>`<label class="f" ${o.w?'style="grid-column:1/-1"':''}>${label}${o.area?`<textarea data-b="${path}" maxlength="1000">${esc(val)}</textarea>`:`<input data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="200">`}</label>`;
-function secFact(b){const T=techs();return `
-  <div class="sheetf"><div class="side">TYPE</div><div class="sec">${b.kind==='metro'?`<div class="grid" style="margin-bottom:12px">${F('N° du bon Métro (carnet)','metro.num',b.metro.num,{im:'numeric'})}${F('N° de dossier S.A.V.','metro.dossier',b.metro.dossier)}</div>`:''}<div class="types">${['Devis','Garantie','Hors garantie'].map(t=>`<label><input type="radio" name="ty" data-b="type" value="${t}" ${b.type===t?'checked':''}>${t}</label>`).join('')}</div>
-   ${isB()?`<div class="grid" style="margin-top:10px"><label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label></div>`:''}</div></div>
-
-  <div class="sheetf"><div class="side">CLIENT</div><div class="sec">
-   <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
-   <div class="grid">${F('Raison sociale','cli.rs',b.cli.rs)}${F('Nom de la personne à contacter','cli.contact',b.cli.contact)}${F('Adresse','cli.adresse',b.cli.adresse)}${F('Ville','cli.ville',b.cli.ville)}${F('Code postal','cli.cp',b.cli.cp,{im:'numeric'})}${F('Téléphone','cli.tel',b.cli.tel,{type:'tel'})}${F('Entrepôt de rattachement','cli.entrepot',b.cli.entrepot)}${F("N° carte d'achat",'cli.carte',b.cli.carte)}</div></div></div>
-
-  <div class="sheetf"><div class="side">MATÉRIEL</div><div class="sec"><div class="grid">
-   ${F("Désignation de l'appareil / Type",'mat.design',b.mat.design)}${F(b.kind==='metro'?'Référence Métro':'Référence','mat.ref',b.mat.ref)}${F('Marque ou fournisseur','mat.marque',b.mat.marque)}${F('N° de série','mat.serie',b.mat.serie)}
-   ${F('Défauts signalés par le client','mat.defauts',b.mat.defauts,{w:1,area:1})}${F('Travaux effectués','mat.travaux',b.mat.travaux,{w:1,area:1})}${b.kind==='metro'?F('Code panne','metro.panne',b.metro.panne):''}</div></div></div>
-
-  <div class="sheetf"><div class="side">FACTURATION</div><div class="sec">
-   <h3 style="margin-bottom:6px">Pièces détachées et prestations</h3>
-   <div class="scroll"><table class="tbl lines"><thead><tr><th>Référence</th><th>Désignation</th><th>Qté</th><th>Prix unit. HT</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
-   ${b.lignes.map((l,i)=>l.code?`<tr class="catl"><td class="r"><span class="cc">${esc(l.code)}</span></td><td class="d"><span class="cd">${esc(l.des)}</span></td><td><input class="q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité" placeholder="Qté"></td><td>${isB()?(PRIX[l.code]&&PRIX[l.code].prix_ht!=null?eur(num(PRIX[l.code].prix_ht)):'<span class="note">sans prix</span>'):'<span class="note" title="Prix fixé par le bureau">bureau</span>'}</td><td class="num" data-lt="${i}">${isB()?eur(num(l.q)*lpu(l)):'—'}</td><td><button type="button" data-dl="${i}" aria-label="Supprimer la ligne" style="width:40px;padding:0">✕</button></td></tr>`:`<tr><td class="r"><input data-l="${i}.ref" value="${esc(l.ref)}" aria-label="Référence" placeholder="Réf."></td><td class="d"><input data-l="${i}.des" value="${esc(l.des)}" aria-label="Désignation" placeholder="Désignation"></td><td><input class="q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité" placeholder="Qté"></td><td><input class="p" data-l="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" aria-label="Prix unitaire" placeholder="Prix €"></td><td class="num" data-lt="${i}">${eur(num(l.q)*num(l.pu))}</td><td><button type="button" data-dl="${i}" aria-label="Supprimer la ligne" style="width:40px;padding:0">✕</button></td></tr>`).join('')}
-   </tbody></table></div>
-   <div class="row" style="margin-top:8px"><button type="button" class="btn-k" data-act="catpick" data-for="lignes">+ Depuis le catalogue</button><button type="button" data-act="addline">+ Ligne libre</button></div>
-   <div class="grid" style="margin-top:16px">
-    <label class="f">Forfait diagnostic<select data-b="diag"><option value="">Aucun</option>${['Z1','Z2','Z3'].map(z=>`<option value="${z}" ${b.diag===z?'selected':''}>${z} : ${eur(num(S[z.toLowerCase()]))}</option>`).join('')}</select></label>
-    <label class="f">Hors zone<span class="inl"><span class="types" style="flex:none"><label><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}>Oui</label></span><input data-b="km" value="${esc(b.km)}" inputmode="decimal" placeholder="km" aria-label="Kilomètres"></span></label>
-    <label class="f">Main d'œuvre : temps (h)<input data-b="temps" value="${esc(b.temps)}" inputmode="decimal" placeholder="ex. 1,5"></label>
-    <label class="f">Taux horaire HT<input data-b="taux" value="${esc(b.taux)}" inputmode="decimal" placeholder="${esc(num(S.taux))} €"></label>
-   </div>
-   <div class="tot" id="tot" style="margin-top:16px"></div></div></div>
-
-  <div class="sheetf"><div class="side">PAIEMENT</div><div class="sec"><div class="grid">
-   <label class="f">Mode<span class="types">${['Chèque','À régler'].map(p=>`<label><input type="radio" name="pm" data-b="paiement" value="${p}" ${b.paiement===p?'checked':''}>${p}</label>`).join('')}</span></label>
-   ${F('Acompte reçu (€)','acompte',b.acompte,{im:'decimal'})}
-   ${F("Date d'intervention",'date',b.date,{type:'date'})}
-   <label class="f">Heure d'arrivée<span class="inl"><input type="time" data-b="arrivee" value="${esc(b.arrivee)}"><button type="button" data-now="arrivee">Maintenant</button></span></label>
-   <label class="f">Heure de départ<span class="inl"><input type="time" data-b="depart" value="${esc(b.depart)}"><button type="button" data-now="depart">Maintenant</button></span></label>
-  </div></div></div>
-
-`}
+/* ========= Saisie directement sur le formulaire papier ========= */
+// champ sur ligne pointillée, comme sur le papier
+const L_=(label,path,val,o={})=>`<label class="pl${o.w?' w':''}"><span>${label}</span>${o.area?`<textarea class="ln" data-b="${path}" rows="${o.rows||2}" maxlength="1500">${esc(val)}</textarea>`:`<input class="ln" data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} ${o.ph?`placeholder="${esc(o.ph)}"`:''} maxlength="200">`}</label>`;
+// case à cocher du papier : un seul choix par groupe, recliquer pour décocher
+const CB=(path,val,cur,label)=>`<label class="cbx"><input type="checkbox" data-tog="${path}" data-v="${esc(val)}" ${cur===val?'checked':''}><i></i>${label}</label>`;
+const SIG=(key,hint)=>`<div class="psig"><div class="sigbox"><canvas data-sig="${key}"></canvas><span>${hint||'Signer ici avec le doigt'}</span></div><button type="button" class="sclr" data-csig="${key}">Effacer</button></div>`;
+const SIDE=t=>`<div class="pside">${t.split('').map(c=>`<b>${c}</b>`).join('')}</div>`;
+function paperTools(b){
+  return `<div class="ptools"><label class="f">Remplir avec un client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>${techBox(b)}</div>`;
+}
+function paperFact(b){
+  const M=b.kind==='metro',c=calc(b),hide=l=>l.code&&!isB();
+  const rows=b.lignes.map((l,i)=>l.code
+    ?`<tr class="catl"><td><span class="cc">${esc(l.code)}</span></td><td>${esc(l.des)}</td><td><input class="cell q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité"></td><td class="n">${isB()?eur(lpu(l)):'<span class="note" title="Prix fixé par le bureau">bureau</span>'}</td><td class="n" data-lt="${i}">${hide(l)?'—':eur(num(l.q)*lpu(l))}</td><td class="x"><button type="button" data-dl="${i}" aria-label="Supprimer la ligne">✕</button></td></tr>`
+    :`<tr><td><input class="cell" data-l="${i}.ref" value="${esc(l.ref)}" aria-label="Référence"></td><td><input class="cell" data-l="${i}.des" value="${esc(l.des)}" aria-label="Désignation"></td><td><input class="cell q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité"></td><td><input class="cell q" data-l="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" aria-label="Prix unitaire"></td><td class="n" data-lt="${i}">${eur(num(l.q)*num(l.pu))}</td><td class="x"><button type="button" data-dl="${i}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('');
+  const empty=Math.max(0,4-b.lignes.length);
+  return `<div class="pe">
+  <div class="phd">
+   <div class="plogo">${M?'<div class="mlogo">METRO</div>':'<div class="llogo"><small>Installations</small><b>Lucky</b><em>La valeur ajoutée<br>03.89.45.72.23</em></div>'}</div>
+   <div class="ptitle"><h2>BON D'INTERVENTION</h2><div class="cbs">${CB('type','Devis',b.type,'DEVIS')}${CB('type','Garantie',b.type,'GARANTIE')}${CB('type','Hors garantie',b.type,'HORS GARANTIE')}</div></div>
+   <div class="pnum">${M?`<div class="nbox"><small>N°</small><input class="ln big" data-b="metro.num" value="${esc(b.metro.num)}" inputmode="numeric" placeholder="n° du carnet" aria-label="N° du bon Métro"></div><div class="nbox"><small>N° de DOSSIER S.A.V.</small><input class="ln" data-b="metro.dossier" value="${esc(b.metro.dossier)}" aria-label="N° de dossier SAV"></div><div class="cachet"><small>Cachet du réparateur</small><b>${CO.name}</b><br>${CO.addr}</div>`:`<div class="nbox"><b>N° ${nb(b.num)}</b></div>`}</div>
+  </div>
+  <div class="pb">${SIDE('CLIENT')}<div class="pbody two">
+   <div>${L_('RAISON SOCIALE :','cli.rs',b.cli.rs)}${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Code postal :','cli.cp',b.cli.cp,{im:'numeric'})}</div>
+   <div>${L_('NOM de la personne à contacter :','cli.contact',b.cli.contact)}${L_("Jour de l'intervention :",'date',b.date,{type:'date'})}${L_('Entrepôt de rattachement :','cli.entrepot',b.cli.entrepot)}${L_("N° carte d'achat :",'cli.carte',b.cli.carte)}${L_('Téléphone :','cli.tel',b.cli.tel,{type:'tel'})}</div>
+  </div></div>
+  <div class="pb">${SIDE('MATÉRIEL')}<div class="pbody">
+   <div class="two"><div>${L_("Désignation de l'appareil / Type :",'mat.design',b.mat.design)}${L_('Marque ou fournisseur :','mat.marque',b.mat.marque)}</div><div>${L_(M?'Référence Métro :':'Référence :','mat.ref',b.mat.ref)}${L_('N° de série :','mat.serie',b.mat.serie)}</div></div>
+   ${L_('Défauts signalés par le client :','mat.defauts',b.mat.defauts,{area:1,w:1})}
+   ${L_('Travaux effectués :','mat.travaux',b.mat.travaux,{area:1,rows:3,w:1})}
+   ${M?L_('Code panne :','metro.panne',b.metro.panne):''}
+  </div></div>
+  <div class="pb">${SIDE('FACTURATION')}<div class="pbody">
+   <div class="pscroll"><table class="ptab"><thead><tr><th style="width:16%">RÉFÉRENCE</th><th>DÉSIGNATION DES PIÈCES DÉTACHÉES ET PREST.</th><th style="width:10%">QUANTITÉ</th><th style="width:14%">PRIX UNITAIRE</th><th style="width:14%">PRIX TOTAL H.T.</th><th class="x"></th></tr></thead>
+   <tbody>${rows}${'<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td class="x"></td></tr>'.repeat(empty)}</tbody></table></div>
+   <div class="padd"><button type="button" class="btn-k" data-act="catpick" data-for="lignes">+ Depuis le catalogue</button><button type="button" data-act="addline">+ Ligne libre</button></div>
+   <table class="ptab ptot"><tbody>
+    <tr><td colspan="2"><b>TOTAL PIÈCES DÉTACHÉES H.T.</b></td><td class="n" data-tv="pieces">${eur(c.pieces)}</td></tr>
+    <tr><td><b>FORFAIT DIAGNOSTIC :</b> ${['Z1','Z2','Z3'].map(z=>CB('diag',z,b.diag,z)).join('')} <small class="note">(${['z1','z2','z3'].map(z=>eur(num(S[z]))).join(' / ')})</small></td><td class="st">S/Total :</td><td class="n" data-tv="diag">${eur(c.diag)}</td></tr>
+    <tr><td><label class="cbx"><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}><i></i>Hors zone</label> <span class="inl2">+ KM : <input class="ln sm" data-b="km" value="${esc(b.km)}" inputmode="decimal" aria-label="Kilomètres"> × TAUX : ${eur(num(S.km))}</span></td><td class="st">S/Total :</td><td class="n" data-tv="km">${eur(c.km)}</td></tr>
+    <tr><td><b>MAIN D'ŒUVRE</b> <span class="inl2">TEMPS : <input class="ln sm" data-b="temps" value="${esc(b.temps)}" inputmode="decimal" placeholder="h" aria-label="Temps en heures"> × TAUX HORAIRE : <input class="ln sm" data-b="taux" value="${esc(b.taux)}" inputmode="decimal" placeholder="${esc(num(S.taux))}" aria-label="Taux horaire"></span></td><td class="st">S/Total :</td><td class="n" data-tv="mo">${eur(c.mo)}</td></tr>
+    <tr><td colspan="2"><b>TOTAL PRESTATIONS H.T.</b></td><td class="n" data-tv="prest">${eur(c.prest)}</td></tr>
+   </tbody></table>
+   <p class="note" id="catnote" style="margin:6px 0 0"></p>
+  </div></div>
+  <div class="pscroll"><table class="ptab pay"><thead><tr><th>PAIEMENT</th><th>ACOMPTE REÇU</th><th>TOTAL H.T.</th><th>TOTAL T.V.A.</th><th>TOTAL À PAYER T.T.C.</th></tr></thead>
+   <tbody><tr><td>${CB('paiement','Chèque',b.paiement,'Chèque')}<br>${CB('paiement','À régler',b.paiement,'À régler*')}</td><td><input class="cell" data-b="acompte" value="${esc(b.acompte)}" inputmode="decimal" aria-label="Acompte reçu"></td><td class="n" data-tv="ht">${eur(c.ht)}</td><td class="n" data-tv="tva">${eur(c.tva)}</td><td class="n big" data-tv="ttc">${eur(c.ttc)}</td></tr></tbody></table></div>
+  <div class="pfoot3">
+   <div class="ptimes">${L_("Date d'intervention :",'date',b.date,{type:'date'})}
+    <label class="pl"><span>Heure d'arrivée :</span><span class="inl"><input class="ln" type="time" data-b="arrivee" value="${esc(b.arrivee)}"><button type="button" data-now="arrivee">Maintenant</button></span></label>
+    <label class="pl"><span>Heure de départ :</span><span class="inl"><input class="ln" type="time" data-b="depart" value="${esc(b.depart)}"><button type="button" data-now="depart">Maintenant</button></span></label></div>
+   <div class="pcol"><h4>NOM ET SIGNATURE DU CLIENT</h4><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div>
+   <div class="pcol"><h4>NOM ET SIGNATURE DU TECHNICIEN</h4><div class="pnm">${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signer ici')}</div>
+  </div>
+  <p class="pft">${M?"Original : CLIENT • 2<sup>e</sup> exemplaire : Technicien • 3<sup>e</sup> exemplaire : à retourner à l'entrepôt concerné • 4<sup>e</sup> exemplaire : (SOUCHE) pour archivage par A.T.R.<br>*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à votre entrepôt de rattachement.":`Original : CLIENT • 2<sup>e</sup> exemplaire : Technicien<br>*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à ${CO.name}<br><b><i>${CO.name} - ${CO.addr} - ${CO.tel}</i></b>`}</p>
+  </div>`;
+}
+function paperLrms(b){
+  const L=b.liv;const PK=PRODK.map(x=>x[0]);
+  const rows=L.produits.map((p,i)=>`<tr><td class="pn2">${p.code?`<span class="cc">${esc(p.code)}</span> ${esc(p.nom)}${isB()&&PRIX[p.code]&&PRIX[p.code].prix_ht!=null?` <b class="note">${eur(num(PRIX[p.code].prix_ht))} HT</b>`:''}`:`<input class="cell" data-b="liv.produits.${i}.nom" value="${esc(p.nom)}" placeholder="Produit ${i+1}" aria-label="Produit ${i+1}">`}</td>${PK.map(k=>`<td class="c">${CB('liv.produits.'+i+'.'+k,'oui',p[k],'')}</td><td class="c">${CB('liv.produits.'+i+'.'+k,'non',p[k],'')}</td>`).join('')}<td class="x"><button type="button" data-dp="${i}" aria-label="Supprimer le produit">✕</button></td></tr>`).join('');
+  const empty=Math.max(0,3-L.produits.length);
+  return `<div class="pe ser">
+  <div class="lhd"><h3>${CO.name}</h3><div>10 rue des Pyrénées – 68350 DIDENHEIM</div><div>✆ 06 34 84 37 12 – <u>exploitation@lucky-installations.fr</u></div><div class="lbar">RAPPORT D'INTERVENTION <small>N° ${nb(b.num)}</small></div></div>
+  ${L_('Raison social / Nom du Réceptionnaire :','cli.rs',b.cli.rs,{w:1})}
+  <div class="two">${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Date de livraison :','date',b.date,{type:'date'})}${L_('Métro de :','liv.metroDe',L.metroDe)}</div>
+  <div class="pscroll"><table class="ptab lr"><thead><tr><th rowspan="2" class="pn2">Produits</th>${PRODK.map(([,l])=>`<th colspan="2">${l}</th>`).join('')}<th rowspan="2" class="x"></th></tr><tr>${PK.map(()=>'<th>OUI</th><th>NON</th>').join('')}</tr></thead>
+  <tbody>${rows}${('<tr class="blank"><td></td>'+'<td></td>'.repeat(8)+'<td class="x"></td></tr>').repeat(empty)}</tbody></table></div>
+  <div class="padd"><button type="button" class="btn-k" data-act="catpick" data-for="prod">+ Depuis le catalogue</button><button type="button" data-act="addprod">+ Produit libre</button></div>
+  ${L_('Commentaires signalés par le technicien / livreur :','liv.comTech',L.comTech,{area:1,rows:3,w:1})}
+  <div class="pline"><b>Produits uniquement déposés (demande du client) mais contrôlés :</b> ${CB('liv.deposes','oui',L.deposes,'oui')} ${CB('liv.deposes','non',L.deposes,'non, produit(s) installés')}</div>
+  ${L_('Fourniture facturée :','liv.fourniture',L.fourniture,{w:1})}
+  <div class="pline"><b>Nom et signature du technicien / livreur :</b> ${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signature du technicien / livreur')}
+  <h3 class="pcl">Partie réservée au client</h3>
+  <div class="avis">${AVISK.map(([k,l])=>`<div><b>${l} :</b><span>${CB('liv.avis.'+k,'oui',L.avis[k],'oui')}${CB('liv.avis.'+k,'non',L.avis[k],k==='dep'?'non, produit(s) installés':'non')}</span></div>`).join('')}</div>
+  ${L_('Commentaires supplémentaires signalés par le client :','liv.comClient',L.comClient,{area:1,rows:2,w:1})}
+  <div class="two pbot"><div><b>Nom et signature du client en toute lettre</b><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div><div><b>CACHET DE L'ENTREPRISE</b><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
+  <div class="pline"><label class="cbx"><input type="checkbox" data-b="liv.paye" ${L.paye?'checked':''}><i></i><b>Paiement donné au livreur :</b></label> ${CB('liv.payeMode','Espèce',L.payeMode,'Espèce')} ${CB('liv.payeMode','Chèque',L.payeMode,'Chèque')}</div>
+  </div>`;
+}
+function paperPv(b){
+  const P=b.pv;
+  return `<div class="pe">
+  <div class="mhd"><div class="mlogo">METRO</div><div><b>Cash &amp; Carry</b><br><small>FRANCE · Service Après-vente</small></div></div>
+  <div class="gbar">Contrôle du Raccordement et de la Mise en Service des appareils CHR</div>
+  <p>Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO représenté par le Manager Technique Régional, déclare, la conformité du raccordement et l'opérationnalité des appareils CHR, du dossier suivant :</p>
+  <div class="pvbox two">${L_('N° CARTE CLIENT','cli.carte',b.cli.carte)}${L_('NOM CLIENT','cli.rs',b.cli.rs)}${L_('N° DOSSIER BE','pv.dossierBE',P.dossierBE)}${L_('ENSEIGNE','pv.enseigne',P.enseigne)}${L_('ENTREPOT','cli.entrepot',b.cli.entrepot)}</div>
+  <p>Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p>
+  <div class="two pvsig">
+   <div><b>Le représentant du SAV METRO :</b><div class="pvb">${L_('Date :','pv.repDate',P.repDate||b.date,{type:'date'})}${L_('Nom :','pv.repNom',P.repNom||tname(b.tech_id))}${L_('Fonction :','pv.repFonction',P.repFonction)}<span class="slab">Signature :</span>${SIG('sigTech','Signature du représentant')}</div></div>
+   <div><b>Le client :</b><div class="pvb">${L_('Date :','date',b.date,{type:'date'})}${L_('Nom :','nomClient',b.nomClient)}<span class="slab">Signature Bon pour accord :</span>${SIG('sigClient')}<span class="slab">Cachet Commercial :</span><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
+  </div></div>`;
+}
 const yn=(path,val,labels=['Oui','Non'])=>`<span class="yn" role="radiogroup">${['oui','non'].map((v,i)=>`<label><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}>${labels[i]}</label>`).join('')}</span>`;
 function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}
-function secLrms(b){const L=b.liv;return `
-  <div class="sheetf"><div class="side">CLIENT</div><div class="sec">
-   <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
-   <div class="grid">${F('Raison sociale / Nom du réceptionnaire','cli.rs',b.cli.rs,{w:1})}${F('Adresse','cli.adresse',b.cli.adresse)}${F('Ville','cli.ville',b.cli.ville)}${F('Métro de','liv.metroDe',L.metroDe)}${F('Date de livraison','date',b.date,{type:'date'})}${techBox(b)}</div></div></div>
-  <div class="sheetf"><div class="side">PRODUITS</div><div class="sec">
-   ${L.produits.map((p,i)=>`<div class="prod"><div class="row" style="flex-wrap:nowrap">${p.code?`<span class="cprod"><span class="cc">${esc(p.code)}</span>${esc(p.nom)}${isB()&&PRIX[p.code]&&PRIX[p.code].prix_ht!=null?` <b>${eur(num(PRIX[p.code].prix_ht))} HT</b>`:''}</span>`:`<input data-b="liv.produits.${i}.nom" value="${esc(p.nom)}" placeholder="Produit ${i+1}" aria-label="Produit ${i+1}" maxlength="200" style="flex:1">`}<button type="button" data-dp="${i}" aria-label="Supprimer le produit" style="width:44px;padding:0">✕</button></div>
-    <div class="pchk">${PRODK.map(([k,l])=>`<div><span>${l}</span>${yn('liv.produits.'+i+'.'+k,p[k])}</div>`).join('')}</div></div>`).join('')}
-   <div class="row"><button type="button" class="btn-k" data-act="catpick" data-for="prod">+ Depuis le catalogue</button><button type="button" data-act="addprod">+ Produit libre</button></div></div></div>
-  <div class="sheetf"><div class="side">TECHNICIEN</div><div class="sec"><div class="grid">
-   ${F('Commentaires signalés par le technicien / livreur','liv.comTech',L.comTech,{w:1,area:1})}
-   <div class="f" style="grid-column:1/-1">Produits uniquement déposés (demande du client) mais contrôlés ${yn('liv.deposes',L.deposes,['Oui','Non, produit(s) installé(s)'])}</div>
-   ${F('Fourniture facturée','liv.fourniture',L.fourniture,{w:1})}</div></div></div>
-  <div class="sheetf"><div class="side">AVIS CLIENT</div><div class="sec"><p class="note" style="margin-top:0">Partie réservée au client : faites-la remplir par le client.</p>
-   <div class="pchk wide">${AVISK.map(([k,l])=>`<div><span>${l}</span>${yn('liv.avis.'+k,L.avis[k],k==='dep'?['Oui','Non, installé(s)']:['Oui','Non'])}</div>`).join('')}</div>
-   <div class="grid" style="margin-top:12px">${F('Commentaires supplémentaires signalés par le client','liv.comClient',L.comClient,{w:1,area:1})}
-   <div class="f" style="grid-column:1/-1"><span class="types"><label><input type="checkbox" data-b="liv.paye" ${L.paye?'checked':''}>Paiement donné au livreur</label>${['Espèce','Chèque'].map(p=>`<label><input type="radio" name="lpm" data-b="liv.payeMode" value="${p}" ${L.payeMode===p?'checked':''}>${p}</label>`).join('')}</span></div></div></div></div>`}
-function secPv(b){const P=b.pv;return `
-  <div class="sheetf"><div class="side">DOSSIER</div><div class="sec">
-   <p class="note" style="margin-top:0">Contrôle du raccordement et de la mise en service des appareils CHR. Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO déclare la conformité du raccordement et l'opérationnalité des appareils CHR du dossier suivant.</p>
-   <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
-   <div class="grid">${F('Nom client','cli.rs',b.cli.rs)}${F('Enseigne','pv.enseigne',P.enseigne)}${F('N° carte client','cli.carte',b.cli.carte)}${F('N° dossier BE','pv.dossierBE',P.dossierBE)}${F('Entrepôt','cli.entrepot',b.cli.entrepot)}${techBox(b)}</div></div></div>
-  <div class="sheetf"><div class="side">SAV MÉTRO</div><div class="sec"><p class="note" style="margin-top:0">Le représentant du SAV METRO (signe en bas, case technicien).</p><div class="grid">
-   ${F('Date','pv.repDate',P.repDate||b.date,{type:'date'})}${F('Nom',"pv.repNom",P.repNom||tname(b.tech_id))}${F('Fonction','pv.repFonction',P.repFonction)}</div></div></div>
-  <div class="sheetf"><div class="side">CLIENT</div><div class="sec"><p class="note" style="margin-top:0">Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p><div class="grid">
-   ${F('Date','date',b.date,{type:'date'})}<p class="note" style="margin:0;align-self:end">Nom et signature du client : en bas. Pour le cachet commercial, prenez-le en photo dans Photos.</p></div></div></div>`}
 function vBon(){
   const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
   const T=techs();const lk=locked(b);
@@ -353,10 +385,11 @@ function vBon(){
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
-  ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Les cases ci-dessous sont facultatives, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
+  ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Le formulaire ci-dessous est facultatif, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
   :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'?'rapport':'bon'} papier</button></div>`)}
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-${b.kind==='lrms'?secLrms(b):b.kind==='pv'?secPv(b):secFact(b)}
+  ${lk?'':paperTools(b)}
+  ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):paperFact(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
@@ -364,23 +397,13 @@ ${b.kind==='lrms'?secLrms(b):b.kind==='pv'?secPv(b):secFact(b)}
   <div class="sheetf"><div class="side">DÉPENSES</div><div class="sec"><p class="note" style="margin-top:0">Tickets liés à cette intervention (pièces achetées, carburant, péage…). Ils apparaissent aussi dans les dépenses.</p>
    <div class="tks">${BT.map(tkCard).join('')}${lk?'':'<button type="button" class="addph" data-act="bonticket" style="min-height:150px">+ Ajouter un ticket</button>'}</div>
    ${BT.length?`<p style="margin:8px 0 0">Total des dépenses : <b>${eur(tkSum(BT))}</b></p>`:''}</div></div>
-  <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-
-  <div class="sheetf"><div class="side">SIGNATURES</div><div class="sec">
-   ${F(b.kind==='pv'?'Nom du client':b.kind==='lrms'?'Nom du client en toutes lettres':'Nom du client signataire','nomClient',b.nomClient)}
-   <div class="sigs" style="margin-top:10px">
-    <div><div class="row" style="justify-content:space-between"><h3>${b.kind==='pv'?'Signature du client, bon pour accord':'Signature du client'}</h3><button type="button" data-csig="sigClient">Effacer</button></div><div class="sigbox"><canvas data-sig="sigClient"></canvas><span>Signer ici avec le doigt</span></div></div>
-    <div><div class="row" style="justify-content:space-between"><h3>${b.kind==='pv'?'Signature du représentant SAV':b.kind==='lrms'?'Signature du technicien / livreur':'Signature du technicien'}${b.tech_id?' ('+esc(tname(b.tech_id))+')':''}</h3><button type="button" data-csig="sigTech">Effacer</button></div><div class="sigbox"><canvas data-sig="sigTech"></canvas><span>Signer ici</span></div></div>
-   </div></div></div>
-  </fieldset>
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
 }
 function updTot(){
-  const b=bon(cur),el=$('tot');if(!b||!el)return;const c=calc(b);
-  el.innerHTML=[['Total pièces détachées HT',c.pieces],['Forfait diagnostic'+(b.diag?' '+b.diag:''),c.diag],['Hors zone'+(b.horsZone?` (${num(b.km)} km × ${eur(num(S.km))})`:''),c.km],[`Main d'œuvre (${num(b.temps)} h × ${eur(c.taux)})`,c.mo],['Total prestations HT',c.prest],['Total HT',c.ht],[`TVA ${num(S.tva)} %`,c.tva]].map(([l,v])=>`<span>${l}</span><span>${eur(v)}</span>`).join('')+
-   `<span class="big">Total à payer TTC</span><span class="big">${eur(c.ttc)}</span>${num(b.acompte)?`<span>Reste après acompte</span><span>${eur(c.reste)}</span>`:''}`;
-  if(!isB()&&b.lignes.some(l=>l.code))el.innerHTML+=`<span class="note" style="grid-column:1/-1">Les articles du catalogue sont chiffrés par le bureau : ils ne sont pas comptés ici.</span>`;
+  const b=bon(cur);if(!b||!isFact(b))return;const c=calc(b);
+  document.querySelectorAll('[data-tv]').forEach(e=>{e.textContent=eur(c[e.dataset.tv]||0)});
   b.lignes.forEach((l,i)=>{const t=document.querySelector(`[data-lt="${i}"]`);if(t)t.textContent=l.code&&!isB()?'—':eur(num(l.q)*lpu(l))});
+  const n=$('catnote');if(n)n.textContent=!isB()&&b.lignes.some(l=>l.code)?'Les articles du catalogue sont chiffrés par le bureau : ils ne sont pas comptés dans les totaux.':'';
 }
 function setPath(o,p,v){const k=p.split('.');let x=o;while(k.length>1)x=x[k.shift()];x[k[0]]=v}
 function touchBon(){const b=bon(cur);later('bon',()=>saveBon(b))}
@@ -971,6 +994,7 @@ m.addEventListener('input',e=>{
   if(d.set){S[d.set]=d.set==='email'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
   if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
+  if(d.tog){const b=bon(cur);if(!b||locked(b))return;setPath(b,d.tog,t.checked?d.v:'');if(d.tog==='kind')return;touchBon();return render()}
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
   if(t.id==='q'){q=t.value.trim().toLowerCase();const pos=t.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}
 });
