@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261204.1930';
+const APPV='20261204.2010';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -199,7 +199,7 @@ function jobCard(j){
   <div class="cl">${esc(c.rs)}</div><div class="note">${esc([c.ville,j.type].filter(Boolean).join(' · '))}</div>
   ${c.adresse?`<div class="note">${esc(c.adresse)}${c.tel?' · '+esc(c.tel):''}</div>`:''}
   <p>${esc(j.defaut)}</p>
-  ${st==='prevue'?`<div class="two"><button type="button" class="btn-k" data-job="${j.id}">Remplir le bon</button><button type="button" data-jobscan="${j.id}">Scanner le bon papier</button></div>`:`<button type="button" data-job="${j.id}">Ouvrir le bon</button>`}
+  ${st==='prevue'?`<div class="two"><button type="button" class="btn-k" data-job="${j.id}">✍️ Remplir le rapport</button><button type="button" data-jobscan="${j.id}">📷 Scanner le papier</button></div>`:`<button type="button" data-job="${j.id}">Ouvrir le bon</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
 function vProg(){
@@ -255,9 +255,12 @@ function jobForm(j){
     day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+tname(saved.tech_id):''));
   })};
 }
-function kindPick(job){
-  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Quel rapport scanner ?</h2><p class="note" style="margin-top:0">Choisissez le papier que vous avez rempli, puis photographiez chaque page.</p>
-  <div class="kpick">${KINDS.map(([k])=>`<button type="button" data-newkind="${k}" ${job?`data-jobid="${job}"`:''}><b>Scanner mon ${k==='pv'?'PV de réception Métro':k==='lrms'?'rapport LRMS Lucky':k==='metro'?'bon Métro':'bon SAV Lucky'}</b><span>${KLONG[k]}</span></button>`).join('')}</div>`);
+const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
+const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR'};
+function kindPick(job,mode='scan'){
+  const fill=mode==='fill';
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${fill?'Quel rapport remplir ?':'Quel rapport scanner ?'}</h2><p class="note" style="margin-top:0">${fill?'Touchez le papier à remplir : il s\'ouvre en ligne, vous écrivez directement dessus et le client signe avec le doigt.':'Choisissez le papier que vous avez rempli, puis photographiez chaque page.'}</p>
+  <div class="kpick">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="${fill?'fill':'scan'}" ${job?`data-jobid="${job}"`:''}><b>${fill?'✍️ Remplir':'📷 Scanner'} mon ${KACT[k]}</b><span>${KSUB[k]}</span></button>`).join('')}</div>`);
 }
 async function openJob(id,btn,scan,kind){
   const j=JB.find(x=>x.id===id);if(!j)return;
@@ -515,7 +518,7 @@ function vBons(){
   if(ftech)list=list.filter(b=>b.tech_id===ftech);
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
-  return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row"><button type="button" data-act="newscan">Scanner un bon papier</button><button type="button" class="btn-y" data-act="newbon">+ Bon sans rendez-vous</button></div></div>
+  return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row"><button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
   ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
@@ -930,7 +933,7 @@ document.addEventListener('click',e=>{
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
-  if(d.job)return openJob(d.job,t);
+  if(d.job)return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):kindPick(d.job,'fill');
   if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
   if(d.ft!==undefined){ftech=d.ft;return render()}
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
@@ -948,9 +951,9 @@ document.addEventListener('click',e=>{
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
   if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
   if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
-  if(d.newkind){const k=d.newkind,job=d.jobid;localStorage.setItem('lucky-kind',k);close();
-    if(job)return openJob(job,null,true,k);
-    return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);scanSheet()})}
+  if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
+    if(job)return openJob(job,null,scan,k);
+    return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
   if(d.pick){addFromCat(d.pick);return render()}
   if(d.cat)return catForm(catOf(d.cat));
   if(d.dcat){if(!confirm('Supprimer cet article du catalogue ?'))return;return busy(t,async()=>{await must(sb.from('catalogue').delete().eq('code',d.dcat));close();await loadCat();render()})}
@@ -966,7 +969,7 @@ document.addEventListener('click',e=>{
   if(a==='send'){close();return send(t)}
   if(a==='traite')return setStatus(bon(cur),'traite',t);
   if(a==='reopen')return setStatus(bon(cur),'envoye',t);
-  if(a==='newbon')return busy(t,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:blankBon()}).select().single());BN.unshift(fromRow(r));go('bon',r.id)});
+  if(a==='newbon')return kindPick(null,'fill');
   if(a==='delbon')return open(`<h2>Supprimer le bon N° ${nb(bon(cur).num)} ?</h2><p>Le bon sera supprimé définitivement. Les photos restent dans la fiche du client.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delbon2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delbon2')return busy(t,async()=>{await must(sb.from('bons').delete().eq('id',cur));BN=BN.filter(x=>x.id!==cur);close();go('bons');toast('Bon supprimé')});
   if(a==='newclient')return busy(t,async()=>{const c=await must(sb.from('clients').insert({rs:'Nouveau client'}).select().single());CL.push(c);await go('client',c.id);m.querySelector('[data-cf=rs]')?.select()});
