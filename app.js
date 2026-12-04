@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0110';
+const APPV='20261205.0130';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -981,7 +981,12 @@ function ccBox(b){
   return `<div class="sheetf"><div class="side">COPIE</div><div class="sec"><p style="margin:0 0 8px">Ce rapport part par mail à l'exploitation${S.email&&isB()?' ('+esc(S.email)+')':''}${pre.length||plus.length?', et en copie à :':'.'}</p>
   ${pre.map(e=>`<label class="cbl"><input type="checkbox" data-ccoff="${esc(e)}" ${off.includes(e)?'':'checked'} ${can?'':'disabled'}> ${esc(e)} <span class="note">(copie ${esc(kname(b.kind))})</span></label>`).join('')}
   ${plus.map((e,i)=>`<div class="cbl"><span>✉ ${esc(e)}</span>${can?`<button type="button" class="sclr" data-ccdel="${i}" aria-label="Retirer">✕</button>`:''}</div>`).join('')}
-  ${can?`<div class="inl" style="margin-top:6px"><input type="email" id="ccnew" placeholder="Ajouter un mail en copie" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div>`:''}
+  ${can?(()=>{const have=new Set([...pre,...plus].map(x=>x.toLowerCase()));const sg=[];const seen=new Set();
+    const addS=(e,l)=>{const k=e.toLowerCase();if(have.has(k)||seen.has(k))return;seen.add(k);sg.push([e,l])};
+    ENTS().forEach(x=>mails(x.email).forEach(e=>addS(e,x.nom||'Entrepôt')));
+    KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'copie '+kname(k))));
+    return `${sg.length?`<p class="note" style="margin:8px 0 4px">Touchez un mail enregistré pour l'ajouter en copie :</p><div class="ccsug">${sg.map(([e,l])=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)} <small>${esc(l)}</small></button>`).join('')}</div>`:''}
+    <div class="inl" style="margin-top:6px"><input type="email" id="ccnew" list="cclist" placeholder="Ou tapez un autre mail" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist>`})():''}
   ${isB()&&!pre.length?`<p class="note" style="margin:6px 0 0">Astuce : réglez des copies automatiques pour chaque type de rapport dans Réglages → Copies.</p>`:''}</div></div>`;
 }
 const ENTS=()=>Array.isArray(S.entrepots)?S.entrepots:[];
@@ -1094,6 +1099,7 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
+  if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
   if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
   if(d.pltech){const P=plLoad();P.tech=d.pltech;plSave();return render()}
   if(d.plpick){const [dt,i,cid]=d.plpick.split('|');const r=plRows(dt)[+i];const c=client(cid);r.client_id=cid;r.cq='';if(c&&!r.entrepot)r.entrepot=c.entrepot||'';plSave();render();return}
