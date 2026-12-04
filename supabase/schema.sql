@@ -364,3 +364,5 @@ alter table public.settings add column if not exists entrepots jsonb not null de
 alter table public.jobs add column if not exists entrepot text not null default '';
 -- Copies automatiques des mails de rapports, par type : {"metro":"a@x.fr, b@y.fr", ...}
 alter table public.settings add column if not exists copies jsonb not null default '{}'::jsonb;
+-- Tarifs par type de bon : {"metro":{"z1":..,"z2":..,"z3":..,"taux":66,"km":..},"lucky":{...}}
+alter table public.settings add column if not exists tarifs jsonb not null default '{}'::jsonb;

@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0040';
+const APPV='20261205.0110';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -296,11 +296,14 @@ async function openJob(id,btn,scan,kind){
 }
 
 /* ========= Bon d'intervention ========= */
+// tarifs : Métro et Lucky ont chacun leurs forfaits, taux horaire et prix au km
+const TKIND=k=>k==='metro'?'metro':'lucky';
+function tf(kind,key){const T=S.tarifs&&S.tarifs[TKIND(kind)];const v=T&&T[key];return v!==undefined&&v!==null&&v!==''?num(v):num(S[key])}
 function calc(b,withCat=true){
   const pieces=b.lignes.reduce((s,l)=>s+num(l.q)*(l.code&&!withCat?0:lpu(l)),0);
-  const diag=b.diag?num(S[b.diag.toLowerCase()]):0;
-  const km=b.horsZone?num(b.km)*num(S.km):0;
-  const taux=num(b.taux)||num(S.taux);
+  const diag=b.diag?tf(b.kind,b.diag.toLowerCase()):0;
+  const km=b.horsZone?num(b.km)*tf(b.kind,'km'):0;
+  const taux=num(b.taux)||tf(b.kind,'taux');
   const mo=num(b.temps)*taux;
   const prest=diag+km+mo,ht=pieces+prest,tva=ht*num(S.tva)/100,ttc=ht+tva;
   return {pieces,diag,km,mo,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
@@ -345,9 +348,9 @@ function paperFact(b){
    <div class="padd"><button type="button" class="btn-k" data-act="catpick" data-for="lignes">+ Depuis le catalogue</button><button type="button" data-act="addline">+ Ligne libre</button></div>
    <table class="ptab ptot"><tbody>
     <tr><td colspan="2"><b>TOTAL PIÈCES DÉTACHÉES H.T.</b></td><td class="n" data-tv="pieces">${eur(c.pieces)}</td></tr>
-    <tr><td><b>FORFAIT DIAGNOSTIC :</b> ${['Z1','Z2','Z3'].map(z=>CB('diag',z,b.diag,z)).join('')} <small class="note">(${['z1','z2','z3'].map(z=>eur(num(S[z]))).join(' / ')})</small></td><td class="st">S/Total :</td><td class="n" data-tv="diag">${eur(c.diag)}</td></tr>
-    <tr><td><label class="cbx"><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}><i></i>Hors zone</label> <span class="inl2">+ KM : <input class="ln sm" data-b="km" value="${esc(b.km)}" inputmode="decimal" aria-label="Kilomètres"> × TAUX : ${eur(num(S.km))}</span></td><td class="st">S/Total :</td><td class="n" data-tv="km">${eur(c.km)}</td></tr>
-    <tr><td><b>MAIN D'ŒUVRE</b> <span class="inl2">TEMPS : <input class="ln sm" data-b="temps" value="${esc(b.temps)}" inputmode="decimal" placeholder="h" aria-label="Temps en heures"> × TAUX HORAIRE : <input class="ln sm" data-b="taux" value="${esc(b.taux)}" inputmode="decimal" placeholder="${esc(num(S.taux))}" aria-label="Taux horaire"></span></td><td class="st">S/Total :</td><td class="n" data-tv="mo">${eur(c.mo)}</td></tr>
+    <tr><td><b>FORFAIT DIAGNOSTIC :</b> ${['Z1','Z2','Z3'].map(z=>CB('diag',z,b.diag,z)).join('')} <small class="note">(${['z1','z2','z3'].map(z=>eur(tf(b.kind,z))).join(' / ')})</small></td><td class="st">S/Total :</td><td class="n" data-tv="diag">${eur(c.diag)}</td></tr>
+    <tr><td><label class="cbx"><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}><i></i>Hors zone</label> <span class="inl2">+ KM : <input class="ln sm" data-b="km" value="${esc(b.km)}" inputmode="decimal" aria-label="Kilomètres"> × TAUX : ${eur(tf(b.kind,'km'))}</span></td><td class="st">S/Total :</td><td class="n" data-tv="km">${eur(c.km)}</td></tr>
+    <tr><td><b>MAIN D'ŒUVRE</b> <span class="inl2">TEMPS : <input class="ln sm" data-b="temps" value="${esc(b.temps)}" inputmode="decimal" placeholder="h" aria-label="Temps en heures"> × TAUX HORAIRE : <input class="ln sm" data-b="taux" value="${esc(b.taux)}" inputmode="decimal" placeholder="${esc(tf(b.kind,'taux'))}" aria-label="Taux horaire"></span></td><td class="st">S/Total :</td><td class="n" data-tv="mo">${eur(c.mo)}</td></tr>
     <tr><td colspan="2"><b>TOTAL PRESTATIONS H.T.</b></td><td class="n" data-tv="prest">${eur(c.prest)}</td></tr>
    </tbody></table>
    <p class="note" id="catnote" style="margin:6px 0 0"></p>
@@ -950,8 +953,11 @@ function vReglages(){
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
   <div class="sheetf"><div class="side">CATALOGUE</div><div class="sec"><p style="margin:0 0 10px">${CAT.length} article${CAT.length>1?'s':''} : les techniciens voient les références et les désignations, <b>jamais les prix</b>.</p><button type="button" class="btn-k" data-go="catalogue">Ouvrir le catalogue</button></div></div>
-  <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><div class="grid">${R('Forfait diagnostic Z1 (€ HT)','z1','decimal')}${R('Forfait diagnostic Z2 (€ HT)','z2','decimal')}${R('Forfait diagnostic Z3 (€ HT)','z3','decimal')}${R("Taux horaire main d'œuvre (€ HT)",'taux','decimal')}${R('Hors zone : prix au km (€ HT)','km','decimal')}${R('TVA (%)','tva','decimal')}</div>
-  <p class="note">Les montants de départ sont des exemples : mettez vos vrais tarifs.</p></div></div>
+  <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><p style="margin:0 0 10px">Métro et Lucky ne sont pas facturés pareil : chaque bon prend les tarifs de son type (bon Métro → tarifs Métro, bon SAV Lucky → tarifs Lucky). Montants en € HT.</p>
+   <div class="tgrid"><div></div><b>Métro</b><b>Lucky</b>
+   ${[['z1','Forfait diagnostic zone 1'],['z2','Forfait diagnostic zone 2'],['z3','Forfait diagnostic zone 3'],['taux',"Taux horaire main d'œuvre"],['km','Hors zone : prix au km']].map(([k,l])=>`<span>${l}</span>${['metro','lucky'].map(t=>`<input data-tarif="${t}|${k}" value="${esc(S.tarifs&&S.tarifs[t]&&S.tarifs[t][k]!=null?S.tarifs[t][k]:S[k])}" inputmode="decimal" aria-label="${l} ${t==='metro'?'Métro':'Lucky'}">`).join('')}`).join('')}
+   </div>
+   <div class="grid" style="margin-top:12px">${R('TVA (%)','tva','decimal')}</div></div></div>
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
   <div class="grid">${techs().map(p=>`<label class="f">${esc(p.name)} (€ par mois)<input data-budget="${p.id}" value="${esc(p.budget??'')}" inputmode="decimal" placeholder="Pas de budget"></label>`).join('')||'<p class="note">Aucun technicien pour l\'instant.</p>'}</div>
   <h3 style="margin:22px 0 8px">Comptes de l'équipe</h3><p class="note" style="margin-top:0">Le prénom affiché dans l'application, et le rôle : un technicien ne voit que ses propres interventions, bons et dépenses ; le bureau voit tout.</p>
@@ -1146,6 +1152,8 @@ m.addEventListener('input',e=>{
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
   if(d.pl){const [dt,i,f]=d.pl.split('|');plRows(dt)[+i][f]=t.value;plSave();return}
   if(d.plc){const [dt,i]=d.plc.split('|');const r=plRows(dt)[+i];r.cq=t.value;r.client_id='';t.closest('.plr').classList.remove('ok');plSave();plSug(d.plc);plBtn();return}
+  if(d.tarif){const [tk,k]=d.tarif.split('|');const T=JSON.parse(JSON.stringify(S.tarifs&&typeof S.tarifs==='object'?S.tarifs:{}));for(const x of ['metro','lucky']){T[x]=T[x]||{};for(const y of ['z1','z2','z3','taux','km'])if(T[x][y]==null)T[x][y]=num(S[y])}T[tk][k]=t.value.replace(',','.');S.tarifs=T;
+    later('tarifs',async()=>{const clean={};for(const x in T){clean[x]={};for(const y in T[x])clean[x][y]=num(T[x][y])}const {error}=await sb.from('settings').update({tarifs:clean}).eq('id',1);if(error)toast(/tarifs/.test(error.message)?'Lancez le fichier SQL « tarifs » dans Supabase pour enregistrer les tarifs Métro / Lucky.':errMsg(error))});return}
   if(d.copy){S.copies={...COPIES(),[d.copy]:t.value};later('copies',async()=>{const {error}=await sb.from('settings').update({copies:COPIES()}).eq('id',1);if(error)toast(/copies/.test(error.message)?'Lancez le fichier SQL « copies » dans Supabase pour enregistrer les copies.':errMsg(error))});return}
   if(d.entf){const [i,f]=d.entf.split('|');ENTS()[+i][f]=t.value.trim();entSave();return}
   if(t.id==='cq'){const r=cliFind(t.value);$('cres').innerHTML=t.value.trim()?(r.map(c=>`<button type="button" role="option" data-pickcli="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')||'<p class="note" style="margin:6px 0">Aucun client trouvé : remplissez la fiche à la main, elle sera ajoutée à la base à l\'envoi.</p>'):'';return}

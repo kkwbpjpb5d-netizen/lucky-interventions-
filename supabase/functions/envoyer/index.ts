@@ -55,11 +55,16 @@ type Bon = Record<string, any>
 type Prix = Record<string, { prix_ht: number | null }>
 // Prix d'une ligne : celui du catalogue pour un article du catalogue, sinon celui saisi
 const lpu = (l: any, P: Prix) => (l?.code ? num(P[l.code]?.prix_ht) : num(l?.pu))
+function tf(S: Record<string, any>, kind: string, key: string) {
+  const T = S?.tarifs?.[kind === 'metro' ? 'metro' : 'lucky']
+  const v = T?.[key]
+  return v !== undefined && v !== null && v !== '' ? num(v) : num(S?.[key])
+}
 function calc(b: Bon, S: Record<string, any>, P: Prix = {}) {
   const pieces = (b.lignes || []).reduce((s: number, l: any) => s + num(l.q) * lpu(l, P), 0)
-  const diag = b.diag ? num(S[String(b.diag).toLowerCase()]) : 0
-  const km = b.horsZone ? num(b.km) * num(S.km) : 0
-  const taux = num(b.taux) || num(S.taux)
+  const diag = b.diag ? tf(S, b.kind, String(b.diag).toLowerCase()) : 0
+  const km = b.horsZone ? num(b.km) * tf(S, b.kind, 'km') : 0
+  const taux = num(b.taux) || tf(S, b.kind, 'taux')
   const mo = num(b.temps) * taux
   const prest = diag + km + mo, ht = pieces + prest, tva = (ht * num(S.tva)) / 100, ttc = ht + tva
   return { pieces, diag, km, mo, taux, prest, ht, tva, ttc }
