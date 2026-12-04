@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0400';
+const APPV='20261205.0430';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1361,7 +1361,6 @@ function drawR(){
 setInterval(async()=>{if(V!=='compta'||document.visibilityState!=='visible'||!$('ov').hidden)return;try{await loadR();if(V==='compta')render()}catch(e){}},60000);
 /* ========= Heures : feuille d'heures du technicien (et de son intérimaire) ========= */
 // une ligne par jour et par personne : arrivée le matin, pause du midi (début / fin), départ le soir
-const HF=[['debut','Arrivée matin','▶ J\'arrive'],['pause_debut','Début pause midi','⏸ Pause midi'],['pause_fin','Fin pause midi','▶ Reprise'],['fin','Départ soir','⏹ Je pars']];
 let HS={ref:iso(today()),p:'',tech:null,mode:'moi'},HR={},HL=null;
 const hKey=(t,d,p)=>t+'|'+d+'|'+(p||'');
 const hMin=s=>{if(!s)return null;const [h,m]=String(s).split(':').map(Number);return isFinite(h)?h*60+(m||0):null};
@@ -1395,6 +1394,15 @@ function hSave(t,d,p){
 }
 function hRow(t,d,p){const k=hKey(t,d,p);return HR[k]||(HR[k]={tech_id:t,date:d,personne:p||'',debut:'',pause_debut:'',pause_fin:'',fin:'',note:''})}
 const hm=s=>s?String(s).slice(0,5):'';
+// heure tapée à la main : « 8h30 », « 830 », « 8:30 », « 8.30 » ou « 8 » → 08:30
+function hParse(v){
+  v=String(v).trim().toLowerCase().replace(/\s/g,'');if(!v)return '';
+  let h,m;const a=v.match(/^(\d{1,2})[h:.,](\d{0,2})$/),b=v.match(/^(\d{1,4})h?$/);
+  if(a){h=+a[1];m=a[2]?+a[2].padEnd(2,'0'):0}else if(b){const x=b[1];if(x.length<=2){h=+x;m=0}else{h=+x.slice(0,-2);m=+x.slice(-2)}}else return null;
+  return h<24&&m<60?pad(h)+':'+pad(m):null;
+}
+const hShow=s=>{const x=hm(s);if(!x)return '';const [h,m]=x.split(':');return +h+'h'+m};
+const HI=(d,k,r,dis,l)=>`<input class="ht" data-h="${d}|${k}" value="${hShow(r[k])}" inputmode="decimal" placeholder="--h--" aria-label="${cap(dayLongF.format(parse(d)))}, ${l}" autocomplete="off" maxlength="5" ${dis?'disabled':''}>`;
 function vHeures(){
   const R=hRange(),t=hWho(),p=hPers(),T=techs(),td=iso(today());
   const days=Array.from({length:7},(_,i)=>iso(addD(R.w,i)));
@@ -1408,19 +1416,16 @@ function vHeures(){
     <button type="button" data-hmode="interim" aria-pressed="${HS.mode==='interim'}"><b>Horaire intérimaire</b><span>${HS.mode==='interim'&&p?esc(p):'La personne qui travaille avec vous'}</span></button></div>
    ${HS.mode==='interim'?`<label class="f hname">Nom et prénom de l'intérimaire<input id="hname" list="hnl" value="${esc(HS.p)}" placeholder="ex. : Martin Dupont" autocomplete="off" maxlength="80"><datalist id="hnl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
     ${names.length?`<div class="rchips">${names.map(n=>`<button type="button" data-hname="${esc(n)}" aria-pressed="${n===p}">${esc(n)}</button>`).join('')}</div>`:''}`:''}`;
-  const quick=(()=>{if(isB()||!days.includes(td)||(HS.mode==='interim'&&!p))return '';const r=hRow(t,td,p);const nx=HF.find(f=>!r[f[0]]);
-    return `<section class="panel hnow"><h2>Aujourd'hui · ${esc(who)}</h2><p class="note">Appuyez au moment où ça se passe, l'heure se met toute seule.</p>
-     <div class="hq">${HF.map(([k,l,b])=>`<button type="button" data-hnow="${k}" class="${nx&&nx[0]===k?'btn-y':''}" ${r[k]?'aria-pressed="true"':''}><span>${b}</span><b>${r[k]?hm(r[k]):'--:--'}</b></button>`).join('')}</div>
-     <p class="htot">Aujourd'hui : <b data-htd="${td}">${fmtH(hTot(r))}</b></p></section>`})();
   const rows=days.map(d=>{const r=HR[hKey(t,d,p)]||{};const dis=HS.mode==='interim'&&!p;
     return `<div class="hday${d===td?' tod':''}"><div class="hd"><b>${cap(dayLongF.format(parse(d)))}</b><span data-htd="${d}">${fmtH(hTot(r))}</span></div>
-     <div class="hin">${HF.map(([k,l])=>`<label>${l}<input type="time" data-h="${d}|${k}" value="${hm(r[k])}" ${dis?'disabled':''}></label>`).join('')}</div></div>`}).join('');
+     <div class="hin"><span class="hp">Matin</span>${HI(d,'debut',r,dis,'arrivée')}<span class="ha">à</span>${HI(d,'pause_debut',r,dis,'pause')}
+      <span class="hp">Après-midi</span>${HI(d,'pause_fin',r,dis,'reprise')}<span class="ha">à</span>${HI(d,'fin',r,dis,'départ')}</div></div>`}).join('');
   const bur=isB()?`<h2 style="margin-top:22px">Voir ou corriger les horaires de :</h2><div class="rchips" role="group" aria-label="Technicien">${T.map(x=>`<button type="button" data-htech="${x.id}" aria-pressed="${x.id===t}">${esc(x.name)}</button>`).join('')}</div>`:'';
   const recap=isB()?hRecap(R,days):'';
-  return `<div class="head"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Notez vos horaires chaque jour : arrivée, pause du midi, départ.'}</p></div>
+  return `<div class="head"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Tapez vos heures de la journée, par exemple 8h30 à 12h et 13h30 à 17h.'}</p></div>
    ${isB()?'<div class="row"><button type="button" data-act="hcsv">⬇ Export du mois (CSV)</button></div>':''}</div>
   ${HL==='sql'?'<p class="mailko">Le bureau doit d\'abord lancer le fichier SQL « heures » dans Supabase.</p>':HL?`<p class="mailko">${esc(HL)}</p>`:''}
-  ${recap}${bur}${opt}${quick}
+  ${recap}${bur}${opt}
   <div class="rnav hnav"><button type="button" data-hnav="-7" aria-label="Semaine précédente">←</button><b>Semaine du ${shF.format(R.w)} au ${shF.format(addD(R.w,6))}</b><button type="button" data-hnav="7" aria-label="Semaine suivante">→</button>${days.includes(td)?'':'<button type="button" data-hnav="0">Cette semaine</button>'}<span class="sv" id="sv"></span></div>
   <div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>
   ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
@@ -1485,7 +1490,6 @@ document.addEventListener('click',e=>{
   if(d.htech){HS.tech=d.htech;HS.mode='moi';return render()}
   if(d.hsel){const [tt,...n]=d.hsel.split('|');HS.tech=tt;HS.p=n.join('|');HS.mode=HS.p?'interim':'moi';render();return document.querySelector('.hopt')?.scrollIntoView({block:'start'})}
   if(d.hnav){const n=+d.hnav;HS.ref=n?iso(addD(parse(HS.ref),n)):iso(today());return busy(t,async()=>{await loadH();render()})}
-  if(d.hnow){const r=hRow(hWho(),iso(today()),hPers());const n=new Date();r[d.hnow]=pad(n.getHours())+':'+pad(n.getMinutes());hSave(hWho(),iso(today()),hPers());return render()}
   if(d.rwho){RS.who=d.rwho;return render()}
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
@@ -1549,7 +1553,6 @@ m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
-  if(d.h){const [dd,k]=d.h.split('|');hRow(hWho(),dd,hPers())[k]=t.value;hSave(hWho(),dd,hPers());hUpd();return}
   if(t.id==='hname'){HS.p=t.value;return}
   if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));return}
   if(d.set){S[d.set]=d.set==='email'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
@@ -1575,6 +1578,9 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(t.id==='hname'){HS.p=t.value.trim();return render()}
+  if(d.h){const [dd,k]=d.h.split('|');const v=hParse(t.value);
+    if(v===null){t.classList.add('bad');return toast('Heure non comprise : tapez par exemple 8h30 ou 1730')}
+    t.classList.remove('bad');t.value=hShow(v);hRow(hWho(),dd,hPers())[k]=v;hSave(hWho(),dd,hPers());hUpd();return}
   if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
   if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}
