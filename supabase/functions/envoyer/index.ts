@@ -418,14 +418,14 @@ const mailHtml = (title: string, rows: [string, string][], note = '') => `<!doct
 ${note ? `<p style="font-size:13px;color:#555;margin:14px 0 0">${esc(note)}</p>` : ''}
 </div><p style="font-size:11px;color:#888;text-align:center">${esc(CO.name)} · envoyé automatiquement par l'application</p></div></body></html>`
 
-async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[]) {
+async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '') {
   const key = Deno.env.get('RESEND_API_KEY')
   if (!key) throw new Error("La clé d'envoi (RESEND_API_KEY) n'est pas configurée dans Supabase.")
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: to.split(/[;,]/).map((s) => s.trim()).filter(Boolean), subject, html, attachments }),
+    body: JSON.stringify({ from, to: to.split(/[;,]/).map((s) => s.trim()).filter(Boolean), subject, html, attachments, ...(replyTo ? { reply_to: replyTo.split(/[;,]/)[0].trim() } : {}) }),
   })
   const out = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error("Le service d'envoi a refusé le mail : " + (out?.message || r.status))
@@ -552,6 +552,51 @@ export default {
           const at = new Date().toISOString()
           await ctx.supabaseAdmin.from('tickets').update({ mailed_at: at }).eq('id', t.id)
           return json({ ok: true, id, to, mailed_at: at })
+        }
+        if (body.programme) {
+          // programme : réservé au bureau ; destinataires lus dans la base, jamais fournis par l'application
+          const { data: me } = await sb.from('profiles').select('role').eq('id', ctx.userClaims?.id).maybeSingle()
+          if (me?.role !== 'bureau') return json({ error: 'Réservé au bureau.' }, 403)
+          const P = body.programme
+          const ids = (Array.isArray(P.job_ids) ? P.job_ids : []).map(String).slice(0, 300)
+          if (!ids.length) return json({ error: 'Aucune intervention.' }, 400)
+          const { data: jobs, error: je } = await sb.from('jobs').select('*').in('id', ids)
+          if (je) throw je
+          const cids = [...new Set((jobs || []).map((j: any) => j.client_id).filter(Boolean))]
+          const { data: cls } = cids.length ? await sb.from('clients').select('*').in('id', cids) : { data: [] }
+          const cl = (id: string) => (cls || []).find((c: any) => c.id === id) || {}
+          const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
+          const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+          const ld = (s: string) => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(Date.UTC(y, m - 1, d)); return `${JOURS[dt.getUTCDay()]} ${d} ${MOIS[m - 1]}` }
+          const hh = (t: string) => (t ? String(t).slice(0, 5).replace(':', 'h') : '')
+          const sorted = [...(jobs || [])].sort((a: any, b: any) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+          const results: any[] = []
+          if (P.mode === 'ent') {
+            const name = String(P.entrepot || '').trim()
+            const ents = Array.isArray(S?.entrepots) ? S.entrepots : []
+            const e = ents.find((x: any) => String(x.nom || '').trim().toLowerCase() === name.toLowerCase())
+            const key = 'ent-' + name
+            const list = sorted.filter((j: any) => String(j.entrepot || cl(j.client_id).entrepot || '').trim().toLowerCase() === name.toLowerCase())
+            if (!e?.email) results.push({ key, ok: false, error: 'Pas d\'adresse pour cet entrepôt (Réglages → Entrepôts).' })
+            else if (!list.length) results.push({ key, ok: false, error: 'Aucune intervention pour cet entrepôt.' })
+            else {
+              const rowsHtml = list.map((j: any) => { const c: any = cl(j.client_id); return `<tr><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">${esc(ld(j.date))}<br>${esc(hh(j.time))}</td><td style="padding:6px;border-bottom:1px solid #eee"><b>${esc(c.rs || '')}</b><br>${esc([c.adresse, [c.cp, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</td><td style="padding:6px;border-bottom:1px solid #eee">${esc(j.type || '')}<br>${esc(j.defaut || '')}</td><td style="padding:6px;border-bottom:1px solid #eee">${esc(tname(j.tech_id))}</td></tr>` }).join('')
+              const html = `<!doctype html><html><body style="margin:0;background:#f4f4f2;font-family:Arial,sans-serif;color:#111"><div style="max-width:720px;margin:0 auto;padding:16px"><div style="background:#111;color:#fff;padding:12px 18px;border-radius:8px 8px 0 0;font-weight:bold">${esc(CO.name)}</div><div style="background:#fff;border:1px solid #ddd;border-top:0;padding:18px;border-radius:0 0 8px 8px"><h1 style="font-size:19px;margin:0 0 6px">Programme d'interventions – ${esc(name)}</h1><p style="margin:0 0 14px;color:#555">Bonjour, voici nos prochaines interventions pour vos clients.</p><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#eee"><th style="text-align:left;padding:6px">Date</th><th style="text-align:left;padding:6px">Client</th><th style="text-align:left;padding:6px">Intervention</th><th style="text-align:left;padding:6px">Technicien</th></tr>${rowsHtml}</table><p style="font-size:13px;color:#555;margin:14px 0 0">${esc(CO.name)} · ${esc(CO.tel)}</p></div></div></body></html>`
+              try { await sendMail(e.email, `Programme ${CO.name} – ${name} – ${list.length} intervention${list.length > 1 ? 's' : ''}`, html, [], to); results.push({ key, ok: true, to: e.email }) }
+              catch (x) { results.push({ key, ok: false, error: (x as Error).message }) }
+            }
+          } else {
+            for (const j of sorted) {
+              const c: any = cl(j.client_id); const key = 'cli-' + j.id
+              const em = String(c.email || '').split(/[;,]/)[0].trim()
+              if (!em) { results.push({ key, ok: false, error: 'Pas d\'email dans la fiche client.' }); continue }
+              const html = mailHtml('Confirmation de notre passage', [['Date', ld(j.date)], ['Heure', hh(j.time) ? 'vers ' + hh(j.time) : ''], ['Adresse', [c.adresse, [c.cp, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')], ['Technicien', tname(j.tech_id)], ['Objet', [j.type, j.defaut].filter(Boolean).join(' – ')]],
+                `Bonjour, ${CO.name} vous confirme le passage de notre technicien. Pour toute question ou pour décaler le rendez-vous, répondez simplement à ce mail ou appelez le ${CO.tel}.`)
+              try { await sendMail(em, `${CO.name} – intervention prévue le ${ld(j.date)}${hh(j.time) ? ' vers ' + hh(j.time) : ''}`, html, [], to); results.push({ key, ok: true, to: em }) }
+              catch (x) { results.push({ key, ok: false, error: (x as Error).message }) }
+            }
+          }
+          return json({ ok: true, results })
         }
         if (body.test) {
           const who = tname(ctx.userClaims?.id) || ctx.userClaims?.email || ''

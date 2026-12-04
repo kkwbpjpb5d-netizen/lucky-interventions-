@@ -358,3 +358,7 @@ create policy "catalogue_prix_bureau" on public.catalogue_prix for all to authen
 -- (seules, en les sélectionnant) une fois que ce compte existe dans Authentication → Users.
 -- update public.profiles set role = 'bureau', name = 'Bureau'
 -- where id = (select id from auth.users where email = 'ADRESSE-DU-BUREAU@exemple.fr');
+
+-- Entrepôts qui reçoivent le programme par mail : [{"nom":"Métro Mulhouse","email":"..."}]
+alter table public.settings add column if not exists entrepots jsonb not null default '[]'::jsonb;
+alter table public.jobs add column if not exists entrepot text not null default '';
