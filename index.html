@@ -477,6 +477,18 @@ td.neg,td.neg b{color:var(--red)}
 .hin input.ht{min-height:48px;font-size:20px;font-weight:600;text-align:center;padding:0 4px;width:100%;font-variant-numeric:tabular-nums}
 .hin input.ht.bad{border-color:var(--red);outline:2px solid var(--red)}
 @media (max-width:700px){.hin{grid-template-columns:88px minmax(0,1fr) auto minmax(0,1fr)}}
+
+/* Épuré */
+.subnav{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--rule)}
+.subnav button{border:0;background:none;border-radius:0;min-height:44px;padding:0 14px;color:var(--mute);font-weight:600;border-bottom:3px solid transparent;margin-bottom:-1px}
+.subnav button[aria-current=true]{color:var(--ink);border-bottom-color:var(--yel)}
+.big2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin:0 0 18px}
+.big2 button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;height:auto;min-height:76px;padding:14px 16px;text-align:left}
+.big2 button b{font-size:19px}.big2 button span{font-size:13px;font-weight:400;opacity:.75}
+.job .jdef{margin:6px 0;font-size:15px}
+.job .jact{margin:8px 0;flex-wrap:nowrap}.job .jact>*{flex:1 1 0;width:auto;padding:0 6px;white-space:nowrap}.job .jact>*{min-height:40px;font-size:14px}
+.job .jmain{width:100%;min-height:48px;font-size:16px}
+.job .jscan{display:block;margin:6px auto 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -489,8 +501,8 @@ td.neg,td.neg b{color:var(--red)}
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612050430"></script>
-<script src="supabase.js?v=202612050430"></script>
-<script src="app.js?v=202612050430"></script>
+<script src="config.js?v=202612050500"></script>
+<script src="supabase.js?v=202612050500"></script>
+<script src="app.js?v=202612050500"></script>
 </body>
 </html>

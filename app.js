@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0430';
+const APPV='20261205.0500';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -123,16 +123,22 @@ async function saveBon(b){
 window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(Boolean)&&$('sv')?.textContent==='Enregistrement…'){e.preventDefault();e.returnValue=''}});
 
 /* ========= Interface générale ========= */
-const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
+const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['heures','Heures'],['clients','Clients']];
+// bureau : 5 rubriques, chacune avec ses sous-onglets
+const GRP={equipe:['equipe','heures'],prog:['prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','pfs','frais']};
+const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Argent'};
+const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',plan:'Créer un programme',compta:'Rentabilité',pfs:'Préfacturation',frais:'Dépenses'};
+const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='client'?'clients':v==='tech'?'equipe':v;
+const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
+function subnav(){if(!isB())return '';const g=gOf(V);if(!g||GRP[g].length<2)return '';const b=vBase(V);
+  return `<nav class="subnav" aria-label="${esc(GLAB[g])}">${GRP[g].map(k=>`<button type="button" data-go="${k}" aria-current="${b===k}">${SUBL[k]}</button>`).join('')}</nav>`}
 function chrome(){
-  const v=V==='bon'?'bons':V==='pf'?'pfs':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
-  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1],['compta','Rentabilité','',1],['heures','Heures','',1]]:[...VIEWS,['heures','Heures']];
-  const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
-  const blist=list.filter(x=>!x[3]);
-  const bbtns=blist.map(([k,l,sh])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${sh||l}</button>`).join('');
-  $('nav').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
-  $('bot').innerHTML=bbtns;
-  $('bot').style.gridTemplateColumns=`repeat(${blist.length},minmax(0,1fr))`;
+  const v=isB()?gOf(V):vBase(V);
+  const list=isB()?Object.keys(GRP).map(g=>[GRP[g][0],GLAB[g],g]):VIEWS.map(([k,l])=>[k,l,k]);
+  const btns=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${l}</button>`).join('');
+  $('nav').innerHTML=btns;
+  $('bot').innerHTML=btns;
+  $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span>${isB()?`<button type="button" class="gear" data-go="reglages" aria-label="Réglages" title="Réglages">⚙</button>`:''}<button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
@@ -158,7 +164,7 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():'';
+  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():'');
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -210,12 +216,11 @@ function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'pre
 function jobCard(j){
   const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
   return `<div class="job st-${st}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
-  <div class="cl">${esc(c.rs)}</div><div class="note">${esc([c.ville,j.type,j.entrepot].filter(Boolean).join(' · '))}</div>
-  ${c.adresse||c.cp?`<div class="note">📍 ${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</div>`:''}
-  ${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?`<div class="note">Déjà venu : ${n} rapport${n>1?'s':''}</div>`:''})()}
-  <p>${esc(j.defaut)}</p>
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">🚗 Waze</a>`:''}<button type="button" data-cli="${j.client_id}">Fiche client</button></div>`:''}
-  ${st==='prevue'?`<div class="two"><button type="button" class="btn-k" data-job="${j.id}">✍️ Remplir le rapport</button><button type="button" data-jobscan="${j.id}">📷 Scanner le papier</button></div>`:`<button type="button" data-job="${j.id}">Ouvrir le bon</button>`}
+  <div class="cl">${esc(c.rs)}</div>
+  <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
+  ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">🚗 Waze</a>`:''}<button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
 function vProg(){
@@ -242,7 +247,7 @@ function vProg(){
     body=`<div style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>`;
   }
   return `<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${cap(longF.format(parse(day)))} · ${js.length} intervention${js.length>1?'s':''}</p></div>
-  ${isB()?'<div class="row"><button type="button" data-act="newjob">+ Intervention</button><button type="button" class="btn-y" data-go="plan">Créer un programme</button></div>':''}</div>
+  ${isB()?'<div class="row"><button type="button" data-act="newjob">+ Intervention</button></div>':''}</div>
   ${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
@@ -281,6 +286,8 @@ function jobForm(j){
 const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
 const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR'};
 function quickReports(){
+  if(isB())return '';
+  return `<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`;
   return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV)</button></section>`;
 }
 function kindPick(job,mode='scan'){
@@ -552,7 +559,7 @@ function vBons(){
   if(ftech)list=list.filter(b=>b.tech_id===ftech);
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
-  return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
+  return `<div class="head"><div><h1>Rapports</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
   ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
@@ -789,7 +796,7 @@ function vEquipe(){
      <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
-  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row"><button type="button" class="btn-y" data-go="compta">📈 Rentabilité</button><button type="button" data-go="heures">🕒 Heures</button></div></div>
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div></div>
   <div class="days" role="group" aria-label="Jour">${strip}</div>
   <div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>
   <h2 style="margin-top:24px">À traiter <small class="note">${todo.length} rapport${todo.length>1?'s':''} envoyé${todo.length>1?'s':''} par l'équipe</small></h2>
@@ -1271,7 +1278,7 @@ function vCompta(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const P=rPer(RS.g,RS.ref),PP=rShift(P,-1),T=techs();
   const chips=[['all',"Toute l'équipe"],...T.map(p=>[p.id,p.name])];
-  const head=`<div class="head"><div><h1>Rentabilité</h1><p>Ce qui rentre (rapports envoyés, montants HT) et ce qui sort (tickets scannés, TTC), par technicien et pour toute l'équipe.${RD?` Mis à jour à ${RD.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:''}</p></div>
+  const head=`<div class="head"><div><h1>Rentabilité</h1><p>Ce qui rentre et ce qui sort, par technicien.${RD?` Mis à jour à ${RD.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:''}</p></div>
    <div class="row"><button type="button" data-act="refresh" title="Recharger les chiffres">↻ Actualiser</button></div></div>
   <div class="rbar"><div class="seg" role="group" aria-label="Période">${Object.entries(RG).map(([k,[l]])=>`<button type="button" data-rg="${k}" aria-pressed="${RS.g===k}">${l}</button>`).join('')}</div>
    <div class="rnav"><button type="button" data-rnav="-1" aria-label="Période précédente">←</button><b>${esc(rLabel(P))}</b><button type="button" data-rnav="1" aria-label="Période suivante" ${P.to>today()?'disabled':''}>→</button>${rIn(P,iso(today()))?'':'<button type="button" data-rnav="0">Aujourd\'hui</button>'}</div></div>
