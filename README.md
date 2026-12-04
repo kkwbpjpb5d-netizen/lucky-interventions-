@@ -20,3 +20,17 @@ Les comptes se créent dans Supabase → Authentication → Users → Add user, 
 - `config.js` : clé publique Supabase et modèle d'adresse de connexion.
 - `supabase/schema.sql` : base de données et règles d'accès, à coller dans Supabase → SQL Editor → Run (peut être relancé sans risque).
 - `supabase.js` : bibliothèque Supabase (supabase-js 2.119.2, licence MIT dans `supabase.LICENSE`).
+
+## Envoi automatique par mail
+
+Chaque bon envoyé au bureau part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. L'adresse de réception se règle dans l'application (Réglages → Mail).
+
+Mise en place, une seule fois :
+
+1. Créer un compte gratuit sur resend.com **avec l'adresse qui doit recevoir les mails** (exploitation@lucky-installations.fr). Tant que le domaine n'est pas vérifié chez Resend, les mails ne peuvent partir que vers cette adresse.
+2. Dans Resend : API Keys → Create API Key (permission « Sending access »). Copier la clé, qui commence par `re_`.
+3. Dans Supabase : Edge Functions → Secrets → ajouter `RESEND_API_KEY` avec cette clé.
+4. Dans Supabase : Edge Functions → Deploy a new function → Via Editor. Nom : `envoyer`. Remplacer tout le code par le contenu de `supabase/functions/envoyer/index.ts`, puis Deploy.
+5. Dans l'application, compte bureau : Réglages → Mail → mettre l'adresse, puis « Envoyer un mail d'essai ».
+
+Plus tard, pour envoyer depuis une adresse @lucky-installations.fr et vers d'autres adresses : vérifier le domaine dans Resend (Domains), puis ajouter le secret `MAIL_FROM`, par exemple `Lucky Installations <rapports@lucky-installations.fr>`.

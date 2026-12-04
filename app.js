@@ -44,7 +44,7 @@ const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.index
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
 function blankBon(){return {type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:''}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),r.data||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at})}
+function fromRow(r){const b=Object.assign(blankBon(),r.data||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -262,6 +262,7 @@ function vBon(){
   return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
   <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
+  ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Les cases ci-dessous sont facultatives, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
   :(lk?'':`<div class="scanask"><span>Bon déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le bon papier</button></div>`)}
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
@@ -360,6 +361,25 @@ async function setStatus(b,status,btn){
     await must(sb.from('bons').update(row).eq('id',b.id));
     b.status=status;if(row.sent_at)b.sent_at=row.sent_at;render();});
 }
+/* ========= Envoi par mail (fonction Supabase « envoyer ») ========= */
+const dtF=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+async function mailIt(body){
+  let data,error;
+  try{({data,error}=await sb.functions.invoke('envoyer',{body}))}catch(e){error=e}
+  if(error){let m='';try{m=(await error.context.json()).error}catch(_){}
+    const st=error.context&&error.context.status;
+    if(!m)m=(st===404||error.name==='FunctionsFetchError'||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
+    throw new Error(m)}
+  return data;
+}
+async function mailBon(b){
+  const el=()=>$('mailst');
+  if(el())el().innerHTML='<span class="note">Envoi du mail en cours…</span>';
+  try{const r=await mailIt({bon_id:b.id});b.mailed_at=r.mailed_at;
+    if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)} avec le PDF, les photos et les tickets.</p>`;else toast('Mail envoyé à '+r.to);
+    if(V==='bon')render();return true}
+  catch(e){if(el())el().innerHTML=`<p class="mailko">Le mail n'est pas parti : ${esc(e.message)}. Le bon est bien enregistré, vous pourrez renvoyer le mail depuis le bon.</p>`;else toast("Mail non envoyé : "+e.message);return false}
+}
 async function send(btn){
   const b=bon(cur);const miss=[];
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
@@ -368,8 +388,9 @@ async function send(btn){
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
   await setStatus(b,'envoye',btn);
   if(b.status==='envoye')open(`<h2>Bon N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
-  <p class="note">L'envoi automatique par mail${S.email?' à '+esc(S.email):''} sera ajouté à l'étape suivante.</p>
+  <div id="mailst"></div>
   <div class="row" style="justify-content:flex-end"><button type="button" data-act="preview">Voir l'aperçu</button><button type="button" class="btn-k" data-act="close">OK</button></div>`);
+  if(b.status==='envoye')await mailBon(b);
 }
 
 /* ========= Liste des bons ========= */
@@ -577,7 +598,8 @@ function ticketForm(t,preset){
       else{const blob=await blobOf($('scv'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
         row.path=path;row.bon_id=e.bon_id||null;URLS['tickets/'+path]=URL.createObjectURL(blob);
-        await must(sb.from('tickets').insert(row))}
+        const ins=await must(sb.from('tickets').insert(row).select('id').single());
+        mailIt({ticket_id:ins.id}).then(r=>toast('Ticket envoyé par mail à '+r.to)).catch(er=>toast('Ticket enregistré, mail non envoyé : '+er.message))}
       if(V!=='bon')month=row.date.slice(0,7);close();await refreshTickets();render();toast('Ticket enregistré');
     });
   };
@@ -654,7 +676,7 @@ function vTech(){
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
-  <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (recevra les bons)<input type="email" data-set="email" value="${esc(S.email)}" placeholder="contact@…"></label></div></div></div>
+  <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><div class="grid">${R('Forfait diagnostic Z1 (€ HT)','z1','decimal')}${R('Forfait diagnostic Z2 (€ HT)','z2','decimal')}${R('Forfait diagnostic Z3 (€ HT)','z3','decimal')}${R("Taux horaire main d'œuvre (€ HT)",'taux','decimal')}${R('Hors zone : prix au km (€ HT)','km','decimal')}${R('TVA (%)','tva','decimal')}</div>
   <p class="note">Les montants de départ sont des exemples : mettez vos vrais tarifs.</p></div></div>
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
@@ -706,6 +728,8 @@ document.addEventListener('click',e=>{
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
   if(a==='newticket')return ticketForm();
+  if(a==='testmail')return busy(t,async()=>{clearTimeout(timers.set);timers.set=null;await must(sb.from('settings').update({email:S.email}).eq('id',1));$('mailst').textContent='Envoi…';try{const r=await mailIt({test:true});$('mailst').innerHTML=`<span class="mailok">✉ Mail d'essai envoyé à ${esc(r.to)}</span>`}catch(e){$('mailst').innerHTML=`<span class="mailko">${esc(e.message)}</span>`}});
+  if(a==='mail'){const b=bon(cur);return busy(t,async()=>{clearTimeout(timers.bon);timers.bon=null;if(!locked(b))await saveBon(b);await mailBon(b)})}
   if(a==='bonticket'){const b=bon(cur);return ticketForm(null,{bon_id:b.id,tech_id:isB()?(b.tech_id||techs()[0]?.id):ME.id,date:b.date||iso(today())})}
   if(a==='scan')return scanSheet();
   if(a==='scandone'){close();return render()}
