@@ -3,6 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
+const APPV='20261204.1752';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -145,6 +146,7 @@ function render(){
   chrome();
   const m=$('main');
   m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():'';
+  m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
   if(V==='frais'||V==='tech')drawCum();
@@ -161,7 +163,7 @@ async function busy(btn,fn){if(btn){btn.disabled=true}try{await fn()}catch(e){to
 function vLogin(msg){
   $('nav').innerHTML='';$('bot').innerHTML='';$('who').innerHTML='';
   let last='';try{last=localStorage.getItem('lucky-email')||''}catch(x){}
-  $('main').innerHTML=`<form class="login" id="lf"><h1>Connexion</h1><p class="note" style="margin:6px 0 16px">Entrez votre adresse mail et votre mot de passe.</p>
+  $('main').innerHTML=`<form class="login" id="lf"><h1>Connexion</h1><p class="note" style="margin:6px 0 16px">Entrez votre adresse mail et votre mot de passe. <span style="opacity:.6">(version ${APPV})</span></p>
    <label class="f">Adresse mail<input id="le" type="email" autocomplete="username" inputmode="email" autocapitalize="off" value="${esc(last)}" required></label>
    <label class="f" style="margin-top:10px">Mot de passe<input id="lp" type="password" autocomplete="current-password" required></label>
    <p id="lerr" style="color:var(--red);min-height:1.4em;margin:8px 0">${esc(msg||'')}</p>
