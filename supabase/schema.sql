@@ -1,0 +1,308 @@
+-- Lucky Interventions : base de données
+-- À coller une seule fois dans Supabase → SQL Editor → Run.
+-- Comptes : un par personne, créés à la main dans Authentication → Users,
+-- avec une vraie adresse et le prénom après un « + » : adresse+kevin@domaine.fr, adresse+bureau@domaine.fr.
+-- (Une adresse sans « + », par exemple kevin@domaine.fr, marche aussi : le prénom est alors ce qui précède le @.)
+
+-- ---------- Schéma privé (fonctions non exposées par l'API) ----------
+create schema if not exists private;
+grant usage on schema private to authenticated;
+
+-- ---------- Profils (un par compte) ----------
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  name text not null,
+  role text not null default 'tech' check (role in ('tech', 'bureau')),
+  created_at timestamptz not null default now()
+);
+
+-- Crée le profil automatiquement quand un compte est ajouté.
+-- Le rôle "bureau" est donné seulement au compte « bureau » ; tous les autres sont techniciens.
+create or replace function private.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  local_part text := lower(split_part(new.email, '@', 1));
+begin
+  if position('+' in local_part) > 0 then
+    local_part := split_part(local_part, '+', 2);
+  end if;
+  insert into public.profiles (id, name, role)
+  values (
+    new.id,
+    initcap(local_part),
+    case when local_part = 'bureau' then 'bureau' else 'tech' end
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+revoke all on function private.handle_new_user() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function private.handle_new_user();
+
+-- Profils des comptes déjà créés avant ce script
+insert into public.profiles (id, name, role)
+select u.id, initcap(x.n), case when x.n = 'bureau' then 'bureau' else 'tech' end
+from auth.users u
+cross join lateral (
+  select case when position('+' in lower(split_part(u.email, '@', 1))) > 0
+              then split_part(lower(split_part(u.email, '@', 1)), '+', 2)
+              else lower(split_part(u.email, '@', 1)) end as n
+) x
+on conflict (id) do nothing;
+
+-- Est-ce que la personne connectée est le bureau ?
+create or replace function private.is_bureau()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = (select auth.uid()) and role = 'bureau'
+  );
+$$;
+revoke all on function private.is_bureau() from public, anon;
+grant execute on function private.is_bureau() to authenticated;
+
+create or replace function private.touch_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+-- ---------- Réglages (une seule ligne) ----------
+create table if not exists public.settings (
+  id int primary key default 1 check (id = 1),
+  email text not null default '',
+  z1 numeric(10,2) not null default 39,
+  z2 numeric(10,2) not null default 49,
+  z3 numeric(10,2) not null default 59,
+  taux numeric(10,2) not null default 55,
+  km numeric(10,2) not null default 0.6,
+  tva numeric(5,2) not null default 20
+);
+insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+-- ---------- Clients ----------
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  rs text not null,
+  adresse text not null default '',
+  ville text not null default '',
+  cp text not null default '',
+  contact text not null default '',
+  tel text not null default '',
+  entrepot text not null default '',
+  carte text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- ---------- Interventions (le programme) ----------
+create table if not exists public.jobs (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients (id) on delete cascade,
+  tech_id uuid references public.profiles (id) on delete set null,
+  date date not null,
+  time text not null default '',
+  type text not null default 'Hors garantie' check (type in ('Devis', 'Garantie', 'Hors garantie')),
+  defaut text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists jobs_tech_date_idx on public.jobs (tech_id, date);
+create index if not exists jobs_date_idx on public.jobs (date);
+create index if not exists jobs_client_idx on public.jobs (client_id);
+
+-- ---------- Bons d'intervention ----------
+create sequence if not exists public.bon_num_seq start 392;
+
+create table if not exists public.bons (
+  id uuid primary key default gen_random_uuid(),
+  num bigint not null unique default nextval('public.bon_num_seq'),
+  job_id uuid unique references public.jobs (id) on delete set null,
+  client_id uuid references public.clients (id) on delete set null,
+  tech_id uuid references public.profiles (id) on delete set null,
+  status text not null default 'brouillon' check (status in ('brouillon', 'envoye', 'traite')),
+  data jsonb not null default '{}'::jsonb,
+  total_ttc numeric(12,2) not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter sequence public.bon_num_seq owned by public.bons.num;
+create index if not exists bons_tech_idx on public.bons (tech_id);
+create index if not exists bons_client_idx on public.bons (client_id);
+
+drop trigger if exists bons_touch on public.bons;
+create trigger bons_touch before update on public.bons
+  for each row execute function private.touch_updated_at();
+
+-- ---------- Photos chez les clients ----------
+create table if not exists public.photos (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients (id) on delete cascade,
+  bon_id uuid references public.bons (id) on delete set null,
+  path text not null,
+  taken_by uuid default auth.uid() references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists photos_client_idx on public.photos (client_id);
+create index if not exists photos_bon_idx on public.photos (bon_id);
+create index if not exists photos_taken_by_idx on public.photos (taken_by);
+
+-- ---------- Tickets d'essence ----------
+create table if not exists public.tickets (
+  id uuid primary key default gen_random_uuid(),
+  tech_id uuid not null references public.profiles (id) on delete cascade,
+  date date not null,
+  montant numeric(10,2) not null check (montant >= 0),
+  litres numeric(10,2) not null check (litres >= 0),
+  station text not null default '',
+  immat text not null default '',
+  km text not null default '',
+  path text not null default '',
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists tickets_tech_date_idx on public.tickets (tech_id, date);
+create index if not exists tickets_date_idx on public.tickets (date);
+
+-- ---------- Ajouts : dépenses par catégorie, bons papier scannés, budget par technicien ----------
+alter table public.tickets add column if not exists category text not null default 'Carburant';
+alter table public.tickets alter column litres set default 0;
+do $$ begin
+  alter table public.tickets add constraint tickets_category_check
+    check (category in ('Carburant', 'Pièces / matériel', 'Péage / parking', 'Repas', 'Outillage', 'Autre'));
+exception when duplicate_object then null; end $$;
+alter table public.photos add column if not exists kind text not null default 'photo';
+do $$ begin
+  alter table public.photos add constraint photos_kind_check check (kind in ('photo', 'scan'));
+exception when duplicate_object then null; end $$;
+alter table public.profiles add column if not exists budget numeric(10,2) check (budget is null or budget >= 0);
+
+-- ---------- Accès à l'API : seulement les personnes connectées ----------
+revoke all on public.profiles, public.settings, public.clients, public.jobs, public.bons, public.photos, public.tickets from anon;
+grant select, insert, update, delete on public.profiles, public.settings, public.clients, public.jobs, public.bons, public.photos, public.tickets to authenticated;
+revoke all on sequence public.bon_num_seq from anon;
+grant usage, select on sequence public.bon_num_seq to authenticated;
+
+alter table public.profiles enable row level security;
+alter table public.settings enable row level security;
+alter table public.clients  enable row level security;
+alter table public.jobs     enable row level security;
+alter table public.bons     enable row level security;
+alter table public.photos   enable row level security;
+alter table public.tickets  enable row level security;
+
+-- Profils : toute l'équipe voit les noms ; seul le bureau modifie
+drop policy if exists "profiles_select" on public.profiles;
+create policy "profiles_select" on public.profiles for select to authenticated using (true);
+drop policy if exists "profiles_update" on public.profiles;
+create policy "profiles_update" on public.profiles for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
+-- Réglages : tout le monde lit (tarifs pour calculer les bons) ; seul le bureau modifie
+drop policy if exists "settings_select" on public.settings;
+create policy "settings_select" on public.settings for select to authenticated using (true);
+drop policy if exists "settings_update" on public.settings;
+create policy "settings_update" on public.settings for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
+-- Clients : fichier commun à toute l'équipe ; seul le bureau supprime
+drop policy if exists "clients_select" on public.clients;
+create policy "clients_select" on public.clients for select to authenticated using (true);
+drop policy if exists "clients_insert" on public.clients;
+create policy "clients_insert" on public.clients for insert to authenticated with check (true);
+drop policy if exists "clients_update" on public.clients;
+create policy "clients_update" on public.clients for update to authenticated using (true) with check (true);
+drop policy if exists "clients_delete" on public.clients;
+create policy "clients_delete" on public.clients for delete to authenticated using ((select private.is_bureau()));
+
+-- Programme : le bureau gère tout ; chaque technicien voit seulement ses interventions
+drop policy if exists "jobs_select" on public.jobs;
+create policy "jobs_select" on public.jobs for select to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "jobs_insert" on public.jobs;
+create policy "jobs_insert" on public.jobs for insert to authenticated with check ((select private.is_bureau()));
+drop policy if exists "jobs_update" on public.jobs;
+create policy "jobs_update" on public.jobs for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+drop policy if exists "jobs_delete" on public.jobs;
+create policy "jobs_delete" on public.jobs for delete to authenticated using ((select private.is_bureau()));
+
+-- Bons : le bureau voit tout ; le technicien voit et remplit les siens tant qu'ils ne sont pas traités
+drop policy if exists "bons_select" on public.bons;
+create policy "bons_select" on public.bons for select to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "bons_insert" on public.bons;
+create policy "bons_insert" on public.bons for insert to authenticated
+  with check ((select private.is_bureau()) or (tech_id = (select auth.uid()) and status in ('brouillon', 'envoye')));
+drop policy if exists "bons_update" on public.bons;
+create policy "bons_update" on public.bons for update to authenticated
+  using ((select private.is_bureau()) or (tech_id = (select auth.uid()) and status <> 'traite'))
+  with check ((select private.is_bureau()) or (tech_id = (select auth.uid()) and status in ('brouillon', 'envoye')));
+drop policy if exists "bons_delete" on public.bons;
+create policy "bons_delete" on public.bons for delete to authenticated using ((select private.is_bureau()));
+
+-- Photos : visibles par l'équipe ; chacun ajoute les siennes ; le bureau supprime
+drop policy if exists "photos_select" on public.photos;
+create policy "photos_select" on public.photos for select to authenticated using (true);
+drop policy if exists "photos_insert" on public.photos;
+create policy "photos_insert" on public.photos for insert to authenticated
+  with check (taken_by = (select auth.uid()));
+drop policy if exists "photos_delete" on public.photos;
+create policy "photos_delete" on public.photos for delete to authenticated using ((select private.is_bureau()));
+
+-- Tickets : le bureau voit tout ; le technicien voit et ajoute les siens ; le bureau corrige et supprime
+drop policy if exists "tickets_select" on public.tickets;
+create policy "tickets_select" on public.tickets for select to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "tickets_insert" on public.tickets;
+create policy "tickets_insert" on public.tickets for insert to authenticated
+  with check ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "tickets_update" on public.tickets;
+create policy "tickets_update" on public.tickets for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+drop policy if exists "tickets_delete" on public.tickets;
+create policy "tickets_delete" on public.tickets for delete to authenticated using ((select private.is_bureau()));
+
+-- ---------- Stockage des images (privé) ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('photos', 'photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp']),
+       ('tickets', 'tickets', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+-- Photos : rangées par client ; toute l'équipe voit et ajoute ; le bureau supprime
+drop policy if exists "photos_files_select" on storage.objects;
+create policy "photos_files_select" on storage.objects for select to authenticated
+  using (bucket_id = 'photos');
+drop policy if exists "photos_files_insert" on storage.objects;
+create policy "photos_files_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos');
+drop policy if exists "photos_files_delete" on storage.objects;
+create policy "photos_files_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and (select private.is_bureau()));
+
+-- Tickets : rangés dans un dossier par technicien (son identifiant)
+drop policy if exists "tickets_files_select" on storage.objects;
+create policy "tickets_files_select" on storage.objects for select to authenticated
+  using (bucket_id = 'tickets' and ((select private.is_bureau()) or (storage.foldername(name))[1] = (select auth.uid())::text));
+drop policy if exists "tickets_files_insert" on storage.objects;
+create policy "tickets_files_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'tickets' and ((select private.is_bureau()) or (storage.foldername(name))[1] = (select auth.uid())::text));
+drop policy if exists "tickets_files_delete" on storage.objects;
+create policy "tickets_files_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'tickets' and (select private.is_bureau()));
