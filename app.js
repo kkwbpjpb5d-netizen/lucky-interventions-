@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0600';
+const APPV='20261205.0615';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -236,7 +236,7 @@ function jobCard(j){
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
 function vProg(){
-  const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?10:7);i++)days.push(addD(c0,i));
+  const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?35:7);i++)days.push(addD(c0,i));
   const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
   const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>j.date===s&&pf(j)).length;
     return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' interv.':'—'}</small></button>`}).join('');
@@ -263,7 +263,7 @@ function vProg(){
   if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
   return head+`${quickReports()}
-  ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+  ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
 function calDay(s){
@@ -1621,6 +1621,7 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(t.id==='hname'){HS.p=t.value.trim();return render()}
+  if(t.id==='dgo'&&t.value){day=t.value<HMIN()?HMIN():t.value;return render()}
   if(d.h){const [dd,k]=d.h.split('|');const v=hParse(t.value);
     if(v===null){t.classList.add('bad');return toast('Heure non comprise : tapez par exemple 8h30 ou 1730')}
     t.classList.remove('bad');t.value=hShow(v);hRow(hWho(),dd,hPers())[k]=v;hSave(hWho(),dd,hPers());hUpd();return}
