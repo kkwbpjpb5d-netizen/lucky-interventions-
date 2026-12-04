@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0700';
+const APPV='20261205.0800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -247,12 +247,12 @@ function vProg(){
     const tp=PROF.find(x=>x.id===ftech);
     const wk=[];for(let i=0;i<7;i++)wk.push(iso(addD(t,i)));
     const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&j.date!==day).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
-    body=`<div class="psplit"><div><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
+    body=`<div class="psplit"><div><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
      <div><h3 class="ph">Les 7 prochains jours</h3>${up.length?up.map(j=>`<div class="pday">${cap(wdF.format(parse(j.date)))} ${parse(j.date).getDate()}</div>${jobCard(j)}`).join(''):'<div class="col free">Rien d\'autre de prévu cette semaine.</div>'}</div></div>`;
   }else if(isB()){
     const unassigned=js.filter(j=>!j.tech_id);
     body=`<div class="cols">${T.map(tp=>{const mine=js.filter(j=>j.tech_id===tp.id);
-      return `<div class="col"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><small>${mine.length}</small></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
+      return `<div class="col"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
       ${unassigned.length?`<h2 style="margin-top:16px">Sans technicien</h2><div class="cols">${unassigned.map(j=>`<div>${jobCard(j)}</div>`).join('')}</div>`:''}
       ${T.length?'':'<p class="note">Aucun compte technicien pour l\'instant : créez-les dans Supabase (Authentication → Users).</p>'}`;
   }else{
@@ -1077,7 +1077,7 @@ function vPlan(){
      <input data-pl="${k}|defaut" value="${esc(r.defaut)}" placeholder="Défaut / travaux à faire" aria-label="Défaut">
      <input data-pl="${k}|entrepot" value="${esc(r.entrepot)}" placeholder="Entrepôt (ex. Métro Mulhouse)" list="entlist" aria-label="Entrepôt">
      <button type="button" class="plx" data-pldel="${k}" aria-label="Supprimer la ligne">✕</button></div>`}).join('')}</div>
-   <button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button></section>`}).join('')}
+   <div class="row"><button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button><button type="button" class="btn-y" data-plmap="${dt}">🗺️ Tournée sur la carte</button></div></section>`}).join('')}
   <datalist id="entlist">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
   <div class="plsend">
    <label class="cbl"><input type="checkbox" id="plnotify" ${P.notify?'checked':''}> Prévenir automatiquement chaque client par email (quand son email est connu)</label>
@@ -1511,11 +1511,128 @@ function hCsv(){
   rows.forEach(r=>{const m=hTot(r);L.push([fd(r.date),tname(r.tech_id),r.personne||tname(r.tech_id),r.personne?'oui':'non',hm(r.debut),hm(r.pause_debut),hm(r.pause_fin),hm(r.fin),fmtH(m),String((m/60).toFixed(2)).replace('.',',')].map(c).join(';'))});
   dl(`heures-${iso(R.m0).slice(0,7)}.csv`,'﻿'+L.join('\r\n'),'text/csv;charset=utf-8');
 }
+/* ========= Carte et tournée (bureau) ========= */
+// fond OpenStreetMap (Leaflet hébergé dans l'appli), adresses via la Base Adresse Nationale (gratuite, sans clé)
+let LFP=null;
+function loadLeaflet(){
+  if(window.L&&window.L.map)return Promise.resolve();if(LFP)return LFP;
+  LFP=new Promise((res,rej)=>{const l=document.createElement('link');l.rel='stylesheet';l.href='lib/leaflet.css?v='+APPV;document.head.appendChild(l);
+    const s=document.createElement('script');s.src='lib/leaflet.js?v='+APPV;s.onload=()=>res();s.onerror=()=>{LFP=null;rej(new Error('Carte indisponible : vérifiez la connexion.'))};document.head.appendChild(s)});
+  return LFP;
+}
+let GEO=null;
+const geoC=()=>{if(!GEO){try{GEO=JSON.parse(localStorage.getItem('lucky-geo')||'{}')}catch(e){GEO={}}}return GEO};
+const addrOf=c=>[c.adresse,c.cp,c.ville].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();
+async function geocode(a){
+  if(!a)return null;const k=fold(a);const C=geoC();if(k in C)return C[k];
+  let p=null,ok=false;
+  for(const u of ['https://data.geopf.fr/geocodage/search?limit=1&q=','https://api-adresse.data.gouv.fr/search/?limit=1&q=']){
+    try{const r=await fetch(u+encodeURIComponent(a));if(!r.ok)continue;const j=await r.json();ok=true;const f=j.features&&j.features[0];p=f&&f.geometry?[f.geometry.coordinates[1],f.geometry.coordinates[0]]:null;break}catch(e){}
+  }
+  if(ok){C[k]=p;try{localStorage.setItem('lucky-geo',JSON.stringify(C))}catch(e){}}
+  return p;
+}
+const socAddr=()=>{const s=SOC();return s.adresse&&s.ville?[s.adresse,s.cp,s.ville].filter(Boolean).join(' '):CO.addr.replace(' - ',' ')};
+const hav=(a,b)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const pathKm=(dep,pts)=>pts.reduce((s,p,i)=>s+hav(i?pts[i-1]:dep,p),0);
+// ordre le plus court en partant du point de départ : plus proche voisin, puis amélioration 2-opt
+function bestOrder(dep,pts){
+  const n=pts.length;const rest=pts.map((_,i)=>i),ord=[];let cur=dep;
+  while(rest.length){let bi=0;rest.forEach((i,k)=>{if(hav(cur,pts[i])<hav(cur,pts[rest[bi]]))bi=k});const i=rest.splice(bi,1)[0];ord.push(i);cur=pts[i]}
+  const len=o=>pathKm(dep,o.map(i=>pts[i]));let best=len(ord),imp=true,guard=0;
+  while(imp&&guard++<50){imp=false;for(let a=0;a<n-1;a++)for(let b=a+1;b<n;b++){const o=ord.slice(0,a).concat(ord.slice(a,b+1).reverse(),ord.slice(b+1));const l=len(o);if(l<best-1e-9){ord.splice(0,n,...o);best=l;imp=true}}}
+  return ord;
+}
+const roadKm=k=>k*1.3; // la route fait environ 30 % de plus que le vol d'oiseau
+const toHM=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+// heures de passage : départ, trajet (≈ 50 km/h), durée sur place, pause de midi 12h–13h30
+function schedule(dep,pts,h0,dur){
+  let t=hMin(h0)??480,prev=dep;const out=[];
+  pts.forEach(p=>{if(prev&&p)t+=Math.ceil(roadKm(hav(prev,p))/50*60/5)*5;if(t>=720&&t<810)t=810;out.push(toHM(t));t+=dur;if(p)prev=p});
+  return out;
+}
+const MS={dep:'',h0:'08:00',dur:60};try{Object.assign(MS,JSON.parse(localStorage.getItem('lucky-tour')||'{}'))}catch(e){}
+const msSave=()=>{try{localStorage.setItem('lucky-tour',JSON.stringify(MS))}catch(e){}};
+let MAP=null;
+// cfg : {title, stops:[{label,addr,time}], add(c) → stop (facultatif), apply(ordre, heures)}
+async function mapSheet(cfg){
+  const stops=cfg.stops.slice();
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>🗺️ ${esc(cfg.title)}</h2>
+   <div class="mtop"><label class="f">Point de départ<input id="mdep" value="${esc(MS.dep||socAddr())}" placeholder="Adresse de départ"></label>
+    <label class="f">Début de journée<input id="mh0" type="time" value="${esc(MS.h0)}"></label>
+    <label class="f">Temps par intervention<select id="mdur">${[30,45,60,90,120,180].map(m=>`<option value="${m}" ${m===MS.dur?'selected':''}>${m<60?m+' min':fmtH(m)}</option>`).join('')}</select></label></div>
+   ${cfg.add?`<div class="csearch"><label class="f" for="madd">Ajouter un client à la tournée</label><input type="search" id="madd" autocomplete="off" placeholder="🔎 N° client, nom ou ville"><div id="mres" class="cres"></div></div>`:''}
+   <p class="note" id="mst">Recherche des adresses…</p>
+   <div id="lmap" class="lmap" role="img" aria-label="Carte de la tournée"></div>
+   <div class="row mbar"><button type="button" id="mopt" class="btn-y">⚡ Ordre le plus court</button><button type="button" id="mapp" class="btn-k">✓ ${cfg.applyLabel||'Créer le programme dans cet ordre'}</button><a id="mgm" class="btnl" target="_blank" rel="noopener" hidden>🧭 Ouvrir dans Google Maps</a></div>
+   <ol id="mlist" class="mlist"></ol>`,true);
+  let dep=null,pts=[];
+  try{await loadLeaflet();[dep,...pts]=await Promise.all([geocode($('mdep').value),...stops.map(s=>geocode(s.addr))])}catch(e){$('mst').textContent=e.message;return}
+  if(!$('lmap'))return;
+  if(MAP){MAP.remove();MAP=null}
+  MAP=L.map('lmap',{scrollWheelZoom:false}).setView(dep||[47.75,7.34],10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(MAP);
+  const layer=L.layerGroup().addTo(MAP);
+  let ord=stops.map((s,i)=>i);
+  const located=()=>ord.filter(i=>pts[i]);
+  const draw=(fit)=>{
+    layer.clearLayers();const loc=located(),miss=ord.filter(i=>!pts[i]),start=dep||(loc.length?pts[loc[0]]:null);
+    if(dep)L.marker(dep,{icon:L.divIcon({className:'mk dep',html:'🏠',iconSize:[30,30]}),title:'Départ'}).addTo(layer).bindPopup('Départ : '+esc($('mdep').value));
+    if(start&&loc.length)L.polyline([start,...loc.map(i=>pts[i])],{color:'#1c3faa',weight:3,opacity:.75,dashArray:'6 6'}).addTo(layer);
+    loc.forEach((i,n)=>L.marker(pts[i],{icon:L.divIcon({className:'mk',html:String(n+1),iconSize:[28,28]}),title:stops[i].label}).addTo(layer).bindPopup(`<b>${n+1}. ${esc(stops[i].label)}</b><br>${esc(stops[i].addr)}`));
+    const seq=[...loc,...miss],times=schedule(dep,seq.map(i=>pts[i]||null),$('mh0').value,+$('mdur').value);
+    $('mlist').innerHTML=seq.map((i,n)=>`<li class="${pts[i]?'':'miss'}"><b>${pts[i]?n+1:'?'}</b><span><strong>${esc(stops[i].label)}</strong><small>${pts[i]?esc(stops[i].addr):'Adresse introuvable : '+esc(stops[i].addr||'aucune adresse dans la fiche')}</small></span><em>${times[n]}</em></li>`).join('')||'<li class="miss"><span>Ajoutez des clients pour construire la tournée.</span></li>';
+    const km=start?roadKm(pathKm(start,loc.map(i=>pts[i]))):0;
+    $('mst').innerHTML=`${dep?'':'⚠️ Point de départ introuvable · '}${loc.length} arrêt${loc.length>1?'s':''} · <b>≈ ${Math.round(km)} km de route</b>${seq.length?` · fin vers ${toHM((hMin(times[times.length-1])||0)+(+$('mdur').value))}`:''}${miss.length?` · ${miss.length} adresse${miss.length>1?'s':''} introuvable${miss.length>1?'s':''}`:''}`;
+    const addrs=loc.map(i=>stops[i].addr),w=addrs.slice(0,-1).slice(0,9),gm=$('mgm');
+    gm.hidden=!addrs.length;if(addrs.length)gm.href=`https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent($('mdep').value)}&destination=${encodeURIComponent(addrs[addrs.length-1])}${w.length?'&waypoints='+encodeURIComponent(w.join('|')):''}`;
+    $('mapp').disabled=!seq.length;
+    if(fit){const b=[dep,...loc.map(i=>pts[i])].filter(Boolean);if(b.length)MAP.fitBounds(L.latLngBounds(b).pad(.15),{maxZoom:13})}
+  };
+  const optimize=()=>{const loc=located(),miss=ord.filter(i=>!pts[i]);const st=dep||(loc.length?pts[loc[0]]:null);if(st&&loc.length>1)ord=[...bestOrder(st,loc.map(i=>pts[i])).map(k=>loc[k]),...miss];draw()};
+  if(cfg.auto)optimize();
+  draw(true);setTimeout(()=>{if(MAP){MAP.invalidateSize();draw(true)}},200);
+  $('mopt').onclick=()=>{const b=ord.join();optimize();toast(ord.join()===b?"C'est déjà l'ordre le plus court.":'Ordre le plus court proposé : vérifiez puis créez le programme.')};
+  $('mdep').onchange=async()=>{MS.dep=$('mdep').value.trim()===socAddr()?'':$('mdep').value.trim();msSave();dep=await geocode($('mdep').value);if(!dep)toast('Adresse de départ introuvable');optimize();draw(true)};
+  $('mh0').onchange=$('mdur').onchange=()=>{MS.h0=$('mh0').value||'08:00';MS.dur=+$('mdur').value;msSave();draw()};
+  if(cfg.add){const q=$('madd'),res=$('mres');
+    q.oninput=()=>{const v=q.value.trim();if(!v){res.innerHTML='';return}const byCode=CL.filter(c=>c.code&&c.code===v.replace(/\s/g,''));const l=byCode.length?byCode:cliFind(v,6);
+      res.innerHTML=l.map(c=>`<button type="button" data-madd="${c.id}"><b>${esc(c.rs)}</b><span>${esc(addrOf(c))}${c.code?' · n° '+esc(c.code):''}</span></button>`).join('')||'<span class="note" style="padding:8px">Aucun client trouvé</span>'};
+    res.onclick=async e=>{const bt=e.target.closest('[data-madd]');if(!bt)return;const c=client(bt.dataset.madd);res.innerHTML='';q.value='';
+      const s=cfg.add(c);stops.push(s);pts.push(await geocode(s.addr));ord.push(stops.length-1);optimize();draw(true);q.focus()}}
+  $('mapp').onclick=()=>busy($('mapp'),async()=>{const seq=[...located(),...ord.filter(i=>!pts[i])];await cfg.apply(seq.map(i=>stops[i]),schedule(dep,seq.map(i=>pts[i]||null),$('mh0').value,+$('mdur').value));close()});
+}
+// « Créer un programme » : construire la journée sur la carte
+function plMap(dt){
+  const rows=plRows(dt);const used=rows.filter(r=>client(r.client_id));
+  const stop=(c,r)=>({label:c.rs,addr:addrOf(c),row:r});
+  mapSheet({title:`Tournée du ${longF.format(parse(dt))}${PL.tech?' · '+tname(PL.tech):''}`,auto:used.length>1,
+    stops:used.map(r=>stop(client(r.client_id),r)),
+    add:c=>stop(c,{time:'',cq:'',client_id:c.id,type:'Hors garantie',defaut:'',entrepot:''}),
+    apply:async(list,times)=>{
+      const R=plRows(dt),mine=list.map(s=>s.row);
+      PL.rows[dt]=mine.map((r,n)=>Object.assign(r,{time:times[n]})).concat(R.filter(r=>!mine.includes(r)&&(r.cq.trim()||r.defaut.trim())));
+      plSave();render();toast("Programme du jour rempli dans l'ordre de la tournée");
+    }});
+}
+// Programme : remettre dans l'ordre la journée d'un technicien
+function progMap(tid,dt){
+  const js=JB.filter(j=>j.date===dt&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  if(!js.length)return toast('Aucune intervention ce jour.');
+  mapSheet({title:`${tname(tid)} · ${cap(longF.format(parse(dt)))}`,applyLabel:'Mettre les heures dans cet ordre',
+    stops:js.map(j=>{const c=client(j.client_id)||{};return {label:c.rs||'Client ?',addr:addrOf(c),job:j}}),
+    apply:async(list,times)=>{
+      for(let n=0;n<list.length;n++){const j=list[n].job;if(times[n]!==(j.time||'').slice(0,5)){const u=await must(sb.from('jobs').update({time:times[n]}).eq('id',j.id).select().single());Object.assign(j,u)}}
+      render();toast('Heures des interventions mises dans l\'ordre de la tournée');
+    }});
+}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
+  if(d.plmap)return plMap(d.plmap);
+  if(d.pmap)return progMap(d.pmap,day);
   if(d.calday)return calDay(d.calday);
   if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
   if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
