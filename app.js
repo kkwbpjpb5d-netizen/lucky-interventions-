@@ -29,7 +29,7 @@ const nb=n=>String(n).padStart(6,'0');
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -42,9 +42,20 @@ const client=id=>CL.find(c=>c.id===id);
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
-function blankBon(){return {type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:''}}
+const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv','PV réception Métro']];
+const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro'};
+const kname=k=>(KINDS.find(x=>x[0]===k)||KINDS[1])[1];
+const isFact=b=>b.kind==='lucky'||b.kind==='metro';
+const ttcOf=b=>isFact(b)?calc(b).ttc:0;
+const money=b=>isFact(b)?eur(calc(b).ttc):'—';
+const PRODK=[['livre','Livré / déballé'],['racc','Raccordé'],['serv','Mis en service'],['expl','Explication fonctionnement']];
+const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma demande)'],['racc','Raccordement effectué'],['expl','Explication du fonctionnement'],['qual','Qualité de la prestation, satisfait'],['degats','Dégâts subis lors de la livraison']];
+const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
+const blankX=()=>({metro:{num:'',dossier:'',panne:''},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
+const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
+function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:''}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),r.data||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at})}
+function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -92,7 +103,7 @@ function sv(state){const el=$('sv');if(!el)return;el.textContent=state==='busy'?
 const timers={};
 function later(key,fn,ms=700){clearTimeout(timers[key]);sv('busy');timers[key]=setTimeout(async()=>{pend++;try{await fn();sv('ok')}catch(e){sv('err');toast(errMsg(e))}finally{pend--}},ms)}
 async function saveBon(b){
-  const {error}=await sb.from('bons').update({data:bonData(b),total_ttc:Math.round(calc(b).ttc*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id);
+  const {error}=await sb.from('bons').update({data:bonData(b),total_ttc:Math.round(ttcOf(b)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id);
   if(error)throw error;
 }
 window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(Boolean)&&$('sv')?.textContent==='Enregistrement…'){e.preventDefault();e.returnValue=''}});
@@ -232,12 +243,16 @@ function jobForm(j){
     day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+tname(saved.tech_id):''));
   })};
 }
-async function openJob(id,btn,scan){
+function kindPick(job){
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Quel rapport scanner ?</h2><p class="note" style="margin-top:0">Choisissez le papier que vous avez rempli, puis photographiez chaque page.</p>
+  <div class="kpick">${KINDS.map(([k])=>`<button type="button" data-newkind="${k}" ${job?`data-jobid="${job}"`:''}><b>Scanner mon ${k==='pv'?'PV de réception Métro':k==='lrms'?'rapport LRMS Lucky':k==='metro'?'bon Métro':'bon SAV Lucky'}</b><span>${KLONG[k]}</span></button>`).join('')}</div>`);
+}
+async function openJob(id,btn,scan,kind){
   const j=JB.find(x=>x.id===id);if(!j)return;
   const ex=BN.find(b=>b.job_id===id);if(ex){await go('bon',ex.id);if(scan)scanSheet();return}
   await busy(btn,async()=>{
     const c=client(j.client_id)||{};
-    const d=Object.assign(blankBon(),{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;
+    const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;
     const r=await must(sb.from('bons').insert({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d}).select().single());
     BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet();
   });
@@ -254,19 +269,8 @@ function calc(b){
   return {pieces,diag,km,mo,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
 }
 const F=(label,path,val,o={})=>`<label class="f" ${o.w?'style="grid-column:1/-1"':''}>${label}${o.area?`<textarea data-b="${path}" maxlength="1000">${esc(val)}</textarea>`:`<input data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="200">`}</label>`;
-function vBon(){
-  const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
-  const T=techs();const lk=locked(b);
-  const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan');
-  const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
-  return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
-  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
-  ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
-  ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
-  ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Les cases ci-dessous sont facultatives, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
-  :(lk?'':`<div class="scanask"><span>Bon déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le bon papier</button></div>`)}
-  <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-  <div class="sheetf"><div class="side">TYPE</div><div class="sec"><div class="types">${['Devis','Garantie','Hors garantie'].map(t=>`<label><input type="radio" name="ty" data-b="type" value="${t}" ${b.type===t?'checked':''}>${t}</label>`).join('')}</div>
+function secFact(b){const T=techs();return `
+  <div class="sheetf"><div class="side">TYPE</div><div class="sec">${b.kind==='metro'?`<div class="grid" style="margin-bottom:12px">${F('N° du bon Métro (carnet)','metro.num',b.metro.num,{im:'numeric'})}${F('N° de dossier S.A.V.','metro.dossier',b.metro.dossier)}</div>`:''}<div class="types">${['Devis','Garantie','Hors garantie'].map(t=>`<label><input type="radio" name="ty" data-b="type" value="${t}" ${b.type===t?'checked':''}>${t}</label>`).join('')}</div>
    ${isB()?`<div class="grid" style="margin-top:10px"><label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label></div>`:''}</div></div>
 
   <div class="sheetf"><div class="side">CLIENT</div><div class="sec">
@@ -274,8 +278,8 @@ function vBon(){
    <div class="grid">${F('Raison sociale','cli.rs',b.cli.rs)}${F('Nom de la personne à contacter','cli.contact',b.cli.contact)}${F('Adresse','cli.adresse',b.cli.adresse)}${F('Ville','cli.ville',b.cli.ville)}${F('Code postal','cli.cp',b.cli.cp,{im:'numeric'})}${F('Téléphone','cli.tel',b.cli.tel,{type:'tel'})}${F('Entrepôt de rattachement','cli.entrepot',b.cli.entrepot)}${F("N° carte d'achat",'cli.carte',b.cli.carte)}</div></div></div>
 
   <div class="sheetf"><div class="side">MATÉRIEL</div><div class="sec"><div class="grid">
-   ${F("Désignation de l'appareil / Type",'mat.design',b.mat.design)}${F('Référence','mat.ref',b.mat.ref)}${F('Marque ou fournisseur','mat.marque',b.mat.marque)}${F('N° de série','mat.serie',b.mat.serie)}
-   ${F('Défauts signalés par le client','mat.defauts',b.mat.defauts,{w:1,area:1})}${F('Travaux effectués','mat.travaux',b.mat.travaux,{w:1,area:1})}</div></div></div>
+   ${F("Désignation de l'appareil / Type",'mat.design',b.mat.design)}${F(b.kind==='metro'?'Référence Métro':'Référence','mat.ref',b.mat.ref)}${F('Marque ou fournisseur','mat.marque',b.mat.marque)}${F('N° de série','mat.serie',b.mat.serie)}
+   ${F('Défauts signalés par le client','mat.defauts',b.mat.defauts,{w:1,area:1})}${F('Travaux effectués','mat.travaux',b.mat.travaux,{w:1,area:1})}${b.kind==='metro'?F('Code panne','metro.panne',b.metro.panne):''}</div></div></div>
 
   <div class="sheetf"><div class="side">FACTURATION</div><div class="sec">
    <h3 style="margin-bottom:6px">Pièces détachées et prestations</h3>
@@ -299,6 +303,48 @@ function vBon(){
    <label class="f">Heure de départ<span class="inl"><input type="time" data-b="depart" value="${esc(b.depart)}"><button type="button" data-now="depart">Maintenant</button></span></label>
   </div></div></div>
 
+`}
+const yn=(path,val,labels=['Oui','Non'])=>`<span class="yn" role="radiogroup">${['oui','non'].map((v,i)=>`<label><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}>${labels[i]}</label>`).join('')}</span>`;
+function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}
+function secLrms(b){const L=b.liv;return `
+  <div class="sheetf"><div class="side">CLIENT</div><div class="sec">
+   <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
+   <div class="grid">${F('Raison sociale / Nom du réceptionnaire','cli.rs',b.cli.rs,{w:1})}${F('Adresse','cli.adresse',b.cli.adresse)}${F('Ville','cli.ville',b.cli.ville)}${F('Métro de','liv.metroDe',L.metroDe)}${F('Date de livraison','date',b.date,{type:'date'})}${techBox(b)}</div></div></div>
+  <div class="sheetf"><div class="side">PRODUITS</div><div class="sec">
+   ${L.produits.map((p,i)=>`<div class="prod"><div class="row" style="flex-wrap:nowrap"><input data-b="liv.produits.${i}.nom" value="${esc(p.nom)}" placeholder="Produit ${i+1}" aria-label="Produit ${i+1}" maxlength="200" style="flex:1"><button type="button" data-dp="${i}" aria-label="Supprimer le produit" style="width:44px;padding:0">✕</button></div>
+    <div class="pchk">${PRODK.map(([k,l])=>`<div><span>${l}</span>${yn('liv.produits.'+i+'.'+k,p[k])}</div>`).join('')}</div></div>`).join('')}
+   <button type="button" data-act="addprod">+ Ajouter un produit</button></div></div>
+  <div class="sheetf"><div class="side">TECHNICIEN</div><div class="sec"><div class="grid">
+   ${F('Commentaires signalés par le technicien / livreur','liv.comTech',L.comTech,{w:1,area:1})}
+   <div class="f" style="grid-column:1/-1">Produits uniquement déposés (demande du client) mais contrôlés ${yn('liv.deposes',L.deposes,['Oui','Non, produit(s) installé(s)'])}</div>
+   ${F('Fourniture facturée','liv.fourniture',L.fourniture,{w:1})}</div></div></div>
+  <div class="sheetf"><div class="side">AVIS CLIENT</div><div class="sec"><p class="note" style="margin-top:0">Partie réservée au client : faites-la remplir par le client.</p>
+   <div class="pchk wide">${AVISK.map(([k,l])=>`<div><span>${l}</span>${yn('liv.avis.'+k,L.avis[k],k==='dep'?['Oui','Non, installé(s)']:['Oui','Non'])}</div>`).join('')}</div>
+   <div class="grid" style="margin-top:12px">${F('Commentaires supplémentaires signalés par le client','liv.comClient',L.comClient,{w:1,area:1})}
+   <div class="f" style="grid-column:1/-1"><span class="types"><label><input type="checkbox" data-b="liv.paye" ${L.paye?'checked':''}>Paiement donné au livreur</label>${['Espèce','Chèque'].map(p=>`<label><input type="radio" name="lpm" data-b="liv.payeMode" value="${p}" ${L.payeMode===p?'checked':''}>${p}</label>`).join('')}</span></div></div></div></div>`}
+function secPv(b){const P=b.pv;return `
+  <div class="sheetf"><div class="side">DOSSIER</div><div class="sec">
+   <p class="note" style="margin-top:0">Contrôle du raccordement et de la mise en service des appareils CHR. Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO déclare la conformité du raccordement et l'opérationnalité des appareils CHR du dossier suivant.</p>
+   <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
+   <div class="grid">${F('Nom client','cli.rs',b.cli.rs)}${F('Enseigne','pv.enseigne',P.enseigne)}${F('N° carte client','cli.carte',b.cli.carte)}${F('N° dossier BE','pv.dossierBE',P.dossierBE)}${F('Entrepôt','cli.entrepot',b.cli.entrepot)}${techBox(b)}</div></div></div>
+  <div class="sheetf"><div class="side">SAV MÉTRO</div><div class="sec"><p class="note" style="margin-top:0">Le représentant du SAV METRO (signe en bas, case technicien).</p><div class="grid">
+   ${F('Date','pv.repDate',P.repDate||b.date,{type:'date'})}${F('Nom',"pv.repNom",P.repNom||tname(b.tech_id))}${F('Fonction','pv.repFonction',P.repFonction)}</div></div></div>
+  <div class="sheetf"><div class="side">CLIENT</div><div class="sec"><p class="note" style="margin-top:0">Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p><div class="grid">
+   ${F('Date','date',b.date,{type:'date'})}<p class="note" style="margin:0;align-self:end">Nom et signature du client : en bas. Pour le cachet commercial, prenez-le en photo dans Photos.</p></div></div></div>`}
+function vBon(){
+  const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
+  const T=techs();const lk=locked(b);
+  const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan');
+  const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
+  return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
+  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
+  ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
+  ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
+  <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
+  ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Les cases ci-dessous sont facultatives, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
+  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'?'rapport':'bon'} papier</button></div>`)}
+  <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
+${b.kind==='lrms'?secLrms(b):b.kind==='pv'?secPv(b):secFact(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
@@ -309,10 +355,10 @@ function vBon(){
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
 
   <div class="sheetf"><div class="side">SIGNATURES</div><div class="sec">
-   ${F('Nom du client signataire','nomClient',b.nomClient)}
+   ${F(b.kind==='pv'?'Nom du client':b.kind==='lrms'?'Nom du client en toutes lettres':'Nom du client signataire','nomClient',b.nomClient)}
    <div class="sigs" style="margin-top:10px">
-    <div><div class="row" style="justify-content:space-between"><h3>Signature du client</h3><button type="button" data-csig="sigClient">Effacer</button></div><div class="sigbox"><canvas data-sig="sigClient"></canvas><span>Signer ici avec le doigt</span></div></div>
-    <div><div class="row" style="justify-content:space-between"><h3>Signature du technicien${b.tech_id?' ('+esc(tname(b.tech_id))+')':''}</h3><button type="button" data-csig="sigTech">Effacer</button></div><div class="sigbox"><canvas data-sig="sigTech"></canvas><span>Signer ici</span></div></div>
+    <div><div class="row" style="justify-content:space-between"><h3>${b.kind==='pv'?'Signature du client, bon pour accord':'Signature du client'}</h3><button type="button" data-csig="sigClient">Effacer</button></div><div class="sigbox"><canvas data-sig="sigClient"></canvas><span>Signer ici avec le doigt</span></div></div>
+    <div><div class="row" style="justify-content:space-between"><h3>${b.kind==='pv'?'Signature du représentant SAV':b.kind==='lrms'?'Signature du technicien / livreur':'Signature du technicien'}${b.tech_id?' ('+esc(tname(b.tech_id))+')':''}</h3><button type="button" data-csig="sigTech">Effacer</button></div><div class="sigbox"><canvas data-sig="sigTech"></canvas><span>Signer ici</span></div></div>
    </div></div></div>
   </fieldset>
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
@@ -340,23 +386,55 @@ function initSigs(){
   });
 }
 function preview(){
-  const b=bon(cur);const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan').length;
-  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu du bon</h2><button type="button" data-act="close">Fermer</button></div>
-  <div class="paper"><div class="ph"><div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>
-   <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div class="pn">N° ${nb(b.num)}</div></div>
+  const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);
+  const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan').length;
+  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG[b.kind]}</h2><button type="button" data-act="close">Fermer</button></div>
+  <div class="paper"><div class="ph">${M?'<div><div class="wm2 metro">METRO</div></div>':'<div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>'}
+   <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div><div class="pn">N° ${M?v(b.metro.num||'—'):nb(b.num)}</div>${M?`<div style="font-size:12px;margin-top:4px">N° de dossier S.A.V. : ${v(b.metro.dossier)}</div><div style="font-size:11px;margin-top:4px;max-width:220px">Cachet du réparateur : <b>${CO.name}</b>, ${CO.addr}</div>`:''}</div></div>
    <div class="blk"><div>Raison sociale : ${v(b.cli.rs)}</div><div>Personne à contacter : ${v(b.cli.contact)}</div><div>Adresse : ${v(b.cli.adresse)}</div><div>Jour de l'intervention : ${v(fd(b.date))}</div><div>Ville : ${v(b.cli.ville)} ${v(b.cli.cp)}</div><div>Entrepôt de rattachement : ${v(b.cli.entrepot)}</div><div>Téléphone : ${v(b.cli.tel)}</div><div>N° carte d'achat : ${v(b.cli.carte)}</div></div>
-   <div class="blk"><div>Appareil / Type : ${v(b.mat.design)}</div><div>Référence : ${v(b.mat.ref)}</div><div>Marque / fournisseur : ${v(b.mat.marque)}</div><div>N° de série : ${v(b.mat.serie)}</div><div class="w">Défauts signalés : ${v(b.mat.defauts)}</div><div class="w">Travaux effectués : ${v(b.mat.travaux)}</div></div>
+   <div class="blk"><div>Appareil / Type : ${v(b.mat.design)}</div><div>${M?'Référence Métro':'Référence'} : ${v(b.mat.ref)}</div><div>Marque / fournisseur : ${v(b.mat.marque)}</div><div>N° de série : ${v(b.mat.serie)}</div><div class="w">Défauts signalés : ${v(b.mat.defauts)}</div><div class="w">Travaux effectués : ${v(b.mat.travaux)}</div>${M?`<div class="w">Code panne : ${v(b.metro.panne)}</div>`:''}</div>
    <div class="scroll"><table><thead><tr><th>Référence</th><th>Désignation des pièces et prest.</th><th>Qté</th><th>Prix unit.</th><th>Total HT</th></tr></thead><tbody>${b.lignes.map(l=>`<tr><td>${v(l.ref)}</td><td>${v(l.des)}</td><td class="num">${v(l.q)}</td><td class="num">${v(eur(num(l.pu)))}</td><td class="num">${v(eur(num(l.q)*num(l.pu)))}</td></tr>`).join('')||'<tr><td colspan="5">&nbsp;</td></tr>'}</tbody></table></div>
    <table><tbody><tr><td>Total pièces détachées HT</td><td class="num">${v(eur(c.pieces))}</td></tr><tr><td>Forfait diagnostic ${v(b.diag||'—')}</td><td class="num">${v(eur(c.diag))}</td></tr><tr><td>Hors zone ${b.horsZone?v(num(b.km)+' km'):''}</td><td class="num">${v(eur(c.km))}</td></tr><tr><td>Main d'œuvre : temps ${v(num(b.temps)+' h')} × taux ${v(eur(c.taux))}</td><td class="num">${v(eur(c.mo))}</td></tr><tr><td><b>Total prestations HT</b></td><td class="num">${v(eur(c.prest))}</td></tr></tbody></table>
    <table><thead><tr><th>Paiement</th><th>Acompte reçu</th><th>Total HT</th><th>Total TVA</th><th>Total à payer TTC</th></tr></thead><tbody><tr><td>${b.paiement==='Chèque'?'☒':'☐'} Chèque<br>${b.paiement==='À régler'?'☒':'☐'} À régler</td><td class="num">${v(num(b.acompte)?eur(num(b.acompte)):'')}</td><td class="num">${v(eur(c.ht))}</td><td class="num">${v(eur(c.tva))}</td><td class="num"><b>${v(eur(c.ttc))}</b></td></tr></tbody></table>
    <div class="sg"><div>Date d'intervention : ${v(fd(b.date))}<br>Heure d'arrivée : ${v(b.arrivee)}<br>Heure de départ : ${v(b.depart)}<br>Technicien : ${v(tname(b.tech_id))}</div><div>Nom et signature du client : ${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div></div>
    <div class="sg"><div style="min-height:0">Nom et signature du technicien : ${v(tname(b.tech_id))}${b.sigTech?`<img src="${b.sigTech}" alt="Signature du technicien">`:''}</div><div style="min-height:0">${n} photo${n>1?'s':''} jointe${n>1?'s':''}</div></div>
    ${PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').map(p=>`<img src="${esc(purl('photos',p.path))}" alt="Page scannée" style="width:100%;margin-top:10px;border:1px solid #111">`).join('')}
-   <div class="ft">Original : CLIENT · 2e exemplaire : Technicien<br>*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à ${CO.name}<br><b>${CO.name} - ${CO.addr} - ${CO.tel}</b></div></div>`,true);
+   <div class="ft">${M?"Original : CLIENT · 2e exemplaire : Technicien · 3e exemplaire : à retourner à l'entrepôt concerné · 4e exemplaire : (SOUCHE) pour archivage par A.T.R.<br>*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à votre entrepôt de rattachement.<br>Bon rempli en ligne par "+CO.name+" · réf. interne N° "+nb(b.num):`Original : CLIENT · 2e exemplaire : Technicien<br>*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à ${CO.name}<br><b>${CO.name} - ${CO.addr} - ${CO.tel}</b>`}</div></div>`,true);
+}
+const pvScans=b=>PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').map(p=>`<img src="${esc(purl('photos',p.path))}" alt="Page scannée" style="width:100%;margin-top:10px;border:1px solid #111">`).join('');
+const pvBox=(on,label)=>`${on?'☒':'☐'} ${label}`;
+function previewLrms(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const L=b.liv;
+  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.lrms}</h2><button type="button" data-act="close">Fermer</button></div>
+  <div class="paper"><div style="text-align:center"><div class="pt" style="font-size:18px">${CO.name}</div><div style="font-size:12px">10 rue des Pyrénées – 68350 DIDENHEIM<br>06 34 84 37 12 – exploitation@lucky-installations.fr</div>
+   <div class="pt" style="border-top:2px solid #111;border-bottom:2px solid #111;margin:8px 0;padding:4px;font-style:italic">RAPPORT D'INTERVENTION <span style="font-size:13px;font-style:normal">N° ${nb(b.num)}</span></div></div>
+   <div class="blk"><div class="w">Raison sociale / Nom du réceptionnaire : ${v(b.cli.rs)}</div><div>Adresse : ${v(b.cli.adresse)}</div><div>Ville : ${v(b.cli.ville)}</div><div>Date de livraison : ${v(fd(b.date))}</div><div>Métro de : ${v(L.metroDe)}</div></div>
+   <div class="scroll"><table><thead><tr><th rowspan="2">Produits</th>${PRODK.map(([,l])=>`<th colspan="2">${l}</th>`).join('')}</tr><tr>${PRODK.map(()=>'<th>OUI</th><th>NON</th>').join('')}</tr></thead>
+   <tbody>${L.produits.filter(p=>p.nom||PRODK.some(([k])=>p[k])).map(p=>`<tr><td>${v(p.nom)}</td>${PRODK.map(([k])=>`<td style="text-align:center">${p[k]==='oui'?'✕':''}</td><td style="text-align:center">${p[k]==='non'?'✕':''}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="9">&nbsp;</td></tr>'}</tbody></table></div>
+   <div style="margin-top:8px">Commentaires signalés par le technicien / livreur : ${v(L.comTech)}</div>
+   <div>Produits uniquement déposés (demande du client) mais contrôlés : ${pvBox(L.deposes==='oui','oui')} &nbsp; ${pvBox(L.deposes==='non','non, produit(s) installés')}</div>
+   <div>Fourniture facturée : ${v(L.fourniture)}</div>
+   <div class="sg"><div style="min-height:0">Nom et signature du technicien / livreur : ${v(tname(b.tech_id))}${b.sigTech?`<img src="${b.sigTech}" alt="Signature du technicien">`:''}</div><div style="min-height:0;border:0"></div></div>
+   <h3 style="text-align:center;text-decoration:underline;margin:12px 0 6px">Partie réservée au client</h3>
+   <table><tbody>${AVISK.map(([k,l])=>`<tr><td>${l}</td><td>${pvBox(L.avis[k]==='oui','oui')}</td><td>${pvBox(L.avis[k]==='non',k==='dep'?'non, produit(s) installés':'non')}</td></tr>`).join('')}</tbody></table>
+   <div style="margin-top:8px">Commentaires supplémentaires signalés par le client : ${v(L.comClient)}</div>
+   <div class="sg"><div>Nom et signature du client en toute lettre : ${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div><div>Cachet de l'entreprise</div></div>
+   <div style="margin-top:8px">${pvBox(L.paye,'Paiement donné au livreur')} : ${pvBox(L.payeMode==='Espèce','Espèce')} &nbsp; ${pvBox(L.payeMode==='Chèque','Chèque')}</div>
+   ${pvScans(b)}</div>`,true);
+}
+function previewPv(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const P=b.pv;
+  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.pv}</h2><button type="button" data-act="close">Fermer</button></div>
+  <div class="paper"><div class="ph"><div><div class="wm2 metro">METRO</div><div style="font-size:11px">Cash &amp; Carry France · Service après-vente</div></div><div class="pn">Réf. ${nb(b.num)}</div></div>
+   <div class="pt" style="background:#555;color:#fff;text-align:center;padding:6px;margin:12px 0;font-size:16px">Contrôle du Raccordement et de la Mise en Service des appareils CHR</div>
+   <p>Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO représenté par le Manager Technique Régional, déclare la conformité du raccordement et l'opérationnalité des appareils CHR, du dossier suivant :</p>
+   <div class="blk"><div>N° CARTE CLIENT : ${v(b.cli.carte)}</div><div>NOM CLIENT : ${v(b.cli.rs)}</div><div>N° DOSSIER BE : ${v(P.dossierBE)}</div><div>ENSEIGNE : ${v(P.enseigne)}</div><div>ENTREPOT : ${v(b.cli.entrepot)}</div></div>
+   <p>Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p>
+   <div class="sg"><div><b>Le représentant du SAV METRO :</b><br>Date : ${v(fd(P.repDate||b.date))}<br>Nom : ${v(P.repNom||tname(b.tech_id))}<br>Fonction : ${v(P.repFonction)}<br>Signature :${b.sigTech?`<img src="${b.sigTech}" alt="Signature du représentant">`:''}</div>
+   <div><b>Le client :</b><br>Date : ${v(fd(b.date))}<br>Nom : ${v(b.nomClient)}<br>Signature bon pour accord :${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}<br>Cachet commercial :</div></div>
+   ${pvScans(b)}<div class="ft">PV rempli en ligne par ${CO.name}</div></div>`,true);
 }
 async function setStatus(b,status,btn){
   await busy(btn,async()=>{clearTimeout(timers.bon);timers.bon=null;
-    const row={status,data:bonData(b),total_ttc:Math.round(calc(b).ttc*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
+    const row={status,data:bonData(b),total_ttc:Math.round(ttcOf(b)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
     if(status==='envoye'&&(!b.sent_at||b.status==='brouillon'))row.sent_at=new Date().toISOString();
     await must(sb.from('bons').update(row).eq('id',b.id));
     b.status=status;if(row.sent_at)b.sent_at=row.sent_at;render();});
@@ -384,10 +462,12 @@ async function send(btn){
   const b=bon(cur);const miss=[];
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
   if(scans){if(!b.cli.rs)miss.push('le client');if(!b.tech_id)miss.push('le technicien')}
+  else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
+  else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
   await setStatus(b,'envoye',btn);
-  if(b.status==='envoye')open(`<h2>Bon N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
+  if(b.status==='envoye')open(`<h2>${kname(b.kind)} N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
   <div id="mailst"></div>
   <div class="row" style="justify-content:flex-end"><button type="button" data-act="preview">Voir l'aperçu</button><button type="button" class="btn-k" data-act="close">OK</button></div>`);
   if(b.status==='envoye')await mailBon(b);
@@ -401,8 +481,8 @@ function vBons(){
   const waiting=BN.filter(b=>b.status==='envoye').length;
   return `<div class="head"><div><h1>Bons d'intervention</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row"><button type="button" data-act="newscan">Scanner un bon papier</button><button type="button" class="btn-y" data-act="newbon">+ Bon sans rendez-vous</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
-  ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${eur(calc(b).ttc)}</td></tr>`).join('')||'<tr><td colspan="6" class="free">Aucun bon pour l\'instant.</td></tr>'}
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
+  ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
   </tbody></table></div>`;
 }
 
@@ -427,7 +507,7 @@ function vClient(){
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Photo chez le client<input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label></div></div></div>
   <div class="sheetf"><div class="side">HISTORIQUE</div><div class="sec scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Appareil</th><th>Technicien</th><th>État</th><th class="num">TTC</th></tr></thead><tbody>
-  ${bs.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Appareil">${esc(b.mat.design)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="TTC" class="num">${eur(calc(b).ttc)}</td></tr>`).join('')||`<tr><td colspan="6" class="free">${isB()?"Pas encore d'intervention.":'Pas de bon à votre nom pour ce client.'}</td></tr>`}
+  ${bs.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Appareil">${esc(b.mat.design)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="TTC" class="num">${money(b)}</td></tr>`).join('')||`<tr><td colspan="6" class="free">${isB()?"Pas encore d'intervention.":'Pas de bon à votre nom pour ce client.'}</td></tr>`}
   </tbody></table></div></div>
   ${isB()?'<button type="button" class="btn-r" data-act="delclient">Supprimer ce client</button>':''}`;
 }
@@ -556,7 +636,7 @@ function bindScan(){
 function scanSheet(){
   const b=bon(cur);if(!b)return;
   const count=()=>PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
-  open(`<h2>Scanner le bon papier N° ${nb(b.num)}</h2>
+  open(`<h2>Scanner : ${KLONG[b.kind]}</h2><p class="note" style="margin:-6px 0 8px">Réf. N° ${nb(b.num)}</p>
   <p class="note" style="margin-top:0">Prenez chaque page en photo, puis « Ajouter cette page ». Recommencez pour la page suivante.</p>
   ${scanUI('Prendre la page en photo')}
   <div class="row" style="justify-content:space-between"><span id="scount" class="note">${count()} page(s) ajoutée(s)</span><span class="row"><button type="button" class="btn-y" id="sadd">Ajouter cette page</button><button type="button" class="btn-k" data-act="scandone">Terminé</button></span></div>`);
@@ -614,7 +694,7 @@ const tkSum=l=>l.reduce((s,t)=>s+num(t.montant),0);
 const bonNum=id=>{const b=bon(id);return b?nb(b.num):''};
 let eqDay=iso(today()),tDay=null;
 function bonRow(b){
-  return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([b.mat.design,b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${eur(calc(b).ttc)}</span></button>`;
+  return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([kname(b.kind),isFact(b)?b.mat.design:'',b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${money(b)}</span></button>`;
 }
 function tkCard(t){
   return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
@@ -649,7 +729,7 @@ function vTech(){
   const enc=BN.filter(b=>b.tech_id===p.id&&b.status==='brouillon');
   const tk=TK.filter(x=>x.tech_id===p.id);
   const mon=tkSum(tk),bud=p.budget!=null?num(p.budget):null;
-  const ca=bs.reduce((s,b)=>s+calc(b).ttc,0);
+  const ca=bs.reduce((s,b)=>s+ttcOf(b),0);
   const map={};
   bs.forEach(b=>{const d=sentDay(b);(map[d]=map[d]||{b:[],t:[]}).b.push(b)});
   tk.forEach(x=>{(map[x.date]=map[x.date]||{b:[],t:[]}).t.push(x)});
@@ -694,7 +774,7 @@ document.addEventListener('click',e=>{
   if(d.day){day=d.day;return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
   if(d.job)return openJob(d.job,t);
-  if(d.jobscan)return openJob(d.jobscan,t,true);
+  if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
   if(d.ft!==undefined){ftech=d.ft;return render()}
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
   if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
@@ -709,6 +789,11 @@ document.addEventListener('click',e=>{
   if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
+  if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
+  if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
+  if(d.newkind){const k=d.newkind,job=d.jobid;localStorage.setItem('lucky-kind',k);close();
+    if(job)return openJob(job,null,true,k);
+    return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);scanSheet()})}
   if(d.csig){const b=bon(cur);if(locked(b))return;b[d.csig]='';touchBon();return render()}
   const a=d.act;if(!a)return;
   if(a==='close')return close();
@@ -733,7 +818,8 @@ document.addEventListener('click',e=>{
   if(a==='bonticket'){const b=bon(cur);return ticketForm(null,{bon_id:b.id,tech_id:isB()?(b.tech_id||techs()[0]?.id):ME.id,date:b.date||iso(today())})}
   if(a==='scan')return scanSheet();
   if(a==='scandone'){close();return render()}
-  if(a==='newscan')return busy(t,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:blankBon()}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);scanSheet()});
+  if(a==='newscan')return kindPick();
+  if(a==='addprod'){const b=bon(cur);if(locked(b))return;b.liv.produits.push(blankProd());touchBon();return render()}
 });
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)close()});

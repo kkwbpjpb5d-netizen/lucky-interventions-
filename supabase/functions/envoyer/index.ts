@@ -9,6 +9,8 @@ const CO = {
   addr: '10 rue des Pyrénées - DIDENHEIM 68350',
   tel: '03 89 45 72 23 - 06 34 84 37 12',
 }
+const KLONG: Record<string, string> = { metro: "Bon d'intervention Métro", lucky: "Bon d'intervention Lucky SAV", lrms: "Rapport d'intervention LRMS", pv: 'PV de réception Métro' }
+const KFILE: Record<string, string> = { metro: 'Bon_Metro', lucky: 'Bon_Lucky_SAV', lrms: 'Rapport_LRMS', pv: 'PV_reception_Metro' }
 const MAX_ATTACH = 30 * 1024 * 1024 // reste sous la limite de 40 Mo du service d'envoi
 
 const cors = {
@@ -63,7 +65,7 @@ function calc(b: Bon, S: Record<string, any>) {
 // ---------- le PDF du bon, sur le modèle du bon papier ----------
 export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[]) {
   const pdf = await PDFDocument.create()
-  pdf.setTitle(`Bon d'intervention N° ${nb(b.num)}`)
+  pdf.setTitle(`${KLONG[b.kind || 'lucky'] || "Bon d'intervention"} N° ${nb(b.num)}`)
   pdf.setAuthor(CO.name)
   const R = await pdf.embedFont(StandardFonts.Helvetica)
   const B = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -125,98 +127,267 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     t(M + 6, y, s, 9, B, rgb(1, 1, 1)); y -= 22
   }
 
-  // En-tête
-  t(M, y - 8, 'Installations', 8, B)
-  t(M, y - 30, 'Lucky', 24, B)
-  t(M, y - 42, 'La valeur ajoutée · ' + CO.tel.split(' - ')[0], 7.5, R, grey)
-  t(M + 170, y - 14, "BON D'INTERVENTION", 15, B)
-  const box = (x: number, label: string) => {
-    page.drawRectangle({ x, y: y - 36, width: 9, height: 9, borderColor: ink, borderWidth: 0.8 })
-    if (b.type === label) t(x + 1.5, y - 34.5, 'X', 8.5, B, pen)
-    t(x + 13, y - 35, label, 9)
-  }
-  box(M + 170, 'Devis'); box(M + 225, 'Garantie'); box(M + 290, 'Hors garantie')
-  right(W - M, y - 14, 'N° ' + nb(b.num), 15, B)
-  right(W - M, y - 30, 'Technicien : ' + (tech || '—'), 9, R, grey)
-  y -= 54; hr(y); y -= 16
-
+  const kind = b.kind || 'lucky'
   const cli = b.cli || {}, mat = b.mat || {}
-  section('CLIENT')
-  pair('Raison sociale :', cli.rs, 'Personne à contacter :', cli.contact)
-  pair('Adresse :', cli.adresse, "Jour de l'intervention :", fd(b.date))
-  pair('Ville :', [cli.cp, cli.ville].filter(Boolean).join(' '), 'Entrepôt de rattachement :', cli.entrepot)
-  pair('Téléphone :', cli.tel, "N° carte d'achat :", cli.carte)
-
-  section('MATÉRIEL')
-  pair('Appareil / Type :', mat.design, 'Référence :', mat.ref)
-  pair('Marque / fournisseur :', mat.marque, 'N° de série :', mat.serie)
-  full('Défauts signalés :', mat.defauts)
-  full('Travaux effectués :', mat.travaux)
-
-  section('FACTURATION')
-  const cols = [M, M + 80, M + 330, M + 375, M + 450]
-  ensure(16)
-  ;['Référence', 'Désignation des pièces et prestations', 'Qté', 'Prix unit.', 'Total HT'].forEach((h, i) =>
-    i >= 2 ? right(i === 2 ? cols[3] - 10 : i === 3 ? cols[4] - 10 : W - M, y, h, 8, B, grey) : t(cols[i], y, h, 8, B, grey))
-  y -= 4; hr(y); y -= 12
-  const lignes = (b.lignes || []).filter((l: any) => l && (l.ref || l.des || num(l.q) || num(l.pu)))
-  if (!lignes.length) { t(M, y, 'Aucune pièce', 9, R, grey); y -= 14 }
-  for (const l of lignes) {
-    const d = wrap(l.des, 240, 9.5)
-    ensure(d.length * 12 + 4)
-    t(cols[0], y, wrap(l.ref, 75, 9.5)[0], 9.5, R, pen)
-    d.forEach((s, i) => t(cols[1], y - i * 12, s, 9.5, R, pen))
-    right(cols[3] - 10, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
-    right(cols[4] - 10, y, eur(num(l.pu)), 9.5, R, pen)
-    right(W - M, y, eur(num(l.q) * num(l.pu)), 9.5, R, pen)
-    y -= d.length * 12 + 4
-  }
-  hr(y + 6)
-  const c = calc(b, S)
-  const tot = (label: string, v: number, bold = false) => {
-    ensure(14)
-    t(M + 230, y, label, 9, bold ? B : R); right(W - M, y, eur(v), 9.5, bold ? B : R, pen); y -= 14
-  }
-  y -= 6
-  tot('Total pièces détachées HT', c.pieces)
-  tot('Forfait diagnostic ' + (b.diag || '—'), c.diag)
-  tot('Hors zone' + (b.horsZone ? ' (' + num(b.km) + ' km)' : ''), c.km)
-  tot("Main d'œuvre : " + String(num(b.temps)).replace('.', ',') + ' h × ' + eur(c.taux), c.mo)
-  tot('Total prestations HT', c.prest, true)
-  y -= 4; hr(y + 8)
-  tot('Total HT', c.ht)
-  tot('TVA ' + num(S.tva) + ' %', c.tva)
-  ensure(20)
-  page.drawRectangle({ x: M + 222, y: y - 5, width: CW - 222, height: 18, color: rgb(0.98, 0.86, 0.25) })
-  t(M + 230, y, 'Total à payer TTC', 11, B); right(W - M - 4, y, eur(c.ttc), 11, B); y -= 24
-
-  section('PAIEMENT ET HORAIRES')
-  pair('Mode de paiement :', b.paiement || '—', 'Acompte reçu :', num(b.acompte) ? eur(num(b.acompte)) : '—')
-  pair("Date d'intervention :", fd(b.date), 'Technicien :', tech)
-  pair("Heure d'arrivée :", b.arrivee, 'Heure de départ :', b.depart)
-
-  section('SIGNATURES')
-  ensure(110)
-  t(M, y, 'Client : ' + (b.nomClient || ''), 8.5, B, grey)
-  t(M + CW / 2 + 8, y, 'Technicien : ' + (tech || ''), 8.5, B, grey)
-  const sig = async (d: string, x: number) => {
-    page.drawRectangle({ x, y: y - 92, width: CW / 2 - 8, height: 84, borderColor: line, borderWidth: 0.6 })
+  const sig = async (d: string, x: number, w = CW / 2 - 8) => {
+    page.drawRectangle({ x, y: y - 92, width: w, height: 84, borderColor: line, borderWidth: 0.6 })
     const u = dataUrlBytes(d)
     if (!u) { t(x + 6, y - 50, 'Non signé', 9, R, grey); return }
     try {
       const img = await pdf.embedPng(u)
-      const s = Math.min((CW / 2 - 20) / img.width, 76 / img.height)
+      const s = Math.min((w - 12) / img.width, 76 / img.height)
       page.drawImage(img, { x: x + 6, y: y - 88, width: img.width * s, height: img.height * s })
     } catch { t(x + 6, y - 50, 'Signature illisible', 9, R, grey) }
   }
-  await sig(b.sigClient, M); await sig(b.sigTech, M + CW / 2 + 8)
-  y -= 104
+  const chk = (x: number, yy: number, on: boolean, label: string, size = 9) => {
+    page.drawRectangle({ x, y: yy - 1, width: 8.5, height: 8.5, borderColor: ink, borderWidth: 0.8 })
+    if (on) t(x + 1.4, yy + 0.3, 'X', 8, B, pen)
+    t(x + 12, yy, label, size)
+    return x + 12 + R.widthOfTextAtSize(clean(label), size) + 14
+  }
+  const metroLogo = (x: number, yy: number, size = 20) => {
+    const w = B.widthOfTextAtSize('METRO', size) + 14
+    page.drawRectangle({ x, y: yy - 6, width: w, height: size + 6, color: rgb(0.04, 0.17, 0.42) })
+    t(x + 7, yy, 'METRO', size, B, rgb(1, 0.82, 0))
+    return w
+  }
+  let foot1 = "Original : CLIENT · 2e exemplaire : Technicien · délai de règlement : 8 jours date de l'intervention."
+  let foot2 = CO.name + ' - ' + CO.addr + ' - ' + CO.tel
 
-  // Pied de page sur chaque page du bon
+  if (kind === 'lucky' || kind === 'metro') {
+    const MT = kind === 'metro'
+    // En-tête
+    if (MT) {
+      metroLogo(M, y - 30, 20)
+      const bx = W - M - 165
+      page.drawRectangle({ x: bx, y: y - 62, width: 165, height: 62, borderColor: ink, borderWidth: 0.8 })
+      t(bx + 6, y - 11, 'Cachet du réparateur', 7.5, B, grey)
+      t(bx + 6, y - 25, CO.name, 8.5, B)
+      wrap(CO.addr, 150, 7.5).forEach((l, i) => t(bx + 6, y - 36 - i * 9, l, 7.5))
+      t(bx + 6, y - 56, CO.tel, 7)
+      t(M + 120, y - 14, "BON D'INTERVENTION", 14, B)
+      t(M + 120, y - 50, 'N° ' + (b.metro?.num || '—'), 12, B, pen)
+      t(M + 230, y - 50, 'N° de dossier S.A.V. : ', 8, B, grey)
+      t(M + 230 + B.widthOfTextAtSize(clean('N° de dossier S.A.V. : '), 8), y - 50, b.metro?.dossier || '', 9.5, R, pen)
+    } else {
+      t(M, y - 8, 'Installations', 8, B)
+      t(M, y - 30, 'Lucky', 24, B)
+      t(M, y - 42, 'La valeur ajoutée · ' + CO.tel.split(' - ')[0], 7.5, R, grey)
+      t(M + 170, y - 14, "BON D'INTERVENTION", 15, B)
+      right(W - M, y - 14, 'N° ' + nb(b.num), 15, B)
+      right(W - M, y - 30, 'Technicien : ' + (tech || '—'), 9, R, grey)
+    }
+    const bx0 = MT ? M + 120 : M + 170
+    const box = (x: number, label: string) => {
+      page.drawRectangle({ x, y: y - 36, width: 9, height: 9, borderColor: ink, borderWidth: 0.8 })
+      if (b.type === label) t(x + 1.5, y - 34.5, 'X', 8.5, B, pen)
+      t(x + 13, y - 35, label, 9)
+    }
+    box(bx0, 'Devis'); box(bx0 + 55, 'Garantie'); box(bx0 + 120, 'Hors garantie')
+    y -= MT ? 70 : 54; hr(y); y -= 16
+
+    section('CLIENT')
+    pair('Raison sociale :', cli.rs, 'Personne à contacter :', cli.contact)
+    pair('Adresse :', cli.adresse, "Jour de l'intervention :", fd(b.date))
+    pair('Ville :', [cli.cp, cli.ville].filter(Boolean).join(' '), 'Entrepôt de rattachement :', cli.entrepot)
+    pair('Téléphone :', cli.tel, "N° carte d'achat :", cli.carte)
+
+    section('MATÉRIEL')
+    pair('Appareil / Type :', mat.design, MT ? 'Référence Métro :' : 'Référence :', mat.ref)
+    pair('Marque / fournisseur :', mat.marque, 'N° de série :', mat.serie)
+    full('Défauts signalés :', mat.defauts)
+    full('Travaux effectués :', mat.travaux)
+    if (MT) full('Code panne :', b.metro?.panne)
+
+    section('FACTURATION')
+    const cols = [M, M + 80, M + 330, M + 375, M + 450]
+    ensure(16)
+    ;['Référence', 'Désignation des pièces et prestations', 'Qté', 'Prix unit.', 'Total HT'].forEach((h, i) =>
+      i >= 2 ? right(i === 2 ? cols[3] - 10 : i === 3 ? cols[4] - 10 : W - M, y, h, 8, B, grey) : t(cols[i], y, h, 8, B, grey))
+    y -= 4; hr(y); y -= 12
+    const lignes = (b.lignes || []).filter((l: any) => l && (l.ref || l.des || num(l.q) || num(l.pu)))
+    if (!lignes.length) { t(M, y, 'Aucune pièce', 9, R, grey); y -= 14 }
+    for (const l of lignes) {
+      const d = wrap(l.des, 240, 9.5)
+      ensure(d.length * 12 + 4)
+      t(cols[0], y, wrap(l.ref, 75, 9.5)[0], 9.5, R, pen)
+      d.forEach((s, i) => t(cols[1], y - i * 12, s, 9.5, R, pen))
+      right(cols[3] - 10, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
+      right(cols[4] - 10, y, eur(num(l.pu)), 9.5, R, pen)
+      right(W - M, y, eur(num(l.q) * num(l.pu)), 9.5, R, pen)
+      y -= d.length * 12 + 4
+    }
+    hr(y + 6)
+    const c = calc(b, S)
+    const tot = (label: string, v: number, bold = false) => {
+      ensure(14)
+      t(M + 230, y, label, 9, bold ? B : R); right(W - M, y, eur(v), 9.5, bold ? B : R, pen); y -= 14
+    }
+    y -= 6
+    tot('Total pièces détachées HT', c.pieces)
+    tot('Forfait diagnostic ' + (b.diag || '—'), c.diag)
+    tot('Hors zone' + (b.horsZone ? ' (' + num(b.km) + ' km)' : ''), c.km)
+    tot("Main d'œuvre : " + String(num(b.temps)).replace('.', ',') + ' h × ' + eur(c.taux), c.mo)
+    tot('Total prestations HT', c.prest, true)
+    y -= 4; hr(y + 8)
+    tot('Total HT', c.ht)
+    tot('TVA ' + num(S.tva) + ' %', c.tva)
+    ensure(20)
+    page.drawRectangle({ x: M + 222, y: y - 5, width: CW - 222, height: 18, color: rgb(0.98, 0.86, 0.25) })
+    t(M + 230, y, 'Total à payer TTC', 11, B); right(W - M - 4, y, eur(c.ttc), 11, B); y -= 24
+
+    section('PAIEMENT ET HORAIRES')
+    pair('Mode de paiement :', b.paiement || '—', 'Acompte reçu :', num(b.acompte) ? eur(num(b.acompte)) : '—')
+    pair("Date d'intervention :", fd(b.date), 'Technicien :', tech)
+    pair("Heure d'arrivée :", b.arrivee, 'Heure de départ :', b.depart)
+
+    section('SIGNATURES')
+    ensure(110)
+    t(M, y, 'Nom et signature du client : ' + (b.nomClient || ''), 8.5, B, grey)
+    t(M + CW / 2 + 8, y, 'Nom et signature du technicien : ' + (tech || ''), 8.5, B, grey)
+    await sig(b.sigClient, M); await sig(b.sigTech, M + CW / 2 + 8)
+    y -= 104
+    if (MT) {
+      foot1 = "Original : CLIENT · 2e exemplaire : Technicien · 3e : à retourner à l'entrepôt concerné · 4e (SOUCHE) : archivage par A.T.R."
+      foot2 = "*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à votre entrepôt de rattachement. · Réf. interne " + CO.name + ' N° ' + nb(b.num)
+    }
+  } else if (kind === 'lrms') {
+    const L = b.liv || {}
+    const ctr = (s: string, yy: number, size: number, f = R) => t((W - f.widthOfTextAtSize(clean(s), size)) / 2, yy, s, size, f)
+    ctr(CO.name, y - 12, 15, B)
+    ctr('10 rue des Pyrénées – 68350 DIDENHEIM', y - 26, 9)
+    ctr('06 34 84 37 12 – exploitation@lucky-installations.fr', y - 38, 9)
+    y -= 48
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.6, color: ink })
+    ctr("RAPPORT D'INTERVENTION", y - 18, 15, B)
+    right(W - M, y - 18, 'N° ' + nb(b.num), 9, R, grey)
+    y -= 26
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.6, color: ink })
+    y -= 18
+    full('Raison sociale / Nom du réceptionnaire :', cli.rs)
+    pair('Adresse :', cli.adresse, 'Ville :', cli.ville)
+    pair('Date de livraison :', fd(b.date), 'Métro de :', L.metroDe)
+    y -= 4
+    // tableau des produits
+    const PK = [['livre', 'Livré/déballé'], ['racc', 'Raccordé'], ['serv', 'Mis en service'], ['expl', 'Explication fonct.']]
+    const x0 = M + 210, cw = (W - M - x0) / 4
+    ensure(40)
+    page.drawRectangle({ x: M, y: y - 26, width: CW, height: 34, color: rgb(0.93, 0.93, 0.93) })
+    t(M + 6, y - 12, 'Produits', 9, B)
+    PK.forEach(([, l], i) => {
+      const cx = x0 + i * cw
+      t(cx + (cw - B.widthOfTextAtSize(l, 8)) / 2, y - 3, l, 8, B)
+      t(cx + cw / 4 - 7, y - 20, 'OUI', 7.5, B, grey); t(cx + (3 * cw) / 4 - 8, y - 20, 'NON', 7.5, B, grey)
+    })
+    y -= 26
+    const prods = (L.produits || []).filter((p: any) => p && (p.nom || PK.some(([k]) => p[k])))
+    const rows = prods.length ? prods : [{}]
+    for (const p of rows) {
+      const nl = wrap(p.nom || '', 200, 9.5)
+      const h = Math.max(18, nl.length * 12 + 6)
+      ensure(h)
+      page.drawRectangle({ x: M, y: y - h, width: CW, height: h, borderColor: line, borderWidth: 0.6 })
+      nl.forEach((s, i) => t(M + 6, y - 13 - i * 12, s, 9.5, R, pen))
+      PK.forEach(([k], i) => {
+        const cx = x0 + i * cw
+        page.drawLine({ start: { x: cx, y }, end: { x: cx, y: y - h }, thickness: 0.6, color: line })
+        page.drawLine({ start: { x: cx + cw / 2, y }, end: { x: cx + cw / 2, y: y - h }, thickness: 0.3, color: line })
+        if (p[k] === 'oui') t(cx + cw / 4 - 3, y - 13, 'X', 10, B, pen)
+        if (p[k] === 'non') t(cx + (3 * cw) / 4 - 3, y - 13, 'X', 10, B, pen)
+      })
+      y -= h
+    }
+    y -= 14
+    full('Commentaires signalés par le technicien / livreur :', L.comTech)
+    ensure(16)
+    t(M, y, 'Produits uniquement déposés (demande du client) mais contrôlés :', 8.5, B, grey)
+    chk(chk(M + 300, y, L.deposes === 'oui', 'oui'), y, L.deposes === 'non', 'non, produit(s) installés')
+    y -= 18
+    full('Fourniture facturée :', L.fourniture)
+    ensure(110)
+    t(M, y, 'Nom et signature du technicien / livreur : ' + (tech || ''), 8.5, B, grey)
+    await sig(b.sigTech, M)
+    y -= 108
+    ensure(150)
+    ctr('Partie réservée au client', y, 12, B)
+    page.drawLine({ start: { x: W / 2 - 70, y: y - 2 }, end: { x: W / 2 + 70, y: y - 2 }, thickness: 0.8, color: ink })
+    y -= 20
+    const AV = [['conf', 'Conformité du produit :'], ['dep', 'Produits déposés (à ma demande) :'], ['racc', 'Raccordement effectué :'], ['expl', 'Explication du fonctionnement :'], ['qual', 'Qualité de la prestation, satisfait :'], ['degats', 'Dégâts subis lors de la livraison :']]
+    for (const [k, l] of AV) {
+      ensure(14)
+      t(M, y, l, 9, B)
+      const v = (L.avis || {})[k]
+      chk(chk(M + 230, y, v === 'oui', 'oui'), y, v === 'non', k === 'dep' ? 'non, produit(s) installés' : 'non')
+      y -= 15
+    }
+    y -= 4
+    full('Commentaires supplémentaires signalés par le client :', L.comClient)
+    ensure(110)
+    t(M, y, 'Nom et signature du client en toute lettre : ' + (b.nomClient || ''), 8.5, B, grey)
+    t(M + CW / 2 + 8, y, "CACHET DE L'ENTREPRISE", 8.5, B, grey)
+    await sig(b.sigClient, M)
+    page.drawRectangle({ x: M + CW / 2 + 8, y: y - 92, width: CW / 2 - 8, height: 84, borderColor: line, borderWidth: 0.6 })
+    y -= 108
+    ensure(16)
+    const nx = chk(M, y, !!L.paye, 'Paiement donné au livreur :', 9)
+    chk(chk(nx + 10, y, L.payeMode === 'Espèce', 'Espèce'), y, L.payeMode === 'Chèque', 'Chèque')
+    y -= 18
+    foot1 = 'Rapport rempli en ligne · ' + CO.name + ' · N° ' + nb(b.num)
+    foot2 = CO.name + ' - ' + CO.addr + ' - 06 34 84 37 12'
+  } else {
+    // PV de réception Métro
+    const P = b.pv || {}
+    metroLogo(M, y - 26, 20)
+    t(M + 92, y - 18, 'Cash & Carry France', 10, B)
+    t(M + 92, y - 30, 'Service après-vente', 9, R, grey)
+    right(W - M, y - 18, 'Réf. ' + nb(b.num), 9, R, grey)
+    y -= 56
+    const title = ['Contrôle du Raccordement et de la Mise en Service', 'des appareils CHR']
+    page.drawRectangle({ x: M + 20, y: y - 34, width: CW - 40, height: 42, color: rgb(0.35, 0.35, 0.35) })
+    title.forEach((s, i) => t((W - R.widthOfTextAtSize(s, 13)) / 2, y - 8 - i * 17, s, 13, R, rgb(1, 1, 1)))
+    y -= 62
+    const para = (s: string) => { wrap(s, CW, 10.5).forEach((l) => { ensure(14); t(M, y, l, 10.5); y -= 14 }); y -= 10 }
+    para("Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO représenté par le Manager Technique Régional, déclare, la conformité du raccordement et l'opérationnalité des appareils CHR, du dossier suivant :")
+    const top = y + 8
+    y -= 6
+    pair('N° CARTE CLIENT :', cli.carte, 'NOM CLIENT :', cli.rs)
+    pair('N° DOSSIER BE :', P.dossierBE, 'ENSEIGNE :', P.enseigne)
+    pair('ENTREPOT :', cli.entrepot, '', '')
+    page.drawRectangle({ x: M - 6, y: y - 2, width: CW + 12, height: top - y + 2, borderColor: ink, borderWidth: 0.9 })
+    y -= 24
+    para("Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.")
+    y -= 10
+    ensure(230)
+    const half = CW / 2 - 10, xr = M + CW / 2 + 10
+    t(M, y, 'Le représentant du SAV METRO :', 10, B); t(xr, y, 'Le client :', 10, B)
+    const boxTop = y - 8
+    y -= 26
+    const kv = (x: number, k: string, v: unknown) => { t(x + 8, y, k, 9.5, B); t(x + 8 + B.widthOfTextAtSize(clean(k) + ' ', 9.5), y, v, 9.5, R, pen) }
+    kv(M, 'Date :', fd(P.repDate || b.date)); kv(xr, 'Date :', fd(b.date)); y -= 18
+    kv(M, 'Nom :', P.repNom || tech); kv(xr, 'Nom :', b.nomClient); y -= 18
+    kv(M, 'Fonction :', P.repFonction); t(xr + 8, y, 'Signature Bon pour accord :', 9.5, B); y -= 14
+    t(M + 8, y, 'Signature :', 9.5, B)
+    y -= 4
+    const sg = async (d: string, x: number) => {
+      const u = dataUrlBytes(d)
+      if (!u) return
+      try { const img = await pdf.embedPng(u); const s = Math.min((half - 24) / img.width, 70 / img.height); page.drawImage(img, { x: x + 10, y: y - 74, width: img.width * s, height: img.height * s }) } catch { /* ignorée */ }
+    }
+    await sg(b.sigTech, M); await sg(b.sigClient, xr)
+    y -= 86
+    t(xr + 8, y, 'Cachet Commercial :', 9.5, B)
+    y -= 70
+    page.drawRectangle({ x: M, y, width: half, height: boxTop - y, borderColor: ink, borderWidth: 0.9 })
+    page.drawRectangle({ x: xr, y, width: half, height: boxTop - y, borderColor: ink, borderWidth: 0.9 })
+    foot1 = 'PV rempli en ligne par ' + CO.name + ' · Réf. ' + nb(b.num)
+    foot2 = CO.name + ' - ' + CO.addr + ' - ' + CO.tel
+  }
+
+  // Pied de page sur chaque page du rapport
   const bonPages = pdf.getPages().length
   pdf.getPages().forEach((p) => {
-    p.drawText(clean("Original : CLIENT · 2e exemplaire : Technicien · délai de règlement : 8 jours date de l'intervention."), { x: M, y: M + 6, size: 7, font: R, color: grey })
-    p.drawText(clean(CO.name + ' - ' + CO.addr + ' - ' + CO.tel), { x: M, y: M - 4, size: 7, font: B, color: ink })
+    p.drawText(clean(foot1), { x: M, y: M + 6, size: 7, font: R, color: grey })
+    p.drawText(clean(foot2), { x: M, y: M - 4, size: 7, font: B, color: ink })
   })
 
   // Pages du bon papier scanné
@@ -288,7 +459,8 @@ export default {
           const { data: row, error } = await sb.from('bons').select('*').eq('id', body.bon_id).maybeSingle()
           if (error) throw error
           if (!row) return json({ error: 'Bon introuvable' }, 404)
-          const b: Bon = { ...(row.data || {}), num: row.num, status: row.status }
+          const b: Bon = { kind: 'lucky', ...(row.data || {}), num: row.num, status: row.status }
+          const K = KFILE[b.kind] ? b.kind : 'lucky', base = `${KFILE[K]}_${nb(row.num)}`
           b.cli = b.cli || {}; b.mat = b.mat || {}; b.lignes = b.lignes || []
           const tech = tname(row.tech_id)
           const { data: ph } = await sb.from('photos').select('*').eq('bon_id', row.id).order('created_at')
@@ -300,32 +472,40 @@ export default {
             if (p.kind === 'scan') scans.push(u); else photos.push([p.path, u])
           }
           const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)))
-          add(`Bon_${nb(row.num)}.pdf`, pdfBytes)
-          photos.forEach(([p, u], i) => add(`Bon_${nb(row.num)}_photo_${i + 1}.${ext(p)}`, u))
+          add(`${base}.pdf`, pdfBytes)
+          photos.forEach(([p, u], i) => add(`${base}_photo_${i + 1}.${ext(p)}`, u))
           let tkTotal = 0
           for (const [i, t] of (tk || []).entries()) {
             tkTotal += num(t.montant)
             const u = await dl('tickets', t.path)
-            if (u) add(`Bon_${nb(row.num)}_ticket_${i + 1}_${(t.category || 'depense').replace(/[^\wÀ-ÿ]+/g, '-')}.${ext(t.path)}`, u)
+            if (u) add(`${base}_ticket_${i + 1}_${(t.category || 'depense').replace(/[^\wÀ-ÿ]+/g, '-')}.${ext(t.path)}`, u)
           }
           const c = calc(b, S)
-          const scanOnly = scans.length && !b.mat.travaux
-          const html = mailHtml(`Bon d'intervention N° ${nb(row.num)}`, [
+          const scanOnly = scans.length && !b.mat?.travaux
+          const fact = K === 'lucky' || K === 'metro', L = b.liv || {}, P = b.pv || {}
+          const yn = (v: string) => (v === 'oui' ? 'oui' : v === 'non' ? 'non' : '—')
+          const specific: [string, string][] = K === 'lrms'
+            ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.nom} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
+               ['Commentaires technicien', L.comTech], ['Fourniture facturée', L.fourniture], ['Commentaires client', L.comClient],
+               ['Client satisfait', yn(L.avis?.qual)], ['Dégâts à la livraison', yn(L.avis?.degats)], ['Paiement au livreur', L.paye ? (L.payeMode || 'oui') : '']]
+            : K === 'pv'
+            ? [['Enseigne', P.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', P.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [P.repNom || tech, P.repFonction].filter(Boolean).join(', ')]]
+            : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
+               ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux],
+               ...(K === 'metro' ? [['Code panne', b.metro?.panne || '']] as [string, string][] : []),
+               ['Total TTC', scanOnly ? 'voir le bon papier scanné' : eur(c.ttc)], ['Paiement', b.paiement]]
+          const html = mailHtml(`${KLONG[K]} N° ${nb(row.num)}`, [
             ['Technicien', tech],
             ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
-            ["Date d'intervention", fd(b.date)],
-            ['Horaires', [b.arrivee, b.depart].filter(Boolean).join(' → ')],
-            ['Type', b.type],
-            ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')],
-            ['Défauts', b.mat.defauts],
-            ['Travaux', b.mat.travaux],
-            ['Total TTC', scanOnly ? 'voir le bon papier scanné' : eur(c.ttc)],
-            ['Paiement', b.paiement],
-            ['Pièces jointes', [`le bon en PDF${scans.length ? ' (avec ' + scans.length + ' page' + (scans.length > 1 ? 's' : '') + ' scannée' + (scans.length > 1 ? 's' : '') + ')' : ''}`,
+            [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
+            ['Horaires', fact ? [b.arrivee, b.depart].filter(Boolean).join(' → ') : ''],
+            ...specific,
+            ['Pièces jointes', [`le rapport en PDF${scans.length ? ' (avec ' + scans.length + ' page' + (scans.length > 1 ? 's' : '') + ' scannée' + (scans.length > 1 ? 's' : '') + ')' : ''}`,
               photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '',
               tk?.length ? tk.length + ' ticket' + (tk.length > 1 ? 's' : '') + ' (' + eur(tkTotal) + ')' : ''].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
-          const id = await sendMail(to, `Bon N° ${nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files)
+          const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro' }
+          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files)
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
           await ctx.supabaseAdmin.from('bons').update({ mailed_at: at }).eq('id', row.id)
