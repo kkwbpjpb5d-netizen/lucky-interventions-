@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0500';
+const APPV='20261205.0530';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -75,7 +75,7 @@ async function loadCat(){
   if(isB()){const r=await sb.from('catalogue_prix').select('code,prix_ht,prix_achat');if(!r.error)r.data.forEach(p=>PRIX[p.code]=p)}
 }
 async function loadAll(){
-  const from=iso(addD(today(),-60));
+  const from=iso(addD(today(),isB()?-125:-60));
   const [pr,st,cl,jb,bn]=await Promise.all([
     must(sb.from('profiles').select('id,name,role,budget')),
     must(sb.from('settings').select('*').eq('id',1).maybeSingle()),
@@ -211,6 +211,18 @@ async function start(session){
 function techTabs(all){
   return `<div class="ttabs" role="tablist" aria-label="Technicien"><button type="button" role="tab" data-ft="" aria-selected="${!ftech}">${all}</button>${techs().map(t=>`<button type="button" role="tab" data-ft="${t.id}" aria-selected="${t.id===ftech}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')}</div>`;
 }
+/* ========= Calendrier du mois (bureau) ========= */
+let progMode='jour',eqMode='jour';
+const HMIN=()=>iso(addD(today(),-120));
+const calTitle=ref=>cap(monF.format(parse(ref)));
+function calMonth(ref,cell,which){
+  const d=parse(ref),m0=new Date(d.getFullYear(),d.getMonth(),1),st=wkStart(m0),prevOk=iso(addD(m0,-1))>=HMIN().slice(0,8)+'01';
+  let h='';for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;h+=cell(iso(x),x.getMonth()!==m0.getMonth())}
+  return `<div class="rnav calnav"><button type="button" data-calm="-1" data-which="${which}" aria-label="Mois précédent" ${prevOk?'':'disabled'}>←</button><b>${calTitle(ref)}</b><button type="button" data-calm="1" data-which="${which}" aria-label="Mois suivant" ${which==='eq'&&new Date(m0.getFullYear(),m0.getMonth()+1,1)>today()?'disabled':''}>→</button>${iso(m0).slice(0,7)===iso(today()).slice(0,7)?'':`<button type="button" data-calm="0" data-which="${which}">Ce mois-ci</button>`}</div>
+  <div class="cal"><div class="calh">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="calg">${h}</div></div>`;
+}
+const modeSeg=(which,cur)=>`<div class="seg" role="group" aria-label="Affichage"><button type="button" data-cmode="jour" data-which="${which}" aria-pressed="${cur==='jour'}">Jour</button><button type="button" data-cmode="mois" data-which="${which}" aria-pressed="${cur==='mois'}">Mois</button></div>`;
+const shiftBtns=(which,canPrev,canNext,showToday)=>`<div class="dshift"><button type="button" data-dshift="-7" data-which="${which}" aria-label="Semaine précédente" ${canPrev?'':'disabled'}>← 7 jours</button>${showToday?`<button type="button" data-dshift="0" data-which="${which}">Aujourd'hui</button>`:''}<button type="button" data-dshift="7" data-which="${which}" aria-label="Semaine suivante" ${canNext?'':'disabled'}>7 jours →</button></div>`;
 /* ========= Programme ========= */
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
 function jobCard(j){
@@ -224,7 +236,7 @@ function jobCard(j){
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
 function vProg(){
-  const t=today();const days=[];for(let i=-2;i<=7;i++)days.push(addD(t,i));
+  const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?10:7);i++)days.push(addD(c0,i));
   const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
   const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>j.date===s&&pf(j)).length;
     return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' interv.':'—'}</small></button>`}).join('');
@@ -246,10 +258,12 @@ function vProg(){
   }else{
     body=`<div style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>`;
   }
-  return `<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${cap(longF.format(parse(day)))} · ${js.length} intervention${js.length>1?'s':''}</p></div>
-  ${isB()?'<div class="row"><button type="button" data-act="newjob">+ Intervention</button></div>':''}</div>
-  ${quickReports()}
-  ${isB()?techTabs('Toute l\'équipe'):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+  const head=`<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':'')}</p></div>
+  ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
+  if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
+    return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
+  return head+`${quickReports()}
+  ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 function jobForm(j){
   const T=techs();
@@ -780,7 +794,7 @@ function tkCard(t){
   return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
 }
 function vEquipe(){
-  const t=today();const days=[];for(let i=-13;i<=0;i++)days.push(addD(t,i));
+  const t=today();const days=[];const e0=parse(eqDay)<addD(t,-6)?addD(parse(eqDay),6):t;for(let i=-13;i<=0;i++)days.push(addD(e0,i));
   const strip=days.map(d=>{const s=iso(d);const n=sentBons().filter(b=>sentDay(b)===s).length+TK.filter(x=>x.date===s).length;
     return `<button type="button" data-eqday="${s}" aria-pressed="${s===eqDay}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' reçu'+(n>1?'s':''):'—'}</small></button>`}).join('');
   const T=techs();
@@ -796,9 +810,11 @@ function vEquipe(){
      <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
-  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div></div>
-  <div class="days" role="group" aria-label="Jour">${strip}</div>
-  <div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row">${modeSeg('eq',eqMode)}</div></div>
+  ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>j.date===s).length;
+    return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===eqDay?' sel':''}" data-caleq="${s}" ${s<HMIN()||s>iso(t)?'disabled':''}><b>${parse(s).getDate()}</b>${nb?`<span class="cn">${nb} rapport${nb>1?'s':''}</span>`:''}${nj?`<span class="ct opt"><i>${nj} prévue${nj>1?'s':''}</i></span>`:''}${nt&&!out?`<span class="ct opt"><i>${nt} ticket${nt>1?'s':''}</i></span>`:''}</button>`},'eq')+'<p class="note">Touchez un jour pour voir le détail de l\'équipe ce jour-là.</p>':`${shiftBtns('eq',iso(addD(parse(eqDay),-7))>=HMIN(),eqDay<iso(t),eqDay!==iso(t))}
+  <div class="days" role="group" aria-label="Jour">${strip}</div>`}
+  ${eqMode==='mois'?'':`<div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>`}
   <h2 style="margin-top:24px">À traiter <small class="note">${todo.length} rapport${todo.length>1?'s':''} envoyé${todo.length>1?'s':''} par l'équipe</small></h2>
   <div class="rlist">${todo.map(b=>bonRow(b).replace('<span class="rc">',`<span class="rt">${esc(tname(b.tech_id))}<small>${fd(sentDay(b))}</small></span><span class="rc">`)).join('')||'<p class="note">Rien à traiter pour l\'instant.</p>'}</div>`;
 }
@@ -1467,6 +1483,15 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
+  if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
+  if(d.calday){day=d.calday;progMode='jour';return render()}
+  if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
+  if(d.calm){const n=+d.calm;const isP=d.which==='prog';const cur0=parse(isP?day:eqDay);let x=n?new Date(cur0.getFullYear(),cur0.getMonth()+n,1):today();
+    if(!isP&&x>today())x=today();if(iso(x)<HMIN())x=parse(HMIN());
+    if(isP){day=iso(x);return render()}eqDay=iso(x);month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}
+  if(d.dshift){const n=+d.dshift;const isP=d.which==='prog';let x=n?addD(parse(isP?day:eqDay),n):today();
+    if(iso(x)<HMIN())x=parse(HMIN());if(!isP&&x>today())x=today();
+    if(isP){day=iso(x);return render()}const ch=iso(x).slice(0,7)!==month;eqDay=iso(x);if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
   if(d.job)return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):kindPick(d.job,'fill');
   if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
