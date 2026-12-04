@@ -52,8 +52,11 @@ const dataUrlBytes = (d: string) => {
 }
 
 type Bon = Record<string, any>
-function calc(b: Bon, S: Record<string, any>) {
-  const pieces = (b.lignes || []).reduce((s: number, l: any) => s + num(l.q) * num(l.pu), 0)
+type Prix = Record<string, { prix_ht: number | null }>
+// Prix d'une ligne : celui du catalogue pour un article du catalogue, sinon celui saisi
+const lpu = (l: any, P: Prix) => (l?.code ? num(P[l.code]?.prix_ht) : num(l?.pu))
+function calc(b: Bon, S: Record<string, any>, P: Prix = {}) {
+  const pieces = (b.lignes || []).reduce((s: number, l: any) => s + num(l.q) * lpu(l, P), 0)
   const diag = b.diag ? num(S[String(b.diag).toLowerCase()]) : 0
   const km = b.horsZone ? num(b.km) * num(S.km) : 0
   const taux = num(b.taux) || num(S.taux)
@@ -63,7 +66,7 @@ function calc(b: Bon, S: Record<string, any>) {
 }
 
 // ---------- le PDF du bon, sur le modèle du bon papier ----------
-export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[]) {
+export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[], P: Prix = {}) {
   const pdf = await PDFDocument.create()
   pdf.setTitle(`${KLONG[b.kind || 'lucky'] || "Bon d'intervention"} N° ${nb(b.num)}`)
   pdf.setAuthor(CO.name)
@@ -213,12 +216,12 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
       t(cols[0], y, wrap(l.ref, 75, 9.5)[0], 9.5, R, pen)
       d.forEach((s, i) => t(cols[1], y - i * 12, s, 9.5, R, pen))
       right(cols[3] - 10, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
-      right(cols[4] - 10, y, eur(num(l.pu)), 9.5, R, pen)
-      right(W - M, y, eur(num(l.q) * num(l.pu)), 9.5, R, pen)
+      right(cols[4] - 10, y, eur(lpu(l, P)), 9.5, R, pen)
+      right(W - M, y, eur(num(l.q) * lpu(l, P)), 9.5, R, pen)
       y -= d.length * 12 + 4
     }
     hr(y + 6)
-    const c = calc(b, S)
+    const c = calc(b, S, P)
     const tot = (label: string, v: number, bold = false) => {
       ensure(14)
       t(M + 230, y, label, 9, bold ? B : R); right(W - M, y, eur(v), 9.5, bold ? B : R, pen); y -= 14
@@ -471,7 +474,15 @@ export default {
             if (!u) continue
             if (p.kind === 'scan') scans.push(u); else photos.push([p.path, u])
           }
-          const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)))
+          // Prix du catalogue : lus avec la clé du serveur, car les techniciens n'y ont pas accès.
+          // Ils ne vont que dans le mail adressé au bureau, jamais dans la réponse renvoyée à l'appli.
+          const codes = [...new Set([...(b.lignes || []), ...((b.liv || {}).produits || [])].map((l: any) => l?.code).filter(Boolean))]
+          const P: Prix = {}
+          if (codes.length) {
+            const { data: pr } = await ctx.supabaseAdmin.from('catalogue_prix').select('code,prix_ht').in('code', codes)
+            for (const x of pr || []) P[x.code] = x
+          }
+          const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P)
           add(`${base}.pdf`, pdfBytes)
           photos.forEach(([p, u], i) => add(`${base}_photo_${i + 1}.${ext(p)}`, u))
           let tkTotal = 0
@@ -480,16 +491,17 @@ export default {
             const u = await dl('tickets', t.path)
             if (u) add(`${base}_ticket_${i + 1}_${(t.category || 'depense').replace(/[^\wÀ-ÿ]+/g, '-')}.${ext(t.path)}`, u)
           }
-          const c = calc(b, S)
+          const c = calc(b, S, P)
           const scanOnly = scans.length && !b.mat?.travaux
-          const fact = K === 'lucky' || K === 'metro', L = b.liv || {}, P = b.pv || {}
+          const fact = K === 'lucky' || K === 'metro', L = b.liv || {}, PV = b.pv || {}
           const yn = (v: string) => (v === 'oui' ? 'oui' : v === 'non' ? 'non' : '—')
           const specific: [string, string][] = K === 'lrms'
-            ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.nom} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
+            ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom}${p.code && P[p.code]?.prix_ht != null ? ' — ' + eur(num(P[p.code].prix_ht)) + ' HT' : ''} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
+               ['Valorisation catalogue', (() => { const l = (L.produits || []).filter((p: any) => p?.code && P[p.code]?.prix_ht != null); return l.length ? eur(l.reduce((s: number, p: any) => s + num(P[p.code].prix_ht), 0)) + ' HT (' + l.length + ' article' + (l.length > 1 ? 's' : '') + ')' : '' })()],
                ['Commentaires technicien', L.comTech], ['Fourniture facturée', L.fourniture], ['Commentaires client', L.comClient],
                ['Client satisfait', yn(L.avis?.qual)], ['Dégâts à la livraison', yn(L.avis?.degats)], ['Paiement au livreur', L.paye ? (L.payeMode || 'oui') : '']]
             : K === 'pv'
-            ? [['Enseigne', P.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', P.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [P.repNom || tech, P.repFonction].filter(Boolean).join(', ')]]
+            ? [['Enseigne', PV.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', PV.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [PV.repNom || tech, PV.repFonction].filter(Boolean).join(', ')]]
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
                ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux],
                ...(K === 'metro' ? [['Code panne', b.metro?.panne || '']] as [string, string][] : []),

@@ -318,6 +318,37 @@ drop policy if exists "tickets_files_delete" on storage.objects;
 create policy "tickets_files_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'tickets' and (select private.is_bureau()));
 
+-- ---------- Catalogue des produits ----------
+-- Références et désignations : visibles par toute l'équipe.
+create table if not exists public.catalogue (
+  code text primary key check (code ~ '^[A-Za-z0-9._-]{1,20}$'),
+  designation text not null,
+  description text not null default '',
+  unite text not null default 'U',
+  tva numeric(5,2) not null default 20,
+  actif boolean not null default true,
+  created_at timestamptz not null default now()
+);
+-- Prix : table séparée, lisible et modifiable UNIQUEMENT par le bureau.
+create table if not exists public.catalogue_prix (
+  code text primary key references public.catalogue (code) on update cascade on delete cascade,
+  prix_ht numeric(12,2),
+  prix_achat numeric(12,2),
+  updated_at timestamptz not null default now()
+);
+revoke all on public.catalogue, public.catalogue_prix from anon;
+grant select, insert, update, delete on public.catalogue, public.catalogue_prix to authenticated;
+alter table public.catalogue enable row level security;
+alter table public.catalogue_prix enable row level security;
+drop policy if exists "catalogue_select" on public.catalogue;
+create policy "catalogue_select" on public.catalogue for select to authenticated using (true);
+drop policy if exists "catalogue_write" on public.catalogue;
+create policy "catalogue_write" on public.catalogue for all to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+drop policy if exists "catalogue_prix_bureau" on public.catalogue_prix;
+create policy "catalogue_prix_bureau" on public.catalogue_prix for all to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
 -- ---------- Compte du bureau ----------
 -- Remplacez l'adresse ci-dessous par celle du compte du bureau, puis lancez ces deux lignes
 -- (seules, en les sélectionnant) une fois que ce compte existe dans Authentication → Users.

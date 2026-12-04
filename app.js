@@ -46,7 +46,7 @@ const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv
 const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro'};
 const kname=k=>(KINDS.find(x=>x[0]===k)||KINDS[1])[1];
 const isFact=b=>b.kind==='lucky'||b.kind==='metro';
-const ttcOf=b=>isFact(b)?calc(b).ttc:0;
+const ttcOf=(b,withCat=true)=>isFact(b)?calc(b,withCat).ttc:0;
 const money=b=>isFact(b)?eur(calc(b).ttc):'—';
 const PRODK=[['livre','Livré / déballé'],['racc','Raccordé'],['serv','Mis en service'],['expl','Explication fonctionnement']];
 const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma demande)'],['racc','Raccordement effectué'],['expl','Explication du fonctionnement'],['qual','Qualité de la prestation, satisfait'],['degats','Dégâts subis lors de la livraison']];
@@ -61,6 +61,15 @@ const locked=b=>!isB()&&b.status==='traite';
 
 /* ========= Chargement ========= */
 async function must(p){const {data,error}=await p;if(error)throw error;return data}
+let CAT=[],PRIX={};
+const catOf=code=>CAT.find(c=>c.code===code);
+// Prix du catalogue : lisibles uniquement par le bureau (table protégée côté base)
+const lpu=l=>l.code?(PRIX[l.code]&&PRIX[l.code].prix_ht!=null?num(PRIX[l.code].prix_ht):0):num(l.pu);
+async function loadCat(){
+  const {data,error}=await sb.from('catalogue').select('code,designation,description,unite,tva,actif').order('designation');
+  CAT=error?[]:data;PRIX={};
+  if(isB()){const r=await sb.from('catalogue_prix').select('code,prix_ht,prix_achat');if(!r.error)r.data.forEach(p=>PRIX[p.code]=p)}
+}
 async function loadAll(){
   const from=iso(addD(today(),-60));
   const [pr,st,cl,jb,bn]=await Promise.all([
@@ -72,6 +81,7 @@ async function loadAll(){
   ]);
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
   ME=PROF.find(p=>p.id===ME.id)||ME;
+  await loadCat();
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -103,7 +113,7 @@ function sv(state){const el=$('sv');if(!el)return;el.textContent=state==='busy'?
 const timers={};
 function later(key,fn,ms=700){clearTimeout(timers[key]);sv('busy');timers[key]=setTimeout(async()=>{pend++;try{await fn();sv('ok')}catch(e){sv('err');toast(errMsg(e))}finally{pend--}},ms)}
 async function saveBon(b){
-  const {error}=await sb.from('bons').update({data:bonData(b),total_ttc:Math.round(ttcOf(b)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id);
+  const {error}=await sb.from('bons').update({data:bonData(b),total_ttc:Math.round(ttcOf(b,false)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id);
   if(error)throw error;
 }
 window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(Boolean)&&$('sv')?.textContent==='Enregistrement…'){e.preventDefault();e.returnValue=''}});
@@ -111,7 +121,7 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
 function chrome(){
-  const v=V==='bon'?'bons':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'?'':V;
+  const v=V==='bon'?'bons':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
   const list=isB()?[['equipe','Équipe'],...VIEWS]:VIEWS;
   const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
   $('nav').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
@@ -134,7 +144,7 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():'';
+  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():'';
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
   if(V==='frais'||V==='tech')drawCum();
@@ -259,8 +269,8 @@ async function openJob(id,btn,scan,kind){
 }
 
 /* ========= Bon d'intervention ========= */
-function calc(b){
-  const pieces=b.lignes.reduce((s,l)=>s+num(l.q)*num(l.pu),0);
+function calc(b,withCat=true){
+  const pieces=b.lignes.reduce((s,l)=>s+num(l.q)*(l.code&&!withCat?0:lpu(l)),0);
   const diag=b.diag?num(S[b.diag.toLowerCase()]):0;
   const km=b.horsZone?num(b.km)*num(S.km):0;
   const taux=num(b.taux)||num(S.taux);
@@ -284,9 +294,9 @@ function secFact(b){const T=techs();return `
   <div class="sheetf"><div class="side">FACTURATION</div><div class="sec">
    <h3 style="margin-bottom:6px">Pièces détachées et prestations</h3>
    <div class="scroll"><table class="tbl lines"><thead><tr><th>Référence</th><th>Désignation</th><th>Qté</th><th>Prix unit. HT</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
-   ${b.lignes.map((l,i)=>`<tr><td class="r"><input data-l="${i}.ref" value="${esc(l.ref)}" aria-label="Référence" placeholder="Réf."></td><td class="d"><input data-l="${i}.des" value="${esc(l.des)}" aria-label="Désignation" placeholder="Désignation"></td><td><input class="q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité" placeholder="Qté"></td><td><input class="p" data-l="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" aria-label="Prix unitaire" placeholder="Prix €"></td><td class="num" data-lt="${i}">${eur(num(l.q)*num(l.pu))}</td><td><button type="button" data-dl="${i}" aria-label="Supprimer la ligne" style="width:40px;padding:0">✕</button></td></tr>`).join('')}
+   ${b.lignes.map((l,i)=>l.code?`<tr class="catl"><td class="r"><span class="cc">${esc(l.code)}</span></td><td class="d"><span class="cd">${esc(l.des)}</span></td><td><input class="q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité" placeholder="Qté"></td><td>${isB()?(PRIX[l.code]&&PRIX[l.code].prix_ht!=null?eur(num(PRIX[l.code].prix_ht)):'<span class="note">sans prix</span>'):'<span class="note" title="Prix fixé par le bureau">bureau</span>'}</td><td class="num" data-lt="${i}">${isB()?eur(num(l.q)*lpu(l)):'—'}</td><td><button type="button" data-dl="${i}" aria-label="Supprimer la ligne" style="width:40px;padding:0">✕</button></td></tr>`:`<tr><td class="r"><input data-l="${i}.ref" value="${esc(l.ref)}" aria-label="Référence" placeholder="Réf."></td><td class="d"><input data-l="${i}.des" value="${esc(l.des)}" aria-label="Désignation" placeholder="Désignation"></td><td><input class="q" data-l="${i}.q" value="${esc(l.q)}" inputmode="decimal" aria-label="Quantité" placeholder="Qté"></td><td><input class="p" data-l="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" aria-label="Prix unitaire" placeholder="Prix €"></td><td class="num" data-lt="${i}">${eur(num(l.q)*num(l.pu))}</td><td><button type="button" data-dl="${i}" aria-label="Supprimer la ligne" style="width:40px;padding:0">✕</button></td></tr>`).join('')}
    </tbody></table></div>
-   <button type="button" data-act="addline" style="margin-top:8px">+ Ajouter une pièce</button>
+   <div class="row" style="margin-top:8px"><button type="button" class="btn-k" data-act="catpick" data-for="lignes">+ Depuis le catalogue</button><button type="button" data-act="addline">+ Ligne libre</button></div>
    <div class="grid" style="margin-top:16px">
     <label class="f">Forfait diagnostic<select data-b="diag"><option value="">Aucun</option>${['Z1','Z2','Z3'].map(z=>`<option value="${z}" ${b.diag===z?'selected':''}>${z} : ${eur(num(S[z.toLowerCase()]))}</option>`).join('')}</select></label>
     <label class="f">Hors zone<span class="inl"><span class="types" style="flex:none"><label><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}>Oui</label></span><input data-b="km" value="${esc(b.km)}" inputmode="decimal" placeholder="km" aria-label="Kilomètres"></span></label>
@@ -311,9 +321,9 @@ function secLrms(b){const L=b.liv;return `
    <label class="f" style="margin-bottom:10px">Client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>
    <div class="grid">${F('Raison sociale / Nom du réceptionnaire','cli.rs',b.cli.rs,{w:1})}${F('Adresse','cli.adresse',b.cli.adresse)}${F('Ville','cli.ville',b.cli.ville)}${F('Métro de','liv.metroDe',L.metroDe)}${F('Date de livraison','date',b.date,{type:'date'})}${techBox(b)}</div></div></div>
   <div class="sheetf"><div class="side">PRODUITS</div><div class="sec">
-   ${L.produits.map((p,i)=>`<div class="prod"><div class="row" style="flex-wrap:nowrap"><input data-b="liv.produits.${i}.nom" value="${esc(p.nom)}" placeholder="Produit ${i+1}" aria-label="Produit ${i+1}" maxlength="200" style="flex:1"><button type="button" data-dp="${i}" aria-label="Supprimer le produit" style="width:44px;padding:0">✕</button></div>
+   ${L.produits.map((p,i)=>`<div class="prod"><div class="row" style="flex-wrap:nowrap">${p.code?`<span class="cprod"><span class="cc">${esc(p.code)}</span>${esc(p.nom)}${isB()&&PRIX[p.code]&&PRIX[p.code].prix_ht!=null?` <b>${eur(num(PRIX[p.code].prix_ht))} HT</b>`:''}</span>`:`<input data-b="liv.produits.${i}.nom" value="${esc(p.nom)}" placeholder="Produit ${i+1}" aria-label="Produit ${i+1}" maxlength="200" style="flex:1">`}<button type="button" data-dp="${i}" aria-label="Supprimer le produit" style="width:44px;padding:0">✕</button></div>
     <div class="pchk">${PRODK.map(([k,l])=>`<div><span>${l}</span>${yn('liv.produits.'+i+'.'+k,p[k])}</div>`).join('')}</div></div>`).join('')}
-   <button type="button" data-act="addprod">+ Ajouter un produit</button></div></div>
+   <div class="row"><button type="button" class="btn-k" data-act="catpick" data-for="prod">+ Depuis le catalogue</button><button type="button" data-act="addprod">+ Produit libre</button></div></div></div>
   <div class="sheetf"><div class="side">TECHNICIEN</div><div class="sec"><div class="grid">
    ${F('Commentaires signalés par le technicien / livreur','liv.comTech',L.comTech,{w:1,area:1})}
    <div class="f" style="grid-column:1/-1">Produits uniquement déposés (demande du client) mais contrôlés ${yn('liv.deposes',L.deposes,['Oui','Non, produit(s) installé(s)'])}</div>
@@ -367,7 +377,8 @@ function updTot(){
   const b=bon(cur),el=$('tot');if(!b||!el)return;const c=calc(b);
   el.innerHTML=[['Total pièces détachées HT',c.pieces],['Forfait diagnostic'+(b.diag?' '+b.diag:''),c.diag],['Hors zone'+(b.horsZone?` (${num(b.km)} km × ${eur(num(S.km))})`:''),c.km],[`Main d'œuvre (${num(b.temps)} h × ${eur(c.taux)})`,c.mo],['Total prestations HT',c.prest],['Total HT',c.ht],[`TVA ${num(S.tva)} %`,c.tva]].map(([l,v])=>`<span>${l}</span><span>${eur(v)}</span>`).join('')+
    `<span class="big">Total à payer TTC</span><span class="big">${eur(c.ttc)}</span>${num(b.acompte)?`<span>Reste après acompte</span><span>${eur(c.reste)}</span>`:''}`;
-  b.lignes.forEach((l,i)=>{const t=document.querySelector(`[data-lt="${i}"]`);if(t)t.textContent=eur(num(l.q)*num(l.pu))});
+  if(!isB()&&b.lignes.some(l=>l.code))el.innerHTML+=`<span class="note" style="grid-column:1/-1">Les articles du catalogue sont chiffrés par le bureau : ils ne sont pas comptés ici.</span>`;
+  b.lignes.forEach((l,i)=>{const t=document.querySelector(`[data-lt="${i}"]`);if(t)t.textContent=l.code&&!isB()?'—':eur(num(l.q)*lpu(l))});
 }
 function setPath(o,p,v){const k=p.split('.');let x=o;while(k.length>1)x=x[k.shift()];x[k[0]]=v}
 function touchBon(){const b=bon(cur);later('bon',()=>saveBon(b))}
@@ -393,7 +404,7 @@ function preview(){
    <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div><div class="pn">N° ${M?v(b.metro.num||'—'):nb(b.num)}</div>${M?`<div style="font-size:12px;margin-top:4px">N° de dossier S.A.V. : ${v(b.metro.dossier)}</div><div style="font-size:11px;margin-top:4px;max-width:220px">Cachet du réparateur : <b>${CO.name}</b>, ${CO.addr}</div>`:''}</div></div>
    <div class="blk"><div>Raison sociale : ${v(b.cli.rs)}</div><div>Personne à contacter : ${v(b.cli.contact)}</div><div>Adresse : ${v(b.cli.adresse)}</div><div>Jour de l'intervention : ${v(fd(b.date))}</div><div>Ville : ${v(b.cli.ville)} ${v(b.cli.cp)}</div><div>Entrepôt de rattachement : ${v(b.cli.entrepot)}</div><div>Téléphone : ${v(b.cli.tel)}</div><div>N° carte d'achat : ${v(b.cli.carte)}</div></div>
    <div class="blk"><div>Appareil / Type : ${v(b.mat.design)}</div><div>${M?'Référence Métro':'Référence'} : ${v(b.mat.ref)}</div><div>Marque / fournisseur : ${v(b.mat.marque)}</div><div>N° de série : ${v(b.mat.serie)}</div><div class="w">Défauts signalés : ${v(b.mat.defauts)}</div><div class="w">Travaux effectués : ${v(b.mat.travaux)}</div>${M?`<div class="w">Code panne : ${v(b.metro.panne)}</div>`:''}</div>
-   <div class="scroll"><table><thead><tr><th>Référence</th><th>Désignation des pièces et prest.</th><th>Qté</th><th>Prix unit.</th><th>Total HT</th></tr></thead><tbody>${b.lignes.map(l=>`<tr><td>${v(l.ref)}</td><td>${v(l.des)}</td><td class="num">${v(l.q)}</td><td class="num">${v(eur(num(l.pu)))}</td><td class="num">${v(eur(num(l.q)*num(l.pu)))}</td></tr>`).join('')||'<tr><td colspan="5">&nbsp;</td></tr>'}</tbody></table></div>
+   <div class="scroll"><table><thead><tr><th>Référence</th><th>Désignation des pièces et prest.</th><th>Qté</th><th>Prix unit.</th><th>Total HT</th></tr></thead><tbody>${b.lignes.map(l=>`<tr><td>${v(l.ref)}</td><td>${v(l.des)}</td><td class="num">${v(l.q)}</td><td class="num">${l.code&&!isB()?'—':v(eur(lpu(l)))}</td><td class="num">${l.code&&!isB()?'—':v(eur(num(l.q)*lpu(l)))}</td></tr>`).join('')||'<tr><td colspan="5">&nbsp;</td></tr>'}</tbody></table></div>
    <table><tbody><tr><td>Total pièces détachées HT</td><td class="num">${v(eur(c.pieces))}</td></tr><tr><td>Forfait diagnostic ${v(b.diag||'—')}</td><td class="num">${v(eur(c.diag))}</td></tr><tr><td>Hors zone ${b.horsZone?v(num(b.km)+' km'):''}</td><td class="num">${v(eur(c.km))}</td></tr><tr><td>Main d'œuvre : temps ${v(num(b.temps)+' h')} × taux ${v(eur(c.taux))}</td><td class="num">${v(eur(c.mo))}</td></tr><tr><td><b>Total prestations HT</b></td><td class="num">${v(eur(c.prest))}</td></tr></tbody></table>
    <table><thead><tr><th>Paiement</th><th>Acompte reçu</th><th>Total HT</th><th>Total TVA</th><th>Total à payer TTC</th></tr></thead><tbody><tr><td>${b.paiement==='Chèque'?'☒':'☐'} Chèque<br>${b.paiement==='À régler'?'☒':'☐'} À régler</td><td class="num">${v(num(b.acompte)?eur(num(b.acompte)):'')}</td><td class="num">${v(eur(c.ht))}</td><td class="num">${v(eur(c.tva))}</td><td class="num"><b>${v(eur(c.ttc))}</b></td></tr></tbody></table>
    <div class="sg"><div>Date d'intervention : ${v(fd(b.date))}<br>Heure d'arrivée : ${v(b.arrivee)}<br>Heure de départ : ${v(b.depart)}<br>Technicien : ${v(tname(b.tech_id))}</div><div>Nom et signature du client : ${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div></div>
@@ -434,7 +445,7 @@ function previewPv(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const P=b.p
 }
 async function setStatus(b,status,btn){
   await busy(btn,async()=>{clearTimeout(timers.bon);timers.bon=null;
-    const row={status,data:bonData(b),total_ttc:Math.round(ttcOf(b)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
+    const row={status,data:bonData(b),total_ttc:Math.round(ttcOf(b,false)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
     if(status==='envoye'&&(!b.sent_at||b.status==='brouillon'))row.sent_at=new Date().toISOString();
     await must(sb.from('bons').update(row).eq('id',b.id));
     b.status=status;if(row.sent_at)b.sent_at=row.sent_at;render();});
@@ -752,11 +763,132 @@ function vTech(){
   :'<p class="note">Aucun rapport ni dépense ce mois-ci.</p>'}`;
 }
 
+/* ========= Catalogue des produits ========= */
+// Analyse d'une liste collée : « CODE désignation PRIX [MARGE ACHAT] TVA [UNITÉ] » (une fiche peut tenir sur plusieurs lignes)
+function parseCatalogue(text){
+  const UNITS={u:'U',h:'h',m:'m','m3':'m³',ml:'ml',kg:'kg',l:'L'};
+  const TVAS=[20,10,5.5,2.1,0];
+  const isNum=t=>/^\d+(?:[.,]\d+)?$/.test(t);
+  const val=t=>parseFloat(t.replace(',','.'));
+  const entries=[];let cur=null;
+  for(const raw of String(text).normalize('NFKC').split(/\r?\n/)){
+    const line=raw.trim();
+    const m=/^(\d{5,8})\s+(.*)$/.exec(line);
+    if(m){cur={code:m[1],lines:[m[2]]};entries.push(cur)}
+    else if(cur&&line)cur.lines.push(line);
+  }
+  const out=[],warn=[];
+  for(const e of entries){
+    // la ligne qui porte les prix est la dernière
+    let toks=e.lines.join(' \n ').split(/ +/).filter(Boolean);
+    let unite='U';
+    const last=toks[toks.length-1];
+    if(last&&!isNum(last)&&UNITS[last.toLowerCase()]&&toks.length>1&&isNum(toks[toks.length-2]||'')){unite=UNITS[last.toLowerCase()];toks.pop()}
+    // un prix collé au mot précédent : « service150 »
+    const t1=toks[toks.length-1];
+    if(t1&&isNum(t1)){
+      let k=toks.length-1;while(k>0&&isNum(toks[k-1]))k--;
+      const before=toks[k-1];
+      const g=before&&/^(.*[A-Za-zÀ-ÿ]{4,})(\d+(?:[.,]\d+)?)$/.exec(before);
+      if(g){toks.splice(k-1,1,g[1],g[2])}
+    }
+    let block=[];
+    while(toks.length&&isNum(toks[toks.length-1]))block.unshift(val(toks.pop()));
+    let tva=20,prix=null,achat=null;
+    if(block.length>=2&&TVAS.includes(block[block.length-1])){tva=block.pop()}
+    const back=n=>{const r=block.splice(0,block.length-n);toks.push(...r.map(x=>String(x).replace('.',',')))};
+    if(block.length>=3){const [v,mg,a]=block.slice(-3);if(a>0&&Math.abs(a*(1+mg/100)-v)<=Math.max(0.6,v*0.01)){prix=v;achat=a;back(3)}}
+    if(prix==null&&block.length>=2){const [v,a]=block.slice(-2);if(v===a){prix=v;achat=a;back(2)}}
+    if(prix==null&&block.length>=3&&block[block.length-2]>1000&&block[block.length-1]<=1){prix=block[0];block=[];warn.push(e.code)}
+    if(prix==null&&block.length===2&&block[1]<=1&&block[0]>1){prix=block[0];block=[]}
+    if(prix==null&&block.length){prix=block[block.length-1];back(1)}
+    if(prix==null)warn.push(e.code);
+    const txt=toks.join(' ').split(' \n ');
+    let designation=txt[0].replace(/\s+/g,' ').replace(/\s*Caractéristiques$/i,'').replace(/^[-\s]+|[-\s]+$/g,'').trim();
+    const description=txt.slice(1).map(s=>s.trim()).filter(Boolean).join('\n').replace(/^\n|\n$/g,'');
+    if(designation.length>160){const d=designation;designation=d.slice(0,160).replace(/\s+\S*$/,'')+'…'}
+    out.push({code:e.code,designation:designation||('Article '+e.code),description,unite,tva,prix_ht:prix,prix_achat:achat});
+  }
+  return {items:out,warn};
+}
+
+let catFor='lignes',catQ='';
+const catMatch=(c,q)=>{const t=(c.code+' '+c.designation).toLowerCase();return q.toLowerCase().split(/\s+/).filter(Boolean).every(w=>t.includes(w))};
+function catList(q,act){
+  const l=CAT.filter(c=>c.actif!==false&&(!q||catMatch(c,q))).slice(0,60);
+  return l.map(c=>`<button type="button" class="catr" ${act}="${esc(c.code)}"><span class="cc">${esc(c.code)}</span><span class="cn">${esc(c.designation)}</span>${isB()?`<span class="cp">${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?eur(num(PRIX[c.code].prix_ht)):'—'}</span>`:''}</button>`).join('')||'<p class="note">Aucun article trouvé.</p>';
+}
+function catPick(target){
+  catFor=target;
+  if(!CAT.length){open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Catalogue vide</h2><p>Le bureau doit d'abord importer la liste des produits (Réglages → Catalogue).</p>`);return}
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Ajouter depuis le catalogue</h2>
+  <input type="search" id="catq" placeholder="Chercher : armoire, vitrine, 279115…" autocomplete="off" style="margin-bottom:10px">
+  <div class="catl-list" id="catres">${catList('','data-pick')}</div>`);
+  const i=$('catq');i.focus();i.oninput=()=>{$('catres').innerHTML=catList(i.value,'data-pick')};
+}
+function addFromCat(code){
+  const b=bon(cur),c=catOf(code);if(!b||!c||locked(b))return;
+  if(catFor==='prod'){const ix=b.liv.produits.findIndex(p=>!p.nom&&!p.code);const p=Object.assign(blankProd(),{nom:c.designation,code:c.code});if(ix>=0)b.liv.produits[ix]=p;else b.liv.produits.push(p)}
+  else b.lignes.push({code:c.code,ref:c.code,des:c.designation,q:'1',pu:''});
+  touchBon();toast('Ajouté : '+c.designation.slice(0,40));
+}
+function vCatalogue(){
+  if(!isB())return '<p>Réservé au bureau.</p>';
+  const l=CAT.filter(c=>!catQ||catMatch(c,catQ));
+  const noP=CAT.filter(c=>!PRIX[c.code]||PRIX[c.code].prix_ht==null).length;
+  return `<div class="head"><div><button type="button" data-go="reglages" style="margin-bottom:8px">← Réglages</button><h1>Catalogue des produits</h1><p>${CAT.length} article${CAT.length>1?'s':''}${noP?` · <b>${noP} sans prix</b>`:''} · les prix ne sont visibles que par le bureau</p></div>
+  <div class="row"><button type="button" data-act="catimport">Importer une liste</button><button type="button" class="btn-y" data-act="catnew">+ Article</button></div></div>
+  <input type="search" id="catq2" placeholder="Chercher un article ou un code…" value="${esc(catQ)}" style="max-width:360px;margin-bottom:12px">
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Code</th><th>Désignation</th><th>Unité</th><th class="num">Prix HT</th><th class="num">Achat HT</th><th class="num">Marge</th></tr></thead><tbody>
+  ${l.slice(0,400).map(c=>{const p=PRIX[c.code]||{};const v=p.prix_ht!=null?num(p.prix_ht):null,a=p.prix_achat!=null?num(p.prix_achat):null;
+   return `<tr class="click${c.actif===false?' off':''}" data-cat="${esc(c.code)}"><td data-l="Code"><b>${esc(c.code)}</b></td><td data-l="Désignation">${esc(c.designation)}</td><td data-l="Unité">${esc(c.unite)}</td><td data-l="Prix HT" class="num">${v!=null?eur(v):'<span class="note">—</span>'}</td><td data-l="Achat HT" class="num">${a!=null?eur(a):''}</td><td data-l="Marge" class="num">${v!=null&&a?Math.round((v-a)/a*100)+' %':''}</td></tr>`}).join('')||'<tr><td colspan="6" class="free">Catalogue vide : utilisez « Importer une liste ».</td></tr>'}
+  </tbody></table></div>`;
+}
+function catForm(c){
+  const p=c?PRIX[c.code]||{}:{};c=c||{code:'',designation:'',description:'',unite:'U',tva:20,actif:true};
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${c.code?'Article '+esc(c.code):'Nouvel article'}</h2>
+  <form id="cf" class="grid">
+   <label class="f">Code<input id="cfc" value="${esc(c.code)}" ${c.code?'readonly':''} required maxlength="20"></label>
+   <label class="f">Unité<input id="cfu" value="${esc(c.unite)}" maxlength="6"></label>
+   <label class="f" style="grid-column:1/-1">Désignation<input id="cfd" value="${esc(c.designation)}" required maxlength="200"></label>
+   <label class="f" style="grid-column:1/-1">Description (facultatif)<textarea id="cfx" maxlength="2000">${esc(c.description||'')}</textarea></label>
+   <label class="f">Prix de vente HT (€)<input id="cfp" value="${p.prix_ht!=null?esc(String(p.prix_ht).replace('.',',')):''}" inputmode="decimal"></label>
+   <label class="f">Prix d'achat HT (€)<input id="cfa" value="${p.prix_achat!=null?esc(String(p.prix_achat).replace('.',',')):''}" inputmode="decimal"></label>
+   <label class="f">TVA (%)<input id="cft" value="${esc(c.tva)}" inputmode="decimal"></label>
+   <label class="f"><span class="types"><label><input type="checkbox" id="cfo" ${c.actif!==false?'checked':''}>Proposé aux techniciens</label></span></label>
+   <div class="row" style="grid-column:1/-1;justify-content:space-between">${c.code?`<button type="button" class="btn-r" data-dcat="${esc(c.code)}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>
+  </form>`);
+  $('cf').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{
+    const code=$('cfc').value.trim();if(!/^[\w.-]{1,20}$/.test(code)){toast('Code invalide');return}
+    const pv=$('cfp').value.trim(),pa=$('cfa').value.trim();
+    await must(sb.from('catalogue').upsert({code,designation:$('cfd').value.trim(),description:$('cfx').value.trim(),unite:$('cfu').value.trim()||'U',tva:num($('cft').value),actif:$('cfo').checked}));
+    await must(sb.from('catalogue_prix').upsert({code,prix_ht:pv?num(pv):null,prix_achat:pa?num(pa):null}));
+    close();await loadCat();render();toast('Article enregistré')})};
+}
+function catImport(){
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Importer une liste</h2>
+  <p class="note" style="margin-top:0">Collez la liste telle quelle : une fiche par article, « code désignation prix … TVA unité ». Les articles déjà présents sont mis à jour, les autres sont ajoutés.</p>
+  <textarea id="cil" style="min-height:220px;font-family:ui-monospace,monospace;font-size:13px" placeholder="931192 FORFAIT R600 50 20 U&#10;931088 TABLE D'ENTREE 145 20 U"></textarea>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><span id="cis" class="note"></span><span class="row"><button type="button" id="cia">Vérifier</button><button type="button" class="btn-k" id="cig" disabled>Importer</button></span></div>
+  <div id="cip" class="catl-list" style="margin-top:10px"></div>`);
+  let res=null;
+  $('cia').onclick=()=>{res=parseCatalogue($('cil').value);$('cig').disabled=!res.items.length;
+    $('cis').innerHTML=`<b>${res.items.length}</b> article${res.items.length>1?'s':''} reconnu${res.items.length>1?'s':''}${res.warn.length?` · <span style="color:var(--red)">${res.warn.length} à vérifier : ${res.warn.map(esc).join(', ')}</span>`:''}`;
+    $('cip').innerHTML=res.items.slice(0,200).map(c=>`<div class="catr"><span class="cc">${esc(c.code)}</span><span class="cn">${esc(c.designation)}</span><span class="cp">${c.prix_ht!=null?eur(c.prix_ht):'—'}</span></div>`).join('')};
+  $('cig').onclick=ev=>busy(ev.currentTarget,async()=>{if(!res)return;
+    for(let i=0;i<res.items.length;i+=200){const ch=res.items.slice(i,i+200);
+      await must(sb.from('catalogue').upsert(ch.map(c=>({code:c.code,designation:c.designation,description:c.description,unite:c.unite,tva:c.tva}))));
+      const pr=ch.filter(c=>c.prix_ht!=null||c.prix_achat!=null).map(c=>({code:c.code,prix_ht:c.prix_ht,prix_achat:c.prix_achat}));
+      if(pr.length)await must(sb.from('catalogue_prix').upsert(pr))}
+    close();await loadCat();render();toast(res.items.length+' articles importés')});
+}
+
 /* ========= Réglages ========= */
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
+  <div class="sheetf"><div class="side">CATALOGUE</div><div class="sec"><p style="margin:0 0 10px">${CAT.length} article${CAT.length>1?'s':''} : les techniciens voient les références et les désignations, <b>jamais les prix</b>.</p><button type="button" class="btn-k" data-go="catalogue">Ouvrir le catalogue</button></div></div>
   <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><div class="grid">${R('Forfait diagnostic Z1 (€ HT)','z1','decimal')}${R('Forfait diagnostic Z2 (€ HT)','z2','decimal')}${R('Forfait diagnostic Z3 (€ HT)','z3','decimal')}${R("Taux horaire main d'œuvre (€ HT)",'taux','decimal')}${R('Hors zone : prix au km (€ HT)','km','decimal')}${R('TVA (%)','tva','decimal')}</div>
   <p class="note">Les montants de départ sont des exemples : mettez vos vrais tarifs.</p></div></div>
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
@@ -794,6 +926,9 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid;localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,true,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);scanSheet()})}
+  if(d.pick){addFromCat(d.pick);return render()}
+  if(d.cat)return catForm(catOf(d.cat));
+  if(d.dcat){if(!confirm('Supprimer cet article du catalogue ?'))return;return busy(t,async()=>{await must(sb.from('catalogue').delete().eq('code',d.dcat));close();await loadCat();render()})}
   if(d.csig){const b=bon(cur);if(locked(b))return;b[d.csig]='';touchBon();return render()}
   const a=d.act;if(!a)return;
   if(a==='close')return close();
@@ -813,6 +948,9 @@ document.addEventListener('click',e=>{
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
   if(a==='newticket')return ticketForm();
+  if(a==='catpick')return catPick(t.dataset.for);
+  if(a==='catnew')return catForm();
+  if(a==='catimport')return catImport();
   if(a==='testmail')return busy(t,async()=>{clearTimeout(timers.set);timers.set=null;await must(sb.from('settings').update({email:S.email}).eq('id',1));$('mailst').textContent='Envoi…';try{const r=await mailIt({test:true});$('mailst').innerHTML=`<span class="mailok">✉ Mail d'essai envoyé à ${esc(r.to)}</span>`}catch(e){$('mailst').innerHTML=`<span class="mailko">${esc(e.message)}</span>`}});
   if(a==='mail'){const b=bon(cur);return busy(t,async()=>{clearTimeout(timers.bon);timers.bon=null;if(!locked(b))await saveBon(b);await mailBon(b)})}
   if(a==='bonticket'){const b=bon(cur);return ticketForm(null,{bon_id:b.id,tech_id:isB()?(b.tech_id||techs()[0]?.id):ME.id,date:b.date||iso(today())})}
@@ -831,6 +969,7 @@ m.addEventListener('input',e=>{
   if(d.set){S[d.set]=d.set==='email'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
   if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
+  if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
   if(t.id==='q'){q=t.value.trim().toLowerCase();const pos=t.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}
 });
 function pickRow(c){return {rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,contact:c.contact,tel:c.tel,entrepot:c.entrepot,carte:c.carte}}
