@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0530';
+const APPV='20261205.0600';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -264,6 +264,16 @@ function vProg(){
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
   return head+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+}
+// vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
+function calDay(s){
+  jobForm({client_id:'',tech_id:ftech||'',date:s,time:'08:00',type:'Hors garantie',defaut:''});
+  const l=JB.filter(j=>j.date===s).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter une intervention';
+  $('jf').insertAdjacentHTML('beforebegin',`<p class="cdt">${cap(longF.format(parse(s)))}</p>
+   ${l.length?`<div class="cdl"><b>Déjà prévu ce jour (${l.length})</b>${l.map(j=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((client(j.client_id)||{}).rs||'Client supprimé')}</span><span class="note">${esc(tname(j.tech_id)||'Sans technicien')}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`:'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
+   <p style="margin:0 0 12px"><button type="button" class="lnk" data-calgo="${s}">Voir la journée complète →</button></p>`);
+  $('jq').focus();
 }
 function jobForm(j){
   const T=techs();
@@ -1484,7 +1494,8 @@ document.addEventListener('click',e=>{
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
-  if(d.calday){day=d.calday;progMode='jour';return render()}
+  if(d.calday)return calDay(d.calday);
+  if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
   if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
   if(d.calm){const n=+d.calm;const isP=d.which==='prog';const cur0=parse(isP?day:eqDay);let x=n?new Date(cur0.getFullYear(),cur0.getMonth()+n,1):today();
     if(!isP&&x>today())x=today();if(iso(x)<HMIN())x=parse(HMIN());
