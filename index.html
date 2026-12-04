@@ -458,6 +458,29 @@ td.neg,td.neg b{color:var(--red)}
 @media (max-width:700px){.rtab td.rx{display:none}.rtab td:first-child{display:block;text-align:left}.rtab td:first-child::before{display:none}.rtab tfoot td{border-top:0}.rtab tfoot tr{border-top:2px solid var(--ink)}}
 .hbars{display:grid;gap:8px}.hbars>div{display:grid;grid-template-columns:minmax(110px,38%) 1fr auto;gap:10px;align-items:center;font-size:14px}
 .hbars .hb{display:block}.hbars .hb i{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px}.hbars b{font-variant-numeric:tabular-nums}
+
+/* Heures */
+.hopt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;margin:6px 0 12px}
+.hopt button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;height:auto;padding:12px 14px;text-align:left;border-left:6px solid var(--rule)}
+.hopt button b{font-size:17px}.hopt button span{font-size:13px;color:var(--mute);font-weight:400}
+.hopt button[aria-pressed=true]{border-color:var(--ink);border-left-color:var(--yel);background:var(--yelsoft)}
+.hname{max-width:420px}
+.hnow{margin-bottom:14px}.hnow h2{margin:0}.hnow p{margin:2px 0 10px}
+.hq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hq button{display:flex;flex-direction:column;align-items:center;gap:4px;height:auto;min-height:72px;padding:10px 6px}
+.hq button span{font-size:14px}.hq button b{font:800 22px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums}
+.hq button[aria-pressed=true]:not(.btn-y){background:var(--panel)}
+.htot{margin:10px 0 0;font-size:15px}.htot b{font-size:18px}
+.hnav{margin:4px 0 10px}.hnav .sv{margin-left:auto}
+.hsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.hdays{display:grid;gap:8px}
+.hday{background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:10px 12px}
+.hday.tod{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--yel)}
+.hd{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}.hd span{font-weight:700;font-variant-numeric:tabular-nums}
+.hin{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.hin label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
+.hin input{min-height:44px;font-size:16px;padding:0 6px;width:100%}
+@media (max-width:700px){.hq{grid-template-columns:repeat(2,minmax(0,1fr))}.hin{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -470,8 +493,8 @@ td.neg,td.neg b{color:var(--red)}
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612050300"></script>
-<script src="supabase.js?v=202612050300"></script>
-<script src="app.js?v=202612050300"></script>
+<script src="config.js?v=202612050400"></script>
+<script src="supabase.js?v=202612050400"></script>
+<script src="app.js?v=202612050400"></script>
 </body>
 </html>

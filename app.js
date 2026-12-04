@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0300';
+const APPV='20261205.0400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -126,7 +126,7 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
 function chrome(){
   const v=V==='bon'?'bons':V==='pf'?'pfs':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
-  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1],['compta','Rentabilité','',1]]:VIEWS;
+  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1],['compta','Rentabilité','',1],['heures','Heures','',1]]:[...VIEWS,['heures','Heures']];
   const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
   const blist=list.filter(x=>!x[3]);
   const bbtns=blist.map(([k,l,sh])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${sh||l}</button>`).join('');
@@ -144,6 +144,7 @@ async function go(v,id){
     if(v==='bon'){await loadPhotos({bon:id});await loadBonTickets(id)}
     if(v==='client')await loadPhotos({client:id});
     if(v==='compta'){render();await loadR()}
+    if(v==='heures')await loadH();
   }catch(e){toast(errMsg(e))}
   render();window.scrollTo(0,0);
 }
@@ -157,7 +158,7 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():'';
+  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():'';
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -788,7 +789,7 @@ function vEquipe(){
      <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
-  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row"><button type="button" class="btn-y" data-go="compta">📈 Rentabilité</button></div></div>
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row"><button type="button" class="btn-y" data-go="compta">📈 Rentabilité</button><button type="button" data-go="heures">🕒 Heures</button></div></div>
   <div class="days" role="group" aria-label="Jour">${strip}</div>
   <div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>
   <h2 style="margin-top:24px">À traiter <small class="note">${todo.length} rapport${todo.length>1?'s':''} envoyé${todo.length>1?'s':''} par l'équipe</small></h2>
@@ -1358,6 +1359,98 @@ function drawR(){
 }
 // actualisation automatique toutes les minutes tant que l'onglet est ouvert
 setInterval(async()=>{if(V!=='compta'||document.visibilityState!=='visible'||!$('ov').hidden)return;try{await loadR();if(V==='compta')render()}catch(e){}},60000);
+/* ========= Heures : feuille d'heures du technicien (et de son intérimaire) ========= */
+// une ligne par jour et par personne : arrivée le matin, pause du midi (début / fin), départ le soir
+const HF=[['debut','Arrivée matin','▶ J\'arrive'],['pause_debut','Début pause midi','⏸ Pause midi'],['pause_fin','Fin pause midi','▶ Reprise'],['fin','Départ soir','⏹ Je pars']];
+let HS={ref:iso(today()),p:'',tech:null,mode:'moi'},HR={},HL=null;
+const hKey=(t,d,p)=>t+'|'+d+'|'+(p||'');
+const hMin=s=>{if(!s)return null;const [h,m]=String(s).split(':').map(Number);return isFinite(h)?h*60+(m||0):null};
+function hTot(r){
+  if(!r)return 0;const a=hMin(r.debut),f=hMin(r.fin),pd=hMin(r.pause_debut),pf=hMin(r.pause_fin);
+  if(a!=null&&f!=null&&f>a){const p=pd!=null&&pf!=null&&pf>pd?pf-pd:0;return Math.max(0,f-a-p)}
+  // journée en cours ou incomplète : on compte les morceaux terminés
+  let t=0;if(a!=null&&pd!=null&&pd>a)t+=pd-a;if(pf!=null&&f!=null&&f>pf)t+=f-pf;return t;
+}
+const fmtH=m=>m?`${Math.floor(m/60)} h ${pad(Math.round(m%60))}`:'0 h';
+const hWho=()=>isB()?(HS.tech||(techs()[0]||{}).id):ME.id;
+const hPers=()=>HS.mode==='interim'?HS.p.trim():'';
+function hRange(){const d=parse(HS.ref),w=wkStart(d),m0=new Date(d.getFullYear(),d.getMonth(),1),m1=new Date(d.getFullYear(),d.getMonth()+1,1),w1=addD(w,7);return {w,from:w<m0?w:m0,to:w1>m1?w1:m1,m0,m1}}
+async function loadH(){
+  const R=hRange();let qy=sb.from('heures').select('*').gte('date',iso(R.from)).lt('date',iso(R.to)).order('date');
+  if(!isB())qy=qy.eq('tech_id',ME.id);
+  const {data,error}=await qy;
+  HR={};HL=error?(/heures/.test(error.message)?'sql':errMsg(error)):null;
+  (data||[]).forEach(r=>HR[hKey(r.tech_id,r.date,r.personne)]=r);
+}
+function hNames(t){
+  const s=new Set(Object.values(HR).filter(r=>r.tech_id===t&&r.personne).map(r=>r.personne));
+  try{JSON.parse(localStorage.getItem('lucky-interims')||'[]').forEach(n=>s.add(n))}catch(e){}
+  return [...s].sort();
+}
+function hSave(t,d,p){
+  const k=hKey(t,d,p),r=HR[k];if(!r)return;r.updated_at=new Date().toISOString();
+  if(p){try{const l=JSON.parse(localStorage.getItem('lucky-interims')||'[]');if(!l.includes(p)){l.push(p);localStorage.setItem('lucky-interims',JSON.stringify(l.slice(-20)))}}catch(e){}}
+  const row={tech_id:t,date:d,personne:p||'',interim:!!p,debut:r.debut||null,pause_debut:r.pause_debut||null,pause_fin:r.pause_fin||null,fin:r.fin||null,note:r.note||'',updated_at:r.updated_at};
+  later('h'+k,async()=>{const {error}=await sb.from('heures').upsert(row,{onConflict:'tech_id,date,personne'});if(error)throw /heures/.test(error.message)?new Error("Lancez le fichier SQL « heures » dans Supabase pour enregistrer les horaires."):error});
+}
+function hRow(t,d,p){const k=hKey(t,d,p);return HR[k]||(HR[k]={tech_id:t,date:d,personne:p||'',debut:'',pause_debut:'',pause_fin:'',fin:'',note:''})}
+const hm=s=>s?String(s).slice(0,5):'';
+function vHeures(){
+  const R=hRange(),t=hWho(),p=hPers(),T=techs(),td=iso(today());
+  const days=Array.from({length:7},(_,i)=>iso(addD(R.w,i)));
+  const sum=(from,to,pp)=>Object.values(HR).filter(r=>r.tech_id===t&&(r.personne||'')===pp&&r.date>=from&&r.date<to).reduce((s,r)=>s+hTot(r),0);
+  const wk=sum(days[0],iso(addD(R.w,7)),p),mo=sum(iso(R.m0),iso(R.m1),p);
+  const me=isB()?(PROF.find(x=>x.id===t)||{}).name||'':ME.name;
+  const names=hNames(t);
+  const who=HS.mode==='interim'?(p||'intérimaire'):me;
+  const opt=`<div class="hopt" role="group" aria-label="Horaire de qui ?">
+    <button type="button" data-hmode="moi" aria-pressed="${HS.mode==='moi'}"><b>Horaire</b><span>${esc(me)}</span></button>
+    <button type="button" data-hmode="interim" aria-pressed="${HS.mode==='interim'}"><b>Horaire intérimaire</b><span>${HS.mode==='interim'&&p?esc(p):'La personne qui travaille avec vous'}</span></button></div>
+   ${HS.mode==='interim'?`<label class="f hname">Nom et prénom de l'intérimaire<input id="hname" list="hnl" value="${esc(HS.p)}" placeholder="ex. : Martin Dupont" autocomplete="off" maxlength="80"><datalist id="hnl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
+    ${names.length?`<div class="rchips">${names.map(n=>`<button type="button" data-hname="${esc(n)}" aria-pressed="${n===p}">${esc(n)}</button>`).join('')}</div>`:''}`:''}`;
+  const quick=(()=>{if(isB()||!days.includes(td)||(HS.mode==='interim'&&!p))return '';const r=hRow(t,td,p);const nx=HF.find(f=>!r[f[0]]);
+    return `<section class="panel hnow"><h2>Aujourd'hui · ${esc(who)}</h2><p class="note">Appuyez au moment où ça se passe, l'heure se met toute seule.</p>
+     <div class="hq">${HF.map(([k,l,b])=>`<button type="button" data-hnow="${k}" class="${nx&&nx[0]===k?'btn-y':''}" ${r[k]?'aria-pressed="true"':''}><span>${b}</span><b>${r[k]?hm(r[k]):'--:--'}</b></button>`).join('')}</div>
+     <p class="htot">Aujourd'hui : <b data-htd="${td}">${fmtH(hTot(r))}</b></p></section>`})();
+  const rows=days.map(d=>{const r=HR[hKey(t,d,p)]||{};const dis=HS.mode==='interim'&&!p;
+    return `<div class="hday${d===td?' tod':''}"><div class="hd"><b>${cap(dayLongF.format(parse(d)))}</b><span data-htd="${d}">${fmtH(hTot(r))}</span></div>
+     <div class="hin">${HF.map(([k,l])=>`<label>${l}<input type="time" data-h="${d}|${k}" value="${hm(r[k])}" ${dis?'disabled':''}></label>`).join('')}</div></div>`}).join('');
+  const bur=isB()?`<h2 style="margin-top:22px">Voir ou corriger les horaires de :</h2><div class="rchips" role="group" aria-label="Technicien">${T.map(x=>`<button type="button" data-htech="${x.id}" aria-pressed="${x.id===t}">${esc(x.name)}</button>`).join('')}</div>`:'';
+  const recap=isB()?hRecap(R,days):'';
+  return `<div class="head"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Notez vos horaires chaque jour : arrivée, pause du midi, départ.'}</p></div>
+   ${isB()?'<div class="row"><button type="button" data-act="hcsv">⬇ Export du mois (CSV)</button></div>':''}</div>
+  ${HL==='sql'?'<p class="mailko">Le bureau doit d\'abord lancer le fichier SQL « heures » dans Supabase.</p>':HL?`<p class="mailko">${esc(HL)}</p>`:''}
+  ${recap}${bur}${opt}${quick}
+  <div class="rnav hnav"><button type="button" data-hnav="-7" aria-label="Semaine précédente">←</button><b>Semaine du ${shF.format(R.w)} au ${shF.format(addD(R.w,6))}</b><button type="button" data-hnav="7" aria-label="Semaine suivante">→</button>${days.includes(td)?'':'<button type="button" data-hnav="0">Cette semaine</button>'}<span class="sv" id="sv"></span></div>
+  <div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>
+  ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
+  <div class="hdays">${rows}</div>`;
+}
+function hRecap(R,days){
+  const ppl=[];techs().forEach(x=>{ppl.push([x.id,'',x.name]);[...new Set(Object.values(HR).filter(r=>r.tech_id===x.id&&r.personne).map(r=>r.personne))].sort().forEach(n=>ppl.push([x.id,n,n+' (intérim, avec '+x.name+')']))});
+  const w1=iso(addD(R.w,7));
+  return `<h2>Semaine du ${shF.format(R.w)} <small class="note">touchez une ligne pour voir ou corriger le détail</small></h2><div class="scroll"><table class="tbl stack hrec"><thead><tr><th>Personne</th>${days.map(d=>`<th class="num">${cap(wdF.format(parse(d)))} ${parse(d).getDate()}</th>`).join('')}<th class="num">Semaine</th><th class="num">Mois</th></tr></thead><tbody>
+   ${ppl.map(([t,n,l])=>{const rs=Object.values(HR).filter(r=>r.tech_id===t&&(r.personne||'')===n);const m=d=>hTot(rs.find(r=>r.date===d));
+     const wk=rs.filter(r=>r.date>=days[0]&&r.date<w1).reduce((s,r)=>s+hTot(r),0),mo=rs.filter(r=>r.date>=iso(R.m0)&&r.date<iso(R.m1)).reduce((s,r)=>s+hTot(r),0);
+     return `<tr class="click" data-hsel="${t}|${esc(n)}"><td data-l="Personne"><b>${esc(l)}</b></td>${days.map(d=>`<td data-l="${cap(wdF.format(parse(d)))} ${parse(d).getDate()}" class="num">${m(d)?fmtH(m(d)):'—'}</td>`).join('')}<td data-l="Semaine" class="num"><b>${fmtH(wk)}</b></td><td data-l="Mois" class="num">${fmtH(mo)}</td></tr>`}).join('')}
+  </tbody></table></div>`;
+}
+function hUpd(){
+  // met à jour les totaux sans tout redessiner (le clavier reste ouvert)
+  const t=hWho(),p=hPers(),R=hRange();
+  document.querySelectorAll('[data-htd]').forEach(e=>e.textContent=fmtH(hTot(HR[hKey(t,e.dataset.htd,p)])));
+  const sum=(a,b)=>Object.values(HR).filter(r=>r.tech_id===t&&(r.personne||'')===p&&r.date>=a&&r.date<b).reduce((s,r)=>s+hTot(r),0);
+  const w=document.querySelector('[data-hwk]');if(w)w.textContent=fmtH(sum(iso(R.w),iso(addD(R.w,7))));
+  const m=document.querySelector('[data-hmo]');if(m)m.textContent=fmtH(sum(iso(R.m0),iso(R.m1)));
+}
+function hCsv(){
+  const R=hRange(),a=iso(R.m0),b=iso(R.m1);
+  const rows=Object.values(HR).filter(r=>r.date>=a&&r.date<b).sort((x,y)=>(tname(x.tech_id)+x.personne+x.date).localeCompare(tname(y.tech_id)+y.personne+y.date));
+  const c=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const L=[['Date','Technicien','Personne','Intérimaire','Arrivée','Début pause','Fin pause','Départ','Total (heures)','Total (h décimales)'].map(c).join(';')];
+  rows.forEach(r=>{const m=hTot(r);L.push([fd(r.date),tname(r.tech_id),r.personne||tname(r.tech_id),r.personne?'oui':'non',hm(r.debut),hm(r.pause_debut),hm(r.pause_fin),hm(r.fin),fmtH(m),String((m/60).toFixed(2)).replace('.',',')].map(c).join(';'))});
+  dl(`heures-${iso(R.m0).slice(0,7)}.csv`,'﻿'+L.join('\r\n'),'text/csv;charset=utf-8');
+}
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
@@ -1387,6 +1480,12 @@ document.addEventListener('click',e=>{
   if(d.pf)return go('pf',d.pf);
   if(d.rg)return busy(t,()=>rGo(iso(today()),d.rg));
   if(d.rnav){const n=+d.rnav;return busy(t,()=>rGo(n?iso(rShift(rPer(RS.g,RS.ref),n).from):iso(today())))}
+  if(d.hmode){HS.mode=d.hmode;return render()}
+  if(d.hname!==undefined){HS.p=d.hname;return render()}
+  if(d.htech){HS.tech=d.htech;HS.mode='moi';return render()}
+  if(d.hsel){const [tt,...n]=d.hsel.split('|');HS.tech=tt;HS.p=n.join('|');HS.mode=HS.p?'interim':'moi';render();return document.querySelector('.hopt')?.scrollIntoView({block:'start'})}
+  if(d.hnav){const n=+d.hnav;HS.ref=n?iso(addD(parse(HS.ref),n)):iso(today());return busy(t,async()=>{await loadH();render()})}
+  if(d.hnow){const r=hRow(hWho(),iso(today()),hPers());const n=new Date();r[d.hnow]=pad(n.getHours())+':'+pad(n.getMinutes());hSave(hWho(),iso(today()),hPers());return render()}
   if(d.rwho){RS.who=d.rwho;return render()}
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
@@ -1414,10 +1513,11 @@ document.addEventListener('click',e=>{
   if(a==='pfxml'){const b=bon(cur);const D=pfDoc(b);pfSave(b);dl(`Facture_${String(D.numero).replace(/[^\w.-]+/g,'_')}.xml`,pfXml(b),'application/xml');return toast('Fichier XML téléchargé : importez-le dans votre plateforme de facturation')}
   if(a==='pfcsv'){const b=bon(cur);const D=pfDoc(b);pfSave(b);return dl(`Prefacture_${String(D.numero).replace(/[^\w.-]+/g,'_')}.csv`,pfCsv([b]),'text/csv')}
   if(a==='pfprint'){const b=bon(cur);pfSave(b);return pfPrint(b)}
+  if(a==='hcsv')return hCsv();
   if(a==='pfcsvall'){const bs=BN.filter(b=>PF[b.id]&&!PF[b.id]._new&&PF[b.id].status==='prete');if(!bs.length)return toast('Aucune préfacture « Prête » pour l\'instant');return dl(`Prefactures_${iso(today())}.csv`,pfCsv(bs),'text/csv')}
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout')return sb.auth.signOut();
-  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();render();toast('À jour')});
+  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
@@ -1449,6 +1549,8 @@ m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
+  if(d.h){const [dd,k]=d.h.split('|');hRow(hWho(),dd,hPers())[k]=t.value;hSave(hWho(),dd,hPers());hUpd();return}
+  if(t.id==='hname'){HS.p=t.value;return}
   if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));return}
   if(d.set){S[d.set]=d.set==='email'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
   if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
@@ -1472,6 +1574,7 @@ function pickRow(c){const r={rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,con
 m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
+  if(t.id==='hname'){HS.p=t.value.trim();return render()}
   if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
   if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}

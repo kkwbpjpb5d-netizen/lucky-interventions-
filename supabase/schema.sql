@@ -385,3 +385,37 @@ create policy "prefactures_bureau" on public.prefactures for all to authenticate
 -- Informations de facturation de l'entreprise (SIRET, TVA, IBAN…)
 alter table public.settings add column if not exists societe jsonb not null default '{}'::jsonb;
 
+
+-- Feuilles d'heures : une ligne par jour et par personne (le technicien, ou un intérimaire qui travaille avec lui)
+create table if not exists public.heures (
+  id uuid primary key default gen_random_uuid(),
+  tech_id uuid not null references public.profiles (id) on delete cascade,
+  date date not null,
+  personne text not null default '' check (char_length(personne) <= 80),
+  interim boolean not null default false,
+  debut time,
+  pause_debut time,
+  pause_fin time,
+  fin time,
+  note text not null default '' check (char_length(note) <= 500),
+  updated_at timestamptz not null default now(),
+  unique (tech_id, date, personne)
+);
+create index if not exists heures_date_idx on public.heures (date);
+revoke all on public.heures from anon;
+grant select, insert, update, delete on public.heures to authenticated;
+alter table public.heures enable row level security;
+-- le technicien voit et remplit ses propres horaires (et ceux de son intérimaire) ; le bureau voit et corrige tout
+drop policy if exists "heures_select" on public.heures;
+create policy "heures_select" on public.heures for select to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "heures_insert" on public.heures;
+create policy "heures_insert" on public.heures for insert to authenticated
+  with check ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "heures_update" on public.heures;
+create policy "heures_update" on public.heures for update to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()))
+  with check ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "heures_delete" on public.heures;
+create policy "heures_delete" on public.heures for delete to authenticated
+  using ((select private.is_bureau()));
