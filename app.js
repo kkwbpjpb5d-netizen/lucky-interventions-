@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261204.2010';
+const APPV='20261204.2040';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -141,6 +141,12 @@ async function go(v,id){
   }catch(e){toast(errMsg(e))}
   render();window.scrollTo(0,0);
 }
+async function checkUpdate(){
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const {v}=await r.json();
+    if(v&&v!==APPV&&V!=='bon'&&new URLSearchParams(location.search).get('v')!==v){location.replace(location.pathname+'?v='+encodeURIComponent(v))}}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+setTimeout(checkUpdate,1500);
 function render(){
   if(!ME)return;
   chrome();
@@ -227,6 +233,7 @@ function vProg(){
   }
   return `<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${cap(longF.format(parse(day)))} · ${js.length} intervention${js.length>1?'s':''}</p></div>
   ${isB()?'<button type="button" class="btn-y" data-act="newjob">+ Intervention</button>':''}</div>
+  ${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 function jobForm(j){
@@ -257,6 +264,9 @@ function jobForm(j){
 }
 const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
 const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR'};
+function quickReports(){
+  return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV)</button></section>`;
+}
 function kindPick(job,mode='scan'){
   const fill=mode==='fill';
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${fill?'Quel rapport remplir ?':'Quel rapport scanner ?'}</h2><p class="note" style="margin-top:0">${fill?'Touchez le papier à remplir : il s\'ouvre en ligne, vous écrivez directement dessus et le client signe avec le doigt.':'Choisissez le papier que vous avez rempli, puis photographiez chaque page.'}</p>
