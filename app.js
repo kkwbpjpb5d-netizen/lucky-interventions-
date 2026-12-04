@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0615';
+const APPV='20261205.0700';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -93,10 +93,10 @@ async function loadTickets(){
     must(sb.from('tickets').select('*').gte('date',month+'-01').lt('date',iso(new Date(y,m,1))).order('date',{ascending:false})),
     must(sb.from('tickets').select('id,tech_id,date,montant,litres,category').gte('date',iso(new Date(y,m-2,1))).lt('date',month+'-01'))]);
   TK=a;TKP=b;
-  await signUrls('tickets',TK.map(t=>t.path).filter(Boolean));
+  await signUrls('tickets',TK.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean));
 }
 let BT=[];
-async function loadBonTickets(id){BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.map(t=>t.path).filter(Boolean))}
+async function loadBonTickets(id){BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean))}
 async function refreshTickets(){if(V==='bon')await loadBonTickets(cur);else await loadTickets()}
 async function loadPhotos(filter){
   let qy=sb.from('photos').select('*').order('created_at');
@@ -753,12 +753,23 @@ function scanSheet(){
       scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
 }
+// date, heure et nom incrustés dans la photo, au moment où elle est prise
+const stampF=new Intl.DateTimeFormat('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function stamp(src,when,who,label){
+  const cv=document.createElement('canvas');cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');g.drawImage(src,0,0);
+  const txt=`${label} · ${stampF.format(when).replace(' ',' à ')} · ${who}`;const fs=Math.max(18,Math.round(cv.width/34));
+  g.font=`bold ${fs}px Inter,Arial,sans-serif`;const h=Math.round(fs*1.9);
+  g.fillStyle='rgba(0,0,0,.72)';g.fillRect(0,cv.height-h,cv.width,h);g.fillStyle='#ffe14d';g.textBaseline='middle';g.fillText(txt,Math.round(fs*.6),cv.height-h/2,cv.width-fs*1.2);
+  return cv;
+}
+const fresh=f=>isB()||!f.lastModified||Date.now()-f.lastModified<=15*60e3;
 function ticketForm(t,preset){
   const T=techs();
   const e=t||Object.assign({tech_id:isB()?(ftech||T[0]?.id):ME.id,date:iso(today()),category:'Carburant',montant:'',litres:'',station:'',immat:'',km:'',path:'',bon_id:null},preset||{});
   const ro=t&&!isB();
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${t?'Ticket':'Scanner un ticket'}</h2>${e.bon_id&&bonNum(e.bon_id)?`<p class="note" style="margin-top:0">Lié au bon N° ${bonNum(e.bon_id)}</p>`:''}
   ${t?(e.path?`<img src="${esc(purl('tickets',e.path))}" alt="Ticket" style="max-width:100%;max-height:60vh;display:block;margin:0 auto 12px">`:''):scanUI('Prendre la photo du ticket')}
+  ${t&&cptOf(e)?`<p class="f" style="margin:0 0 4px">Photo du compteur</p><img src="${esc(purl('tickets',cptOf(e)))}" alt="Compteur kilométrique" style="max-width:100%;max-height:50vh;display:block;margin:0 auto 12px">`:t&&isFuel(e)&&!e.km?'<p class="mailko">Pas de photo du compteur pour ce ticket.</p>':''}
   <form id="tkf" class="grid pen"><fieldset ${ro?'disabled':''} style="display:contents">
    <label class="f">Technicien<select id="tt" ${isB()?'':'disabled'}>${(isB()?T:[ME]).map(x=>`<option value="${x.id}" ${x.id===e.tech_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
    <label class="f">Type de dépense<select id="tc">${CATS.map(c=>`<option ${c===(e.category||'Carburant')?'selected':''}>${c}</option>`).join('')}</select></label>
@@ -767,22 +778,32 @@ function ticketForm(t,preset){
    <label class="f fuel">Litres<input id="tl" inputmode="decimal" value="${esc(e.litres||'')}"></label>
    <label class="f">Magasin / station<input id="ts" value="${esc(e.station)}" maxlength="60"></label>
    <label class="f fuel">Immatriculation<input id="ti" value="${esc(e.immat)}" maxlength="12"></label>
-   <label class="f fuel">Kilométrage compteur<input id="tk" inputmode="numeric" value="${esc(e.km)}"></label></fieldset>
+   ${t?(e.km&&!cptOf(e)?`<label class="f fuel">Kilométrage noté (ancien ticket)<input value="${esc(e.km)}" disabled></label>`:''):`<div class="f fuel cptf"><span>Photo du compteur kilométrique <b>(obligatoire)</b></span><label class="btn-y cptb">📷 Photographier le compteur<input type="file" id="tcf" accept="image/*" capture="environment" hidden></label><span class="note">Prenez la photo maintenant, compteur bien lisible. Une ancienne photo n'est pas acceptée.</span><div id="tcp" class="tcp"></div></div>`}</fieldset>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${t&&isB()?`<button type="button" class="btn-r" data-dtk="${t.id}">Supprimer</button>`:'<span></span>'}${ro?'':'<button class="btn-k" type="submit">Enregistrer</button>'}</div>
   </form>`);
   const sync=()=>{const f=$('tc').value==='Carburant';document.querySelectorAll('#tkf .fuel').forEach(x=>x.style.display=f?'':'none');$('tl').required=f};
   $('tc').onchange=sync;sync();
-  if(!t)bindScan();
+  if(!t){bindScan();const orig=$('tf').onchange;$('tf').onchange=ev=>{const f=ev.target.files[0];if(f&&!fresh(f)){ev.target.value='';toast('Cette photo est ancienne : prenez le ticket en photo maintenant.');return}tkAt=new Date();return orig(ev)}}
+  let cpt=null,tkAt=null,cptAt=null;
+  if(!t)$('tcf').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;
+    // anti-triche : la photo doit venir d'être prise (pas une vieille photo de la galerie)
+    if(!fresh(f)){cpt=null;$('tcp').innerHTML='';toast('Cette photo est ancienne : prenez le compteur en photo maintenant.');return}
+    try{const im=await loadImg(f);cptAt=new Date();const cv=stamp(toCanvas(im,1600,0),cptAt,tname($('tt').value)||ME.name,'Compteur');cpt=await blobOf(cv,.8);$('tcp').innerHTML=`<img src="${URL.createObjectURL(cpt)}" alt="Compteur">`;$('tcp').insertAdjacentHTML('beforeend','<span class="ok">✓ Photo du compteur prise</span>')}catch(er){toast("Impossible de lire cette image.")}};
   $('tkf').onsubmit=ev=>{ev.preventDefault();
     if(!t&&!scanSrc){toast("Prenez d'abord la photo du ticket.");return}
+    if(!t&&$('tc').value==='Carburant'&&!cpt){toast('Prenez aussi la photo du compteur kilométrique.');$('tcf').closest('label').scrollIntoView({block:'center'});return}
     busy(ev.submitter,async()=>{
       const f=$('tc').value==='Carburant';
-      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',km:f?$('tk').value.trim():''};
+      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():''};
       if(t){await must(sb.from('tickets').update(row).eq('id',t.id))}
-      else{const blob=await blobOf($('scv'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
+      else{const blob=await blobOf(stamp($('scv'),tkAt||new Date(),tname(row.tech_id)||ME.name,'Ticket'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
         row.path=path;row.bon_id=e.bon_id||null;URLS['tickets/'+path]=URL.createObjectURL(blob);
-        const ins=await must(sb.from('tickets').insert(row).select('id').single());
+        if(f&&cpt){const cp=row.tech_id+'/'+rid()+'-compteur.jpg';const r2=await sb.storage.from('tickets').upload(cp,cpt,{contentType:'image/jpeg'});if(r2.error)throw r2.error;row.compteur=cp;URLS['tickets/'+cp]=URL.createObjectURL(cpt)}
+        let ins;try{ins=await must(sb.from('tickets').insert(row).select('id').single())}
+        catch(er){if(!row.compteur||!/compteur/.test(er.message||''))throw er;
+          // colonne pas encore créée dans Supabase : on garde la photo du compteur dans le champ km
+          const r3={...row,km:'photo:'+row.compteur};delete r3.compteur;ins=await must(sb.from('tickets').insert(r3).select('id').single())}
         mailIt({ticket_id:ins.id}).then(r=>toast('Ticket envoyé par mail à '+r.to)).catch(er=>toast('Ticket enregistré, mail non envoyé : '+er.message))}
       if(V!=='bon')month=row.date.slice(0,7);close();await refreshTickets();render();toast('Ticket enregistré');
     });
@@ -795,13 +816,14 @@ const dayLongF=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',mon
 const sentDay=b=>b.sent_at?iso(new Date(b.sent_at)):b.date;
 const sentBons=()=>BN.filter(b=>b.status!=='brouillon');
 const tkSum=l=>l.reduce((s,t)=>s+num(t.montant),0);
+const cptOf=t=>t.compteur||(String(t.km||'').startsWith('photo:')?t.km.slice(6):'');
 const bonNum=id=>{const b=bon(id);return b?nb(b.num):''};
 let eqDay=iso(today()),tDay=null;
 function bonRow(b){
   return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([kname(b.kind),isFact(b)?b.mat.design:'',b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${money(b)}</span></button>`;
 }
 function tkCard(t){
-  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
+  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${eur(num(t.montant))}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
 }
 function vEquipe(){
   const t=today();const days=[];const e0=parse(eqDay)<addD(t,-6)?addD(parse(eqDay),6):t;for(let i=-13;i<=0;i++)days.push(addD(e0,i));
@@ -1515,7 +1537,7 @@ document.addEventListener('click',e=>{
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
-  if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk)||BT.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&tk.path)await sb.storage.from('tickets').remove([tk.path]);close();await refreshTickets();render();toast('Ticket supprimé')});
+  if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk)||BT.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&(tk.path||cptOf(tk)))await sb.storage.from('tickets').remove([tk.path,cptOf(tk)].filter(Boolean));close();await refreshTickets();render();toast('Ticket supprimé')});
   if(d.zoom)return zoom(purl('photos',d.zoom));
   if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}

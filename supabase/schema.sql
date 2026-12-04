@@ -419,3 +419,6 @@ create policy "heures_update" on public.heures for update to authenticated
 drop policy if exists "heures_delete" on public.heures;
 create policy "heures_delete" on public.heures for delete to authenticated
   using ((select private.is_bureau()));
+
+-- Photo du compteur kilométrique, obligatoire pour les tickets de carburant (anti-triche : plus de kilométrage tapé à la main)
+alter table public.tickets add column if not exists compteur text not null default '';
