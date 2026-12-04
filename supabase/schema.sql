@@ -112,6 +112,10 @@ create table if not exists public.clients (
   carte text not null default '',
   created_at timestamptz not null default now()
 );
+alter table public.clients add column if not exists email text not null default '';
+alter table public.clients add column if not exists siret text not null default '';
+alter table public.clients add column if not exists code text not null default '';
+alter table public.clients add column if not exists note text not null default '';
 
 -- ---------- Interventions (le programme) ----------
 create table if not exists public.jobs (

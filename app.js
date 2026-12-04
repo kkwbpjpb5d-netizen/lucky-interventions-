@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261204.2040';
+const APPV='20261204.2130';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -40,6 +40,9 @@ let V='prog',cur=null,day=iso(today()),month=iso(today()).slice(0,7),q='',ftech=
 const URLS={};
 const isB=()=>ME&&ME.role==='bureau';
 const client=id=>CL.find(c=>c.id===id);
+const fold=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const cliHay=c=>fold([c.rs,c.ville,c.cp,c.adresse,c.contact,c.tel,c.tel&&c.tel.replace(/\s/g,''),c.email,c.code].join(' '));
+function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w.length)return [];const r=[];for(const c of CL){const h=cliHay(c);if(w.every(x=>h.includes(x))){r.push(c);if(r.length>=n)break}}return r}
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
@@ -302,7 +305,8 @@ const CB=(path,val,cur,label)=>`<label class="cbx"><input type="checkbox" data-t
 const SIG=(key,hint)=>`<div class="psig"><div class="sigbox"><canvas data-sig="${key}"></canvas><span>${hint||'Signer ici avec le doigt'}</span></div><button type="button" class="sclr" data-csig="${key}">Effacer</button></div>`;
 const SIDE=t=>`<div class="pside">${t.split('').map(c=>`<b>${c}</b>`).join('')}</div>`;
 function paperTools(b){
-  return `<div class="ptools"><label class="f">Remplir avec un client de la base<select data-act-change="pickclient"><option value="">—</option>${CL.map(c=>`<option value="${c.id}" ${c.id===b.client_id?'selected':''}>${esc(c.rs)}</option>`).join('')}</select></label>${techBox(b)}</div>`;
+  const cc=client(b.client_id);
+  return `<div class="ptools"><div class="csearch"><label class="f" for="cq">Client déjà venu ? Tapez son nom, sa ville ou son téléphone : la fiche se remplit toute seule</label><input type="search" id="cq" autocomplete="off" placeholder="🔎 Ex. : Kohola, Colmar, 06 62…" aria-controls="cres"><div id="cres" class="cres" role="listbox"></div>${cc?`<p class="note" style="margin:4px 0 0">Fiche client liée : <b>${esc(cc.rs)}</b>${cc.ville?' · '+esc(cc.ville):''}</p>`:''}</div>${techBox(b)}</div>`;
 }
 function paperFact(b){
   const M=b.kind==='metro',c=calc(b),hide=l=>l.code&&!isB();
@@ -515,6 +519,9 @@ async function send(btn){
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
+  // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
+  if(!b.client_id&&b.cli.rs.trim()){try{const ex=CL.find(c=>fold(c.rs)===fold(b.cli.rs.trim())&&(!b.cli.ville||!c.ville||fold(c.ville)===fold(b.cli.ville)));
+    if(ex)b.client_id=ex.id;else{const c=await must(sb.from('clients').insert(Object.assign(pickRow(pick(b.cli)),{rs:b.cli.rs.trim()})).select().single());CL.push(c);CL.sort((x,y)=>x.rs.localeCompare(y.rs,'fr'));b.client_id=c.id}touchBon()}catch(e){}}
   await setStatus(b,'envoye',btn);
   if(b.status==='envoye')open(`<h2>${kname(b.kind)} N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
   <div id="mailst"></div>
@@ -538,7 +545,7 @@ function vBons(){
 /* ========= Clients ========= */
 function vClients(){
   let list=[...CL];
-  if(q)list=list.filter(c=>(c.rs+' '+c.ville+' '+c.contact+' '+c.tel).toLowerCase().includes(q));
+  if(q)list=cliFind(q,1e9);
   return `<div class="head"><div><h1>Clients</h1><p>${CL.length} client${CL.length>1?'s':''} recensé${CL.length>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
   <input type="search" id="q" placeholder="Rechercher un client, une ville, un téléphone…" value="${esc(q)}" style="max-width:420px;margin-bottom:12px">
   <div class="scroll"><table class="tbl stack"><thead><tr><th>Raison sociale</th><th>Ville</th><th>Contact</th><th>Téléphone</th><th class="num">Bons</th></tr></thead><tbody>
@@ -552,7 +559,7 @@ function vClient(){
   const G=(l,k,o={})=>`<label class="f">${l}<input data-cf="${k}" value="${esc(c[k])}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="120"></label>`;
   return `<div class="head"><div><button type="button" data-go="clients" style="margin-bottom:8px">← Clients</button><h1>${esc(c.rs)}</h1><p>${esc([c.adresse,c.cp,c.ville].filter(Boolean).join(', ')||'Adresse à compléter')}</p></div>
   <div class="row"><span class="sv" id="sv"></span>${isB()?`<button type="button" class="btn-y" data-act="jobforclient">+ Intervention</button>`:''}</div></div>
-  <div class="sheetf"><div class="side">FICHE</div><div class="sec pen"><div class="grid">${G('Raison sociale','rs')}${G('Personne à contacter','contact')}${G('Adresse','adresse')}${G('Ville','ville')}${G('Code postal','cp',{im:'numeric'})}${G('Téléphone','tel',{type:'tel'})}${G('Entrepôt de rattachement','entrepot')}${G("N° carte d'achat",'carte')}</div><p class="note">Modifications enregistrées automatiquement.</p></div></div>
+  <div class="sheetf"><div class="side">FICHE</div><div class="sec pen"><div class="grid">${G('Raison sociale','rs')}${G('Personne à contacter','contact')}${G('Adresse','adresse')}${G('Ville','ville')}${G('Code postal','cp',{im:'numeric'})}${G('Téléphone','tel',{type:'tel'})}${G('Entrepôt de rattachement','entrepot')}${G("N° carte d'achat",'carte')}${G('Email','email',{type:'email'})}${G('SIRET','siret')}${G('N° client (logiciel)','code')}${G('Notes','note')}</div>${c.tel||c.email?`<div class="row" style="margin-top:10px">${c.tel?c.tel.split('/').map(x=>`<a class="btn-k btnl" href="tel:${esc(x.replace(/\s/g,''))}">📞 ${esc(x.trim())}</a>`).join(''):''}${c.email?`<a class="btnl" href="mailto:${esc(c.email.split(',')[0].trim())}">✉️ Email</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://maps.apple.com/?q=${encodeURIComponent([c.adresse,c.cp,c.ville].join(' '))}">📍 Itinéraire</a>`:''}</div>`:''}<p class="note">Modifications enregistrées automatiquement.</p></div></div>
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Photo chez le client<input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label></div></div></div>
   <div class="sheetf"><div class="side">HISTORIQUE</div><div class="sec scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Appareil</th><th>Technicien</th><th>État</th><th class="num">TTC</th></tr></thead><tbody>
@@ -964,6 +971,7 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
+  if(d.pickcli){const b=bon(cur);const c=client(d.pickcli);if(!b||!c||locked(b))return;b.client_id=c.id;b.cli=pick(c);touchBon();render();toast('Fiche de '+c.rs+' remplie');return}
   if(d.pick){addFromCat(d.pick);return render()}
   if(d.cat)return catForm(catOf(d.cat));
   if(d.dcat){if(!confirm('Supprimer cet article du catalogue ?'))return;return busy(t,async()=>{await must(sb.from('catalogue').delete().eq('code',d.dcat));close();await loadCat();render()})}
@@ -1009,9 +1017,10 @@ m.addEventListener('input',e=>{
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
   if(d.tog){const b=bon(cur);if(!b||locked(b))return;setPath(b,d.tog,t.checked?d.v:'');if(d.tog==='kind')return;touchBon();return render()}
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
+  if(t.id==='cq'){const r=cliFind(t.value);$('cres').innerHTML=t.value.trim()?(r.map(c=>`<button type="button" role="option" data-pickcli="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')||'<p class="note" style="margin:6px 0">Aucun client trouvé : remplissez la fiche à la main, elle sera ajoutée à la base à l\'envoi.</p>'):'';return}
   if(t.id==='q'){q=t.value.trim().toLowerCase();const pos=t.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}
 });
-function pickRow(c){return {rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,contact:c.contact,tel:c.tel,entrepot:c.entrepot,carte:c.carte}}
+function pickRow(c){const r={rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,contact:c.contact,tel:c.tel,entrepot:c.entrepot,carte:c.carte};for(const k of ['email','siret','code','note'])if(k in c)r[k]=c[k];return r}
 m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
