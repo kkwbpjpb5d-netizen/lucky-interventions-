@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0230';
+const APPV='20261205.0300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -126,7 +126,7 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 const VIEWS=[['prog','Programme'],['bons','Bons'],['clients','Clients'],['frais','Dépenses']];
 function chrome(){
   const v=V==='bon'?'bons':V==='pf'?'pfs':V==='client'?'clients':V==='tech'?'equipe':V==='reglages'||V==='catalogue'?'':V;
-  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1]]:VIEWS;
+  const list=isB()?[['equipe','Équipe'],['plan','Créer un programme','+ Prog.'],...VIEWS,['pfs','Préfacturation','',1],['compta','Rentabilité','',1]]:VIEWS;
   const btns=list.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
   const blist=list.filter(x=>!x[3]);
   const bbtns=blist.map(([k,l,sh])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${sh||l}</button>`).join('');
@@ -143,6 +143,7 @@ async function go(v,id){
     if(v==='tech'){ftech=id;tDay=null;await loadTickets()}
     if(v==='bon'){await loadPhotos({bon:id});await loadBonTickets(id)}
     if(v==='client')await loadPhotos({client:id});
+    if(v==='compta'){render();await loadR()}
   }catch(e){toast(errMsg(e))}
   render();window.scrollTo(0,0);
 }
@@ -156,11 +157,12 @@ function render(){
   if(!ME)return;
   chrome();
   const m=$('main');
-  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():'';
+  m.innerHTML=V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():'';
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
   if(V==='frais'||V==='tech')drawCum();
+  if(V==='compta')drawR();else{rRO.forEach(o=>o.disconnect());rRO=[]}
   document.querySelectorAll('.days').forEach(el=>{const b=el.querySelector('[aria-pressed=true]');if(b)el.scrollLeft=b.offsetLeft-el.offsetLeft-(el.clientWidth-b.offsetWidth)/2});
   if(V==='prog'){const a=m.querySelector('.days [aria-pressed=true]');if(a)a.scrollIntoView({inline:'center',block:'nearest'})}
 }
@@ -786,7 +788,7 @@ function vEquipe(){
      <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
-  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div></div>
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row"><button type="button" class="btn-y" data-go="compta">📈 Rentabilité</button></div></div>
   <div class="days" role="group" aria-label="Jour">${strip}</div>
   <div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>
   <h2 style="margin-top:24px">À traiter <small class="note">${todo.length} rapport${todo.length>1?'s':''} envoyé${todo.length>1?'s':''} par l'équipe</small></h2>
@@ -1198,8 +1200,166 @@ function pfPrint(b){
 
 /* ========= Événements ========= */
 const m=$('main');
+/* ========= Rentabilité (bureau) : ce qui rentre, ce qui sort ========= */
+// Recettes = montant HT des rapports envoyés (préfacture si elle existe, sinon calcul automatique) ; dépenses = tickets scannés (TTC)
+const RG={semaine:['Semaine','12 dernières semaines'],mois:['Mois','12 derniers mois'],annee:['Année','5 dernières années']};
+let RS={g:'mois',ref:iso(today()),end:iso(today()),who:'all',tab:{}},RD=null,rRO=[];
+const wkStart=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-((x.getDay()+6)%7))};
+function rPer(g,ref){
+  const d=typeof ref==='string'?parse(ref):ref;
+  if(g==='semaine'){const f=wkStart(d);return {g,from:f,to:addD(f,7)}}
+  if(g==='mois')return {g,from:new Date(d.getFullYear(),d.getMonth(),1),to:new Date(d.getFullYear(),d.getMonth()+1,1)};
+  return {g,from:new Date(d.getFullYear(),0,1),to:new Date(d.getFullYear()+1,0,1)};
+}
+const rShift=(P,n)=>rPer(P.g,P.g==='semaine'?addD(P.from,7*n):P.g==='mois'?new Date(P.from.getFullYear(),P.from.getMonth()+n,1):new Date(P.from.getFullYear()+n,0,1));
+const rTrend=()=>{const P=rPer(RS.g,RS.end),n=RS.g==='annee'?5:12;return Array.from({length:n},(_,i)=>rShift(P,i-n+1))};
+const shF=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short'}),mF=new Intl.DateTimeFormat('fr-FR',{month:'short'});
+const wkNum=d=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)};
+function rLabel(P,short){
+  if(P.g==='semaine')return short?'S'+wkNum(P.from):`Semaine ${wkNum(P.from)} · du ${shF.format(P.from)} au ${shF.format(addD(P.to,-1))} ${addD(P.to,-1).getFullYear()}`;
+  if(P.g==='mois')return short?cap(mF.format(P.from)).replace('.',''):cap(monF.format(P.from));
+  return String(P.from.getFullYear());
+}
+async function pageAll(mk){let out=[];for(let i=0;;i+=1000){const d=await must(mk().range(i,i+999));out=out.concat(d);if(d.length<1000)return out}}
+const RSEL='id,num,tech_id,client_id,status,kind:data->>kind,date:data->>date,lignes:data->lignes,diag:data->>diag,horsZone:data->horsZone,km:data->>km,temps:data->>temps,taux:data->>taux,design:data->mat->>design,produits:data->liv->produits,fourniture:data->liv->>fourniture,rs:data->cli->>rs';
+function liteBon(r){
+  if(r.data)return fromRow(r);
+  return fromRow({...r,data:{kind:r.kind||'lucky',date:r.date||'',lignes:Array.isArray(r.lignes)?r.lignes:[],diag:r.diag||'',horsZone:r.horsZone===true,km:r.km||'',temps:r.temps||'',taux:r.taux||'',mat:{design:r.design||''},liv:{produits:Array.isArray(r.produits)?r.produits:[],fourniture:r.fourniture||''},cli:{rs:r.rs||''}}});
+}
+function bonCA(b){
+  const p=PF[b.id];if(p&&!p._new)return pfTot(p.data).ht;
+  if(!PFK.includes(b.kind))return 0;
+  return pfTot({lines:pfGen(b),acompte:0}).ht;
+}
+async function loadR(){
+  const T=rTrend(),from=iso(T[0].from),to=iso(T[T.length-1].to);
+  const [bn,tk]=await Promise.all([
+    pageAll(()=>sb.from('bons').select(RSEL).neq('status','brouillon').gte('data->>date',from).lt('data->>date',to).order('num')),
+    pageAll(()=>sb.from('tickets').select('id,tech_id,date,montant,category').gte('date',from).lt('date',to).order('date')),
+    loadPF()]);
+  RD={from,to,bons:bn.map(liteBon).map(b=>(b._ca=bonCA(b),b)),tk,at:new Date()};
+}
+// change la période affichée ; la fenêtre d'évolution suit si on sort de ses bornes
+async function rGo(ref,g){
+  if(g){RS.g=g;RS.end=iso(today())}RS.ref=ref;
+  const T=rTrend(),P=rPer(RS.g,ref);if(P.from<T[0].from||P.from>=T[T.length-1].to)RS.end=ref;
+  const T2=rTrend();if(!RD||iso(T2[0].from)<RD.from||iso(T2[T2.length-1].to)>RD.to)await loadR();
+  render();
+}
+// qui : un technicien ou toute l'équipe ; les rapports faits par le bureau vont dans « Bureau / non attribué »
+const rKey=id=>techs().some(p=>p.id===id)?id:'_';
+const rIn=(P,s)=>s>=iso(P.from)&&s<iso(P.to);
+function rAgg(P,who){
+  const bs=RD.bons.filter(b=>rIn(P,b.date)&&(who==='all'||rKey(b.tech_id)===who));
+  const tk=RD.tk.filter(t=>rIn(P,t.date)&&(who==='all'||rKey(t.tech_id)===who));
+  const rec=bs.reduce((s,b)=>s+b._ca,0),dep=tkSum(tk),days=new Set(bs.map(b=>b.date)).size;
+  return {bs,tk,rec,dep,res:rec-dep,n:bs.length,days,perDay:days?rec/days:0};
+}
+function rBuckets(P){
+  if(P.g==='annee')return Array.from({length:12},(_,i)=>{const f=new Date(P.from.getFullYear(),i,1);return {g:'mois',from:f,to:new Date(f.getFullYear(),i+1,1)}});
+  const out=[];for(let d=new Date(P.from);d<P.to;d=addD(d,1))out.push({g:'jour',from:d,to:addD(d,1)});return out;
+}
+const bLabel=(B,short)=>B.g==='jour'?(short?String(B.from.getDate()):cap(dayLongF.format(B.from))):rLabel(B,short);
+const pct=(a,b)=>b?Math.round((a-b)/Math.abs(b)*100):null;
+function delta(a,b,good=1){
+  const p=pct(a,b);if(p===null)return '<small class="dl">—</small>';
+  const up=p>=0,ok=up===(good>0);
+  return `<small class="dl ${p===0?'':ok?'ok':'ko'}">${p===0?'=':up?'▲':'▼'} ${Math.abs(p)} %</small>`;
+}
+function vCompta(){
+  if(!isB())return '<p>Réservé au bureau.</p>';
+  const P=rPer(RS.g,RS.ref),PP=rShift(P,-1),T=techs();
+  const chips=[['all',"Toute l'équipe"],...T.map(p=>[p.id,p.name])];
+  const head=`<div class="head"><div><h1>Rentabilité</h1><p>Ce qui rentre (rapports envoyés, montants HT) et ce qui sort (tickets scannés, TTC), par technicien et pour toute l'équipe.${RD?` Mis à jour à ${RD.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:''}</p></div>
+   <div class="row"><button type="button" data-act="refresh" title="Recharger les chiffres">↻ Actualiser</button></div></div>
+  <div class="rbar"><div class="seg" role="group" aria-label="Période">${Object.entries(RG).map(([k,[l]])=>`<button type="button" data-rg="${k}" aria-pressed="${RS.g===k}">${l}</button>`).join('')}</div>
+   <div class="rnav"><button type="button" data-rnav="-1" aria-label="Période précédente">←</button><b>${esc(rLabel(P))}</b><button type="button" data-rnav="1" aria-label="Période suivante" ${P.to>today()?'disabled':''}>→</button>${rIn(P,iso(today()))?'':'<button type="button" data-rnav="0">Aujourd\'hui</button>'}</div></div>
+  <div class="rchips" role="group" aria-label="Technicien">${chips.map(([k,l])=>`<button type="button" data-rwho="${k}" aria-pressed="${RS.who===k}">${esc(l)}</button>`).join('')}</div>`;
+  if(!RD)return head+'<p class="note">Chargement des chiffres…</p>';
+  const A=rAgg(P,RS.who),live=rIn(P,iso(today()));
+  // période en cours : on compare au même moment de la période précédente (ex. du 1er au 4 du mois dernier)
+  const PPc=live?{...PP,to:(()=>{const e=addD(today(),1),o=e-P.from;const x=new Date(PP.from.getTime()+o);return x>PP.to?PP.to:x})()}:PP;
+  const B=rAgg(PPc,RS.who);
+  const per=live?{semaine:'le même moment de la semaine précédente',mois:'la même période du mois précédent (du 1er au '+today().getDate()+')',annee:"la même période de l'année précédente"}[RS.g]:{semaine:'la semaine précédente',mois:'le mois précédent',annee:"l'année précédente"}[RS.g];
+  const tile=(l,v,d,cls='')=>`<div class="kpi ${cls}"><span>${l}</span><b>${v}</b>${d}</div>`;
+  const kpis=`<div class="kpis">${tile('Recettes HT',eur(A.rec),delta(A.rec,B.rec))}${tile('Dépenses (tickets TTC)',eur(A.dep),delta(A.dep,B.dep,-1))}${tile('Résultat',eur(A.res),delta(A.res,B.res),A.res<0?'neg':'pos')}${tile('Interventions',A.n,delta(A.n,B.n))}${tile('Recettes par jour travaillé',eur(A.perDay),`<small class="dl">${A.days} jour${A.days>1?'s':''} travaillé${A.days>1?'s':''}</small>`)}</div>
+   <p class="note" style="margin:-4px 0 14px">Flèches : comparaison avec ${per}.</p>`;
+  const rows=[...T.map(p=>[p.id,p.name]),['_','Bureau / non attribué']].map(([k,l])=>({k,l,...rAgg(P,k)})).filter(r=>r.k!=='_'||r.n||r.dep);
+  const mx=Math.max(1,...rows.map(r=>Math.max(r.rec,r.dep)));
+  const tot=rAgg(P,'all');
+  const ttab=`<div class="scroll"><table class="tbl stack rtab"><thead><tr><th>Technicien</th><th class="num">Interv.</th><th class="num">Jours</th><th class="num">Recettes HT</th><th class="num">Dépenses</th><th class="num">Résultat</th><th class="num">Recettes / jour</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr class="click" data-rwho="${r.k}" aria-current="${RS.who===r.k}"><td data-l="Technicien"><b>${esc(r.l)}</b><span class="rbars" aria-hidden="true"><i class="s1" style="width:${(r.rec/mx*100).toFixed(1)}%"></i><i class="s2" style="width:${(r.dep/mx*100).toFixed(1)}%"></i></span></td><td data-l="Interventions" class="num">${r.n}</td><td data-l="Jours travaillés" class="num">${r.days}</td><td data-l="Recettes HT" class="num">${eur(r.rec)}</td><td data-l="Dépenses" class="num">${eur(r.dep)}</td><td data-l="Résultat" class="num ${r.res<0?'neg':''}"><b>${eur(r.res)}</b></td><td data-l="Recettes / jour" class="num">${eur(r.perDay)}</td></tr>`).join('')}
+   </tbody><tfoot><tr><td data-l="Toute l'équipe">Toute l'équipe</td><td data-l="Interventions" class="num">${tot.n}</td><td data-l="Jours" class="num rx"></td><td data-l="Recettes HT" class="num">${eur(tot.rec)}</td><td data-l="Dépenses" class="num">${eur(tot.dep)}</td><td data-l="Résultat" class="num ${tot.res<0?'neg':''}">${eur(tot.res)}</td><td data-l="" class="num rx"></td></tr></tfoot></table></div>`;
+  const cats={};A.tk.forEach(t=>cats[t.category||'Autre']=(cats[t.category||'Autre']||0)+num(t.montant));
+  const cl=Object.entries(cats).sort((a,b)=>b[1]-a[1]),cm=Math.max(1,...cl.map(c=>c[1]));
+  const kinds={};A.bs.forEach(b=>{const k=kname(b.kind);kinds[k]=kinds[k]||{n:0,ca:0};kinds[k].n++;kinds[k].ca+=b._ca});
+  const kl=Object.entries(kinds).sort((a,b)=>b[1].ca-a[1].ca),km=Math.max(1,...kl.map(k=>k[1].ca));
+  const zero=A.bs.filter(b=>PFK.includes(b.kind)&&!b._ca).length;
+  const who=RS.who==='all'?"toute l'équipe":tname(RS.who);
+  const chart=(id,title,sub)=>`<section class="panel rchart"><div class="rch"><div><h2>${title}</h2><p class="note">${sub}</p></div><button type="button" class="lnk" data-rtab="${id}">${RS.tab[id]?'Voir le graphique':'Voir en tableau'}</button></div>
+   <div class="rleg"><span><i class="s1"></i>Recettes HT</span><span><i class="s2"></i>Dépenses</span><span><i class="s3 ln"></i>Résultat</span></div>
+   <div id="${id}" class="rplot${RS.tab[id]?' tab':''}"></div></section>`;
+  return head+kpis+`<div class="rgrid">
+   ${chart('rtrend','Évolution · '+RG[RS.g][1],`${esc(cap(who))} · touchez une barre pour afficher cette période`)}
+   ${chart('rdetail',RS.g==='annee'?'Mois par mois':'Jour par jour',esc(rLabel(P))+' · '+esc(who))}</div>
+  <h2 style="margin-top:22px">Par technicien <small class="note">${esc(rLabel(P))} · touchez une ligne pour filtrer</small></h2>${ttab}
+  <div class="rgrid" style="margin-top:22px">
+   <section class="panel"><h2>Où part l'argent <small class="note">${esc(who)}</small></h2>${cl.length?`<div class="hbars">${cl.map(([c,v])=>`<div><span>${esc(c)}</span><span class="hb"><i class="s2" style="width:${(v/cm*100).toFixed(1)}%"></i></span><b>${eur(v)}</b></div>`).join('')}</div>`:'<p class="note">Aucun ticket sur la période.</p>'}</section>
+   <section class="panel"><h2>D'où vient l'argent <small class="note">${esc(who)}</small></h2>${kl.length?`<div class="hbars">${kl.map(([k,v])=>`<div><span>${esc(k)} <small class="note">(${v.n})</small></span><span class="hb"><i class="s1" style="width:${(v.ca/km*100).toFixed(1)}%"></i></span><b>${eur(v.ca)}</b></div>`).join('')}</div>`:'<p class="note">Aucun rapport envoyé sur la période.</p>'}
+   ${zero?`<p class="mailko" style="margin-top:10px">${zero} rapport${zero>1?'s':''} sans montant (prix manquants) : complétez ${zero>1?'leurs':'sa'} préfacture${zero>1?'s':''} pour des chiffres justes. <button type="button" data-go="pfs">Préfacturation</button></p>`:''}</section></div>
+  <p class="note" style="margin-top:14px">Recettes : montant HT de la préfacture quand elle existe, sinon calculé depuis le rapport (tarifs et catalogue). Les PV de réception ne comptent pas. Dépenses : montants TTC des tickets scannés par les techniciens.</p>`;
+}
+function rSeries(id){
+  if(id==='rtrend')return rTrend().map(P=>({P,label:rLabel(P),short:rLabel(P,1),sel:rIn(P,iso(parse(RS.ref))),...rAgg(P,RS.who)}));
+  return rBuckets(rPer(RS.g,RS.ref)).map(P=>({P,label:bLabel(P),short:bLabel(P,1),fut:P.from>today(),...rAgg(P,RS.who)}));
+}
+function drawR(){
+  rRO.forEach(o=>o.disconnect());rRO=[];
+  ['rtrend','rdetail'].forEach(id=>{
+    const box=$(id);if(!box)return;const S_=rSeries(id);
+    if(RS.tab[id]){box.innerHTML=`<div class="scroll"><table class="tbl"><thead><tr><th>Période</th><th class="num">Recettes HT</th><th class="num">Dépenses</th><th class="num">Résultat</th><th class="num">Interv.</th></tr></thead><tbody>${S_.map(s=>`<tr${s.sel?' aria-current="true"':''}><td>${esc(s.label)}</td><td class="num">${eur(s.rec)}</td><td class="num">${eur(s.dep)}</td><td class="num ${s.res<0?'neg':''}">${eur(s.res)}</td><td class="num">${s.n}</td></tr>`).join('')}</tbody></table></div>`;return}
+    const draw=()=>{
+      const W=box.clientWidth,H=box.clientHeight;if(!W)return;
+      const L=W<500?44:60,Rm=8,T=14,Bm=26,iw=W-L-Rm,ih=H-T-Bm;
+      let hi=Math.max(10,...S_.map(s=>Math.max(s.rec,s.dep,s.res))),lo=Math.min(0,...S_.map(s=>s.res));
+      const span=(hi-lo)*1.1,step=[10,20,50,100,200,250,500,1000,2000,2500,5000,10000,20000,25000,50000,100000,200000,500000].find(s=>span/s<=5)||1e6;
+      hi=Math.ceil(hi*1.05/step)*step;lo=lo<0?Math.floor(lo*1.05/step)*step:0;
+      const Y=v=>T+ih-(v-lo)/(hi-lo)*ih,n=S_.length,cw=iw/n,X=i=>L+cw*i+cw/2;
+      const bw=Math.max(2,Math.min(18,(cw-6)/2-1));
+      const kfmt=v=>Math.abs(v)>=(W<500?1000:10000)?(v/1000).toLocaleString('fr-FR',{maximumFractionDigits:1})+' k€':v.toLocaleString('fr-FR')+' €';
+      let g='';
+      for(let v=lo;v<=hi+1e-9;v+=step)g+=`<line x1="${L}" x2="${W-Rm}" y1="${Y(v)}" y2="${Y(v)}" class="${v===0?'zl':'gl'}"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${kfmt(v)}</text>`;
+      const every=Math.ceil(n/Math.max(1,Math.floor(iw/(W<500?34:44))));
+      const si=S_.findIndex(s=>s.sel);
+      S_.forEach((s,i)=>{
+        if(s.sel)g+=`<rect x="${L+cw*i+1}" y="${T}" width="${cw-2}" height="${ih}" class="selb" rx="4"/>`;
+        if(s.sel||(i%every===0&&(si<0||Math.abs(i-si)>=every)))g+=`<text x="${X(i)}" y="${H-7}" text-anchor="middle" class="${s.sel?'sel':''}">${esc(s.short)}</text>`;
+      });
+      // barres arrondies en haut, posées sur la ligne zéro, 2 px d'écart entre recettes et dépenses
+      const bar=(x,v,c)=>{if(!v)return '';const y0=Y(0),y1=Y(v),h=Math.max(1,y0-y1),r=Math.min(4,bw/2,h);
+        return `<path class="${c}" d="M${x},${y0}V${y1+r}Q${x},${y1} ${x+r},${y1}H${x+bw-r}Q${x+bw},${y1} ${x+bw},${y1+r}V${y0}Z"/>`};
+      S_.forEach((s,i)=>{const c=X(i);g+=bar(c-bw-1,s.rec,'s1')+bar(c+1,s.dep,'s2')});
+      const past=S_.filter(s=>!s.fut);
+      g+=`<path class="rl" d="${past.map((s,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(s.res).toFixed(1)).join('')}"/>`;
+      past.forEach((s,i)=>g+=`<circle cx="${X(i)}" cy="${Y(s.res)}" r="${n>20?3:4}" class="rd"/>`);
+      g+=`<line class="hov" x1="0" x2="0" y1="${T}" y2="${T+ih}" visibility="hidden"/>`;
+      box.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="Recettes, dépenses et résultat">${g}</svg><div class="rtip" hidden></div>`;
+      const svg=box.querySelector('svg'),tip=box.querySelector('.rtip'),hl=box.querySelector('.hov');
+      const at=e=>{const r=svg.getBoundingClientRect();const i=Math.floor((e.clientX-r.left-L)/cw);return i>=0&&i<n?i:-1};
+      svg.addEventListener('pointermove',e=>{const i=at(e);if(i<0){tip.hidden=true;hl.setAttribute('visibility','hidden');return}
+        const s=S_[i];tip.innerHTML=`<b>${esc(s.label)}</b><span><i class="s1"></i>Recettes HT</span><span>${eur(s.rec)}</span><span><i class="s2"></i>Dépenses</span><span>${eur(s.dep)}</span><span><i class="s3 ln"></i>Résultat</span><span>${eur(s.res)}</span><span>Interventions</span><span>${s.n}</span>${id==='rtrend'&&!s.sel?'<em>Touchez pour afficher</em>':''}`;
+        tip.hidden=false;hl.setAttribute('x1',X(i));hl.setAttribute('x2',X(i));hl.setAttribute('visibility','visible');
+        const tw=tip.offsetWidth,x=X(i)+12+tw>W?X(i)-12-tw:X(i)+12;tip.style.left=Math.max(0,x)+'px';tip.style.top=T+'px'});
+      svg.addEventListener('pointerleave',()=>{tip.hidden=true;hl.setAttribute('visibility','hidden')});
+      if(id==='rtrend'){svg.style.cursor='pointer';svg.addEventListener('click',e=>{const i=at(e);if(i<0||S_[i].sel)return;rGo(iso(S_[i].P.from)).catch(e=>toast(errMsg(e)))})}
+    };
+    draw();const ro=new ResizeObserver(draw);ro.observe(box);rRO.push(ro);
+  });
+}
+// actualisation automatique toutes les minutes tant que l'onglet est ouvert
+setInterval(async()=>{if(V!=='compta'||document.visibilityState!=='visible'||!$('ov').hidden)return;try{await loadR();if(V==='compta')render()}catch(e){}},60000);
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf]');if(!t||t.disabled)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
@@ -1225,6 +1385,10 @@ document.addEventListener('click',e=>{
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
   if(d.pf)return go('pf',d.pf);
+  if(d.rg)return busy(t,()=>rGo(iso(today()),d.rg));
+  if(d.rnav){const n=+d.rnav;return busy(t,()=>rGo(n?iso(rShift(rPer(RS.g,RS.ref),n).from):iso(today())))}
+  if(d.rwho){RS.who=d.rwho;return render()}
+  if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.pfdel!==undefined){const b=bon(cur);pfDoc(b).lines.splice(+d.pfdel,1);pfSave(b);return render()}
   if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
@@ -1253,7 +1417,7 @@ document.addEventListener('click',e=>{
   if(a==='pfcsvall'){const bs=BN.filter(b=>PF[b.id]&&!PF[b.id]._new&&PF[b.id].status==='prete');if(!bs.length)return toast('Aucune préfacture « Prête » pour l\'instant');return dl(`Prefactures_${iso(today())}.csv`,pfCsv(bs),'text/csv')}
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout')return sb.auth.signOut();
-  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);render();toast('À jour')});
+  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}

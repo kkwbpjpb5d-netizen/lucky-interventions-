@@ -424,6 +424,40 @@ a.btnl.btn-k{background:var(--ink);color:var(--paper)}
 .pft{border-collapse:collapse;width:100%;min-width:760px}.pft th{font-size:12px;text-align:left;color:var(--mute);padding:4px}.pft td{padding:2px}.pft input,.pft select{min-height:38px;padding:6px}.pft td:first-child{min-width:110px}.pft td:nth-child(2){min-width:240px}.pft td:nth-child(3),.pft td:nth-child(5),.pft td:nth-child(6){width:90px}.pft td:nth-child(4){width:100px}.pft input.n{text-align:right}.pft input.warn{border-color:var(--red);background:light-dark(#fff2f1,#2a1513)}.pft td.num{white-space:nowrap;text-align:right;font-weight:600}.pft button{min-height:38px;padding:0 10px}
 .tag.pf-brouillon{background:var(--yelsoft)}.tag.pf-prete{background:light-dark(#d7f0e0,#1d3a28)}.tag.pf-exportee{background:var(--panel)}.tag.pf-none{background:var(--panel);color:var(--mute)}
 button.lnk{min-height:0;padding:0;border:0;background:none;color:var(--blue);text-decoration:underline;font:inherit}
+
+/* Rentabilité */
+main{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888)}
+.rbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 14px}
+.seg button+button{border-left:1px solid var(--rule)}
+.seg button[aria-pressed=true],.rchips button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rnav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rnav b{font-size:17px}.rnav button{min-height:40px}
+.rchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.rchips button{min-height:38px;border-radius:999px;padding:0 14px}
+.kpi .dl{display:block;font-size:13px;margin-top:4px;color:var(--mute)}.kpi .dl.ok{color:var(--green)}.kpi .dl.ko{color:var(--red)}
+.kpi.neg b{color:var(--red)}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+.rch{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.rch h2{margin:0}.rch p{margin:2px 0 0}
+.rleg{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:10px 0 4px}.rleg span,.rtip span{display:inline-flex;align-items:center;gap:6px}
+.rleg i,.rtip i{display:inline-block;width:12px;height:12px;border-radius:3px}.rleg i.ln,.rtip i.ln{height:3px;border-radius:2px}
+i.s1{background:var(--s1)}i.s2{background:var(--s2)}i.s3{background:var(--s3)}
+.rplot{position:relative;height:260px}.rplot.tab{height:auto}
+.rplot svg{position:absolute;inset:0;touch-action:pan-y}
+.rplot text{font:12px Inter,sans-serif;fill:var(--mute)}.rplot text.sel{fill:var(--ink);font-weight:700}
+.rplot .gl{stroke:var(--rule)}.rplot .zl{stroke:var(--mute)}
+.rplot path.s1{fill:var(--s1)}.rplot path.s2{fill:var(--s2)}
+.rplot .rl{fill:none;stroke:var(--s3);stroke-width:2;stroke-linejoin:round}
+.rplot .rd{fill:var(--s3);stroke:var(--paper);stroke-width:2}
+.rplot .selb{fill:var(--panel)}.rplot .hov{stroke:var(--mute);stroke-dasharray:3 3}
+.rtip{position:absolute;z-index:2;pointer-events:none;background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;font-size:13px;display:grid;grid-template-columns:auto auto;gap:3px 14px;box-shadow:0 4px 14px rgba(0,0,0,.15);min-width:190px}
+.rtip[hidden]{display:none}.rtip>span:nth-child(odd){justify-content:flex-end;font-variant-numeric:tabular-nums}.rtip b,.rtip em{grid-column:1/-1}.rtip em{color:var(--mute);font-size:12px}
+.rtab .rbars{display:block;margin-top:4px}.rtab .rbars i{display:block;height:5px;border-radius:0 3px 3px 0;margin-top:2px;min-width:1px}
+.rtab tr[aria-current=true] td{background:var(--yelsoft)}
+td.neg,td.neg b{color:var(--red)}
+.tbl tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+@media (max-width:700px){.rtab td.rx{display:none}.rtab td:first-child{display:block;text-align:left}.rtab td:first-child::before{display:none}.rtab tfoot td{border-top:0}.rtab tfoot tr{border-top:2px solid var(--ink)}}
+.hbars{display:grid;gap:8px}.hbars>div{display:grid;grid-template-columns:minmax(110px,38%) 1fr auto;gap:10px;align-items:center;font-size:14px}
+.hbars .hb{display:block}.hbars .hb i{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px}.hbars b{font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -436,8 +470,8 @@ button.lnk{min-height:0;padding:0;border:0;background:none;color:var(--blue);tex
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612050230"></script>
-<script src="supabase.js?v=202612050230"></script>
-<script src="app.js?v=202612050230"></script>
+<script src="config.js?v=202612050300"></script>
+<script src="supabase.js?v=202612050300"></script>
+<script src="app.js?v=202612050300"></script>
 </body>
 </html>
