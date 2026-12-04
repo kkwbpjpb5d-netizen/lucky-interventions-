@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.0010';
+const APPV='20261205.0040';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -30,7 +30,7 @@ const nb=n=>String(n).padStart(6,'0');
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -57,7 +57,7 @@ const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma
 const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
 const blankX=()=>({metro:{num:'',dossier:'',panne:''},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
-function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:''}}
+function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[]}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
 function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
@@ -416,6 +416,7 @@ function vBon(){
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${lk?'':paperTools(b)}
   ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):paperFact(b)}
+  ${ccBox(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
@@ -516,7 +517,7 @@ async function mailBon(b){
   const el=()=>$('mailst');
   if(el())el().innerHTML='<span class="note">Envoi du mail en cours…</span>';
   try{const r=await mailIt({bon_id:b.id});b.mailed_at=r.mailed_at;
-    if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)} avec le PDF, les photos et les tickets.</p>`;else toast('Mail envoyé à '+r.to);
+    if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)}${r.cc&&r.cc.length?' (copie : '+esc(r.cc.join(', '))+')':''} avec le PDF, les photos et les tickets.</p>`;else toast('Mail envoyé à '+r.to);
     if(V==='bon')render();return true}
   catch(e){if(el())el().innerHTML=`<p class="mailko">Le mail n'est pas parti : ${esc(e.message)}. Le bon est bien enregistré, vous pourrez renvoyer le mail depuis le bon.</p>`;else toast("Mail non envoyé : "+e.message);return false}
 }
@@ -943,6 +944,8 @@ function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
+  <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
+   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">ENTREPÔTS</div><div class="sec"><p style="margin:0 0 10px">Les entrepôts qui reçoivent le programme par mail (ex. Métro Mulhouse, Métro Colmar). Le nom doit correspondre à celui tapé dans « Créer un programme ».</p>
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
@@ -964,6 +967,17 @@ function plLoad(){if(PL)return PL;try{PL=JSON.parse(localStorage.getItem('lucky-
 function plSave(){try{localStorage.setItem('lucky-plan',JSON.stringify(PL))}catch(e){}}
 function plDates(){const P=plLoad();const out=[];for(let i=0;i<P.days;i++)out.push(iso(addD(parse(P.start),i)));return out}
 function plRows(dt){const P=plLoad();if(!P.rows[dt])P.rows[dt]=PLT.map(time=>({time,cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''}));return P.rows[dt]}
+const MAILRE=/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
+const mails=x=>String(x||'').split(/[;,\s]+/).map(e=>e.trim()).filter(e=>MAILRE.test(e));
+const COPIES=()=>S.copies&&typeof S.copies==='object'?S.copies:{};
+function ccBox(b){
+  const pre=mails(COPIES()[b.kind]);const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
+  return `<div class="sheetf"><div class="side">COPIE</div><div class="sec"><p style="margin:0 0 8px">Ce rapport part par mail à l'exploitation${S.email&&isB()?' ('+esc(S.email)+')':''}${pre.length||plus.length?', et en copie à :':'.'}</p>
+  ${pre.map(e=>`<label class="cbl"><input type="checkbox" data-ccoff="${esc(e)}" ${off.includes(e)?'':'checked'} ${can?'':'disabled'}> ${esc(e)} <span class="note">(copie ${esc(kname(b.kind))})</span></label>`).join('')}
+  ${plus.map((e,i)=>`<div class="cbl"><span>✉ ${esc(e)}</span>${can?`<button type="button" class="sclr" data-ccdel="${i}" aria-label="Retirer">✕</button>`:''}</div>`).join('')}
+  ${can?`<div class="inl" style="margin-top:6px"><input type="email" id="ccnew" placeholder="Ajouter un mail en copie" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div>`:''}
+  ${isB()&&!pre.length?`<p class="note" style="margin:6px 0 0">Astuce : réglez des copies automatiques pour chaque type de rapport dans Réglages → Copies.</p>`:''}</div></div>`;
+}
 const ENTS=()=>Array.isArray(S.entrepots)?S.entrepots:[];
 const entMail=n=>{const e=ENTS().find(x=>fold(x.nom)===fold(n));return e?e.email:''};
 const plCli=c=>c?`${esc(c.rs)}${c.ville?' · '+esc(c.ville):''}${c.code?` <span class="cc">${esc(c.code)}</span>`:''}`:'';
@@ -1074,6 +1088,7 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
+  if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
   if(d.pltech){const P=plLoad();P.tech=d.pltech;plSave();return render()}
   if(d.plpick){const [dt,i,cid]=d.plpick.split('|');const r=plRows(dt)[+i];const c=client(cid);r.client_id=cid;r.cq='';if(c&&!r.entrepot)r.entrepot=c.entrepot||'';plSave();render();return}
   if(d.pladd){const rows=plRows(d.pladd);const last=rows.at(-1)?.time||'08:00';const [h,mi]=last.split(':').map(Number);rows.push({time:pad(Math.min(23,(h||8)+2))+':'+pad(mi||0),cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''});plSave();return render()}
@@ -1089,6 +1104,7 @@ document.addEventListener('click',e=>{
   const a=d.act;if(!a)return;
   if(a==='close')return close();
   if(a==='plsend')return plSend(t);
+  if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout')return sb.auth.signOut();
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);render();toast('À jour')});
   if(a==='newjob')return jobForm();
@@ -1130,6 +1146,7 @@ m.addEventListener('input',e=>{
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
   if(d.pl){const [dt,i,f]=d.pl.split('|');plRows(dt)[+i][f]=t.value;plSave();return}
   if(d.plc){const [dt,i]=d.plc.split('|');const r=plRows(dt)[+i];r.cq=t.value;r.client_id='';t.closest('.plr').classList.remove('ok');plSave();plSug(d.plc);plBtn();return}
+  if(d.copy){S.copies={...COPIES(),[d.copy]:t.value};later('copies',async()=>{const {error}=await sb.from('settings').update({copies:COPIES()}).eq('id',1);if(error)toast(/copies/.test(error.message)?'Lancez le fichier SQL « copies » dans Supabase pour enregistrer les copies.':errMsg(error))});return}
   if(d.entf){const [i,f]=d.entf.split('|');ENTS()[+i][f]=t.value.trim();entSave();return}
   if(t.id==='cq'){const r=cliFind(t.value);$('cres').innerHTML=t.value.trim()?(r.map(c=>`<button type="button" role="option" data-pickcli="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')||'<p class="note" style="margin:6px 0">Aucun client trouvé : remplissez la fiche à la main, elle sera ajoutée à la base à l\'envoi.</p>'):'';return}
   if(t.id==='q'){q=t.value.trim().toLowerCase();const pos=t.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}
@@ -1138,6 +1155,7 @@ function pickRow(c){const r={rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,con
 m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
+  if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}
   if(t.id==='pldays'){plLoad().days=+t.value;plSave();return render()}
   if(t.id==='plnotify'||t.id==='plents'){plLoad()[t.id==='plnotify'?'notify':'ents']=t.checked;plSave();return}

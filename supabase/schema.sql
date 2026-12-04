@@ -362,3 +362,5 @@ create policy "catalogue_prix_bureau" on public.catalogue_prix for all to authen
 -- Entrepôts qui reçoivent le programme par mail : [{"nom":"Métro Mulhouse","email":"..."}]
 alter table public.settings add column if not exists entrepots jsonb not null default '[]'::jsonb;
 alter table public.jobs add column if not exists entrepot text not null default '';
+-- Copies automatiques des mails de rapports, par type : {"metro":"a@x.fr, b@y.fr", ...}
+alter table public.settings add column if not exists copies jsonb not null default '{}'::jsonb;

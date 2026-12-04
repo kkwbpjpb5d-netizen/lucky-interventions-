@@ -418,14 +418,14 @@ const mailHtml = (title: string, rows: [string, string][], note = '') => `<!doct
 ${note ? `<p style="font-size:13px;color:#555;margin:14px 0 0">${esc(note)}</p>` : ''}
 </div><p style="font-size:11px;color:#888;text-align:center">${esc(CO.name)} · envoyé automatiquement par l'application</p></div></body></html>`
 
-async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '') {
+async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '', cc: string[] = []) {
   const key = Deno.env.get('RESEND_API_KEY')
   if (!key) throw new Error("La clé d'envoi (RESEND_API_KEY) n'est pas configurée dans Supabase.")
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: to.split(/[;,]/).map((s) => s.trim()).filter(Boolean), subject, html, attachments, ...(replyTo ? { reply_to: replyTo.split(/[;,]/)[0].trim() } : {}) }),
+    body: JSON.stringify({ from, to: to.split(/[;,]/).map((s) => s.trim()).filter(Boolean), subject, html, attachments, ...(cc.length ? { cc } : {}), ...(replyTo ? { reply_to: replyTo.split(/[;,]/)[0].trim() } : {}) }),
   })
   const out = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error("Le service d'envoi a refusé le mail : " + (out?.message || r.status))
@@ -517,11 +517,18 @@ export default {
               tk?.length ? tk.length + ' ticket' + (tk.length > 1 ? 's' : '') + ' (' + eur(tkTotal) + ')' : ''].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
           const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro' }
-          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files)
+          // copies : celles réglées par le bureau pour ce type de rapport, moins celles décochées, plus celles ajoutées sur le bon
+          const MRE = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i
+          const split = (x: unknown) => String(x || '').split(/[;,\s]+/).map((e) => e.trim()).filter((e) => MRE.test(e))
+          const d: any = row.data || {}
+          const off = new Set((Array.isArray(d.ccOff) ? d.ccOff : []).map((e: string) => String(e).toLowerCase()))
+          const toL = new Set(split(to).map((e) => e.toLowerCase()))
+          const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
+          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files, '', cc)
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
           await ctx.supabaseAdmin.from('bons').update({ mailed_at: at }).eq('id', row.id)
-          return json({ ok: true, id, to, mailed_at: at })
+          return json({ ok: true, id, to, cc, mailed_at: at })
         }
 
         if (body.ticket_id) {
