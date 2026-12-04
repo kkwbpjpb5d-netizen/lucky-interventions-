@@ -306,7 +306,7 @@ const SIG=(key,hint)=>`<div class="psig"><div class="sigbox"><canvas data-sig="$
 const SIDE=t=>`<div class="pside">${t.split('').map(c=>`<b>${c}</b>`).join('')}</div>`;
 function paperTools(b){
   const cc=client(b.client_id);
-  return `<div class="ptools"><div class="csearch"><label class="f" for="cq">Client déjà venu ? Tapez son nom, sa ville ou son téléphone : la fiche se remplit toute seule</label><input type="search" id="cq" autocomplete="off" placeholder="🔎 Ex. : Kohola, Colmar, 06 62…" aria-controls="cres"><div id="cres" class="cres" role="listbox"></div>${cc?`<p class="note" style="margin:4px 0 0">Fiche client liée : <b>${esc(cc.rs)}</b>${cc.ville?' · '+esc(cc.ville):''}</p>`:''}</div>${techBox(b)}</div>`;
+  return `<div class="ptools"><div class="csearch"><label class="f" for="cq">Client déjà venu ? Tapez son nom, sa ville ou son téléphone : la fiche se remplit toute seule</label><input type="search" id="cq" autocomplete="off" placeholder="🔎 Nom du restaurant, ville ou téléphone" aria-controls="cres"><div id="cres" class="cres" role="listbox"></div>${cc?`<p class="note" style="margin:4px 0 0">Fiche client liée : <b>${esc(cc.rs)}</b>${cc.ville?' · '+esc(cc.ville):''}</p>`:''}</div>${techBox(b)}</div>`;
 }
 function paperFact(b){
   const M=b.kind==='metro',c=calc(b),hide=l=>l.code&&!isB();
