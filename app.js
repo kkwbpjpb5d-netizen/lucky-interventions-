@@ -2,8 +2,6 @@
 /* ========= Configuration ========= */
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
-const LOGIN=window.LUCKY_LOGIN||'';
-const loginEmail=n=>LOGIN.replace('{nom}',n.toLowerCase());
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
@@ -102,7 +100,8 @@ function chrome(){
   const v=V==='bon'?'bons':V==='client'?'clients':V==='reglages'?'':V;
   const btns=VIEWS.map(([k,l])=>`<button type="button" data-go="${k}" aria-current="${v===k}">${l}</button>`).join('');
   $('nav').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
-  $('bot').innerHTML=btns;
+  $('bot').innerHTML=btns+(isB()?`<button type="button" data-go="reglages" aria-current="${V==='reglages'}">Réglages</button>`:'');
+  $('bot').style.gridTemplateColumns=`repeat(${isB()?5:4},minmax(0,1fr))`;
   $('who').innerHTML=`<span class="me">${esc(ME.name)}${isB()?'':''}</span><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
@@ -133,17 +132,20 @@ async function busy(btn,fn){if(btn){btn.disabled=true}try{await fn()}catch(e){to
 /* ========= Connexion ========= */
 function vLogin(msg){
   $('nav').innerHTML='';$('bot').innerHTML='';$('who').innerHTML='';
-  $('main').innerHTML=`<form class="login" id="lf"><h1>Connexion</h1><p class="note" style="margin:6px 0 16px">Choisissez votre nom et entrez votre mot de passe.</p>
-   <label class="f">Nom<select id="ln">${[...NAMES,'Bureau'].map(n=>`<option ${localStorage.getItem('lucky-last')===n?'selected':''}>${n}</option>`).join('')}</select></label>
+  let last='';try{last=localStorage.getItem('lucky-email')||''}catch(x){}
+  $('main').innerHTML=`<form class="login" id="lf"><h1>Connexion</h1><p class="note" style="margin:6px 0 16px">Entrez votre adresse mail et votre mot de passe.</p>
+   <label class="f">Adresse mail<input id="le" type="email" autocomplete="username" inputmode="email" autocapitalize="off" value="${esc(last)}" required></label>
    <label class="f" style="margin-top:10px">Mot de passe<input id="lp" type="password" autocomplete="current-password" required></label>
    <p id="lerr" style="color:var(--red);min-height:1.4em;margin:8px 0">${esc(msg||'')}</p>
-   <button class="btn-k" type="submit" style="width:100%">Se connecter</button></form>`;
-  if(!SUPABASE_KEY||!LOGIN.includes('{nom}')){$('lerr').textContent="Configuration incomplète (config.js).";}
-  $('lf').onsubmit=async e=>{e.preventDefault();const n=$('ln').value;try{localStorage.setItem('lucky-last',n)}catch(x){}
+   <button class="btn-k" type="submit" style="width:100%">Se connecter</button>
+   <p class="note" style="margin:12px 0 0">Mot de passe oublié : demandez au bureau de le changer dans Supabase.</p></form>`;
+  if(!SUPABASE_KEY)$('lerr').textContent="Configuration incomplète (config.js).";
+  (last?$('lp'):$('le')).focus();
+  $('lf').onsubmit=async e=>{e.preventDefault();const em=$('le').value.trim().toLowerCase();try{localStorage.setItem('lucky-email',em)}catch(x){}
     const btn=e.submitter;btn.disabled=true;$('lerr').textContent='';
-    const {error}=await sb.auth.signInWithPassword({email:loginEmail(n),password:$('lp').value});
+    const {error}=await sb.auth.signInWithPassword({email:em,password:$('lp').value});
     btn.disabled=false;
-    if(error){$('lerr').textContent=/Invalid login/i.test(error.message)?'Nom ou mot de passe incorrect.':errMsg(error);return}
+    if(error){$('lerr').textContent=/Invalid login/i.test(error.message)?'Adresse ou mot de passe incorrect.':errMsg(error);return}
   };
 }
 async function start(session){
@@ -565,7 +567,9 @@ function vReglages(){
   <p class="note">Les montants de départ sont des exemples : mettez vos vrais tarifs.</p></div></div>
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
   <div class="grid">${techs().map(p=>`<label class="f">${esc(p.name)} (€ par mois)<input data-budget="${p.id}" value="${esc(p.budget??'')}" inputmode="decimal" placeholder="Pas de budget"></label>`).join('')||'<p class="note">Aucun technicien pour l\'instant.</p>'}</div>
-  <p class="note">Pour ajouter un technicien : Supabase → Authentication → Users → Add user, avec l'adresse ${esc(loginEmail('prenom'))}, en cochant « Auto Confirm User ».</p></div></div>`;
+  <h3 style="margin:22px 0 8px">Comptes de l'équipe</h3><p class="note" style="margin-top:0">Le prénom affiché dans l'application, et le rôle : un technicien ne voit que ses propres interventions, bons et dépenses ; le bureau voit tout.</p>
+  <div class="team">${[...PROF].sort((x,y)=>x.name.localeCompare(y.name,'fr')).map(p=>`<div class="tm"><input data-pname="${p.id}" value="${esc(p.name)}" aria-label="Prénom" maxlength="40"><select data-prole="${p.id}" ${p.id===ME.id?'disabled title="Vous ne pouvez pas changer votre propre rôle"':''} aria-label="Rôle"><option value="tech" ${p.role==='tech'?'selected':''}>Technicien</option><option value="bureau" ${p.role==='bureau'?'selected':''}>Bureau</option></select></div>`).join('')}</div>
+  <p class="note">Pour ajouter quelqu'un : Supabase → Authentication → Users → Add user, avec son adresse mail et un mot de passe, en cochant « Auto Confirm User ». Il apparaît ici à sa création ; corrigez son prénom si besoin.</p></div></div>`;
 }
 
 /* ========= Événements ========= */
@@ -619,6 +623,7 @@ m.addEventListener('input',e=>{
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
   if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));return}
   if(d.set){S[d.set]=d.set==='email'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
+  if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
   if(t.id==='q'){q=t.value.trim().toLowerCase();const pos=t.selectionStart;render();const n=$('q');n.focus();n.setSelectionRange(pos,pos)}
 });
@@ -627,6 +632,7 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(d.actChange==='pickclient'){const b=bon(cur);const c=client(t.value);if(c){b.client_id=c.id;b.cli=pick(c);touchBon();render()}return}
+  if(d.prole){const pr=PROF.find(x=>x.id===d.prole);if(pr.id===ME.id)return;return busy(null,async()=>{await must(sb.from('profiles').update({role:t.value}).eq('id',pr.id));pr.role=t.value;render();toast(pr.name+' : '+(t.value==='bureau'?'bureau':'technicien'))})}
   if(d.actChange==='tech'){const b=bon(cur);b.tech_id=t.value||null;touchBon();return render()}
   if(d.addph&&t.files.length)return addPhotos([...t.files],d.addph);
   if(d.b==='diag'||d.b==='horsZone')render();

@@ -1,8 +1,8 @@
 -- Lucky Interventions : base de données
 -- À coller une seule fois dans Supabase → SQL Editor → Run.
--- Comptes : un par personne, créés à la main dans Authentication → Users,
--- avec une vraie adresse et le prénom après un « + » : adresse+kevin@domaine.fr, adresse+bureau@domaine.fr.
--- (Une adresse sans « + », par exemple kevin@domaine.fr, marche aussi : le prénom est alors ce qui précède le @.)
+-- Comptes : un par personne, créés à la main dans Authentication → Users (adresse mail + mot de passe,
+-- « Auto Confirm User » coché). Le prénom est deviné depuis l'adresse et se corrige ensuite dans
+-- l'application (Réglages → Équipe). Pour désigner le compte du bureau, voir la toute fin de ce fichier.
 
 -- ---------- Schéma privé (fonctions non exposées par l'API) ----------
 create schema if not exists private;
@@ -30,6 +30,7 @@ begin
   if position('+' in local_part) > 0 then
     local_part := split_part(local_part, '+', 2);
   end if;
+  local_part := split_part(split_part(local_part, '.', 1), '_', 1);
   insert into public.profiles (id, name, role)
   values (
     new.id,
@@ -54,7 +55,7 @@ from auth.users u
 cross join lateral (
   select case when position('+' in lower(split_part(u.email, '@', 1))) > 0
               then split_part(lower(split_part(u.email, '@', 1)), '+', 2)
-              else lower(split_part(u.email, '@', 1)) end as n
+              else split_part(split_part(lower(split_part(u.email, '@', 1)), '.', 1), '_', 1) end as n
 ) x
 on conflict (id) do nothing;
 
@@ -306,3 +307,9 @@ create policy "tickets_files_insert" on storage.objects for insert to authentica
 drop policy if exists "tickets_files_delete" on storage.objects;
 create policy "tickets_files_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'tickets' and (select private.is_bureau()));
+
+-- ---------- Compte du bureau ----------
+-- Remplacez l'adresse ci-dessous par celle du compte du bureau, puis lancez ces deux lignes
+-- (seules, en les sélectionnant) une fois que ce compte existe dans Authentication → Users.
+-- update public.profiles set role = 'bureau', name = 'Bureau'
+-- where id = (select id from auth.users where email = 'ADRESSE-DU-BUREAU@exemple.fr');
