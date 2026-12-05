@@ -659,6 +659,75 @@ export default {
           const id = await sendMail(dest.join(','), `Rappel · facture ${D.numero || ''} · ${soc.nom || CO.name}`, html, [], to, to.split(/[;,]/).map((s) => s.trim()).filter(Boolean))
           return json({ ok: true, id, to: dest.join(', ') })
         }
+        if (body.pennylane || body.pennylane_test) {
+          // Pennylane : réservé au bureau ; la clé (PENNYLANE_API_KEY) reste dans les secrets de Supabase
+          const { data: me } = await sb.from('profiles').select('role').eq('id', ctx.userClaims?.id).maybeSingle()
+          if (me?.role !== 'bureau') return json({ error: 'Réservé au bureau.' }, 403)
+          const pk = Deno.env.get('PENNYLANE_API_KEY')
+          if (!pk) return json({ error: "La clé Pennylane (PENNYLANE_API_KEY) n'est pas encore dans les secrets de Supabase." }, 400)
+          const PL = 'https://app.pennylane.com/api/external/v2'
+          const pl = async (path: string, init: RequestInit = {}) => {
+            const r = await fetch(PL + path, { ...init, headers: { Authorization: `Bearer ${pk}`, Accept: 'application/json', 'Content-Type': 'application/json' } })
+            const t = await r.text(); let j: any = null; try { j = JSON.parse(t) } catch { /* texte brut */ }
+            if (!r.ok) {
+              const m = j ? (j.message || j.error || (Array.isArray(j.errors) ? j.errors.map((e: any) => e.message || JSON.stringify(e)).join(' ; ') : '') || JSON.stringify(j)) : t.slice(0, 300)
+              throw new Error(`Pennylane a répondu ${r.status} sur ${path.split('?')[0]} : ${m}`)
+            }
+            return j
+          }
+          if (body.pennylane_test) {
+            const j = await pl('/me')
+            return json({ ok: true, company: j?.company?.name || j?.company_name || '', user: j?.user?.email ? 'oui' : '' })
+          }
+          const R = body.pennylane
+          const { data: f, error: fe } = await sb.from('factures').select('*').eq('kind', String(R.kind || '')).eq('periode', String(R.periode || '')).eq('groupe', String(R.groupe || '')).maybeSingle()
+          if (fe) throw fe
+          if (!f) return json({ error: "Facture introuvable : enregistrez-la d'abord." }, 404)
+          const D: any = f.data || {}, B: any = D.buyer || {}
+          if (D.pennylane?.id && !R.force) return json({ error: 'Cette facture est déjà dans Pennylane.', pennylane: D.pennylane }, 409)
+          if (!String(B.rs || '').trim()) return json({ error: 'Le nom du client (bloc CLIENT) est vide.' }, 400)
+          const slug = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+          const ext = 'lucky-' + (String(B.siret || '').replace(/\s/g, '') || slug(String(B.rs)))
+          // client : retrouvé par sa référence, sinon créé
+          let cid: number | null = null
+          try {
+            const filter = encodeURIComponent(JSON.stringify([{ field: 'external_reference', operator: 'eq', value: ext }]))
+            const l = await pl('/customers?filter=' + filter)
+            const it = (l?.items || l?.data || [])[0]
+            if (it?.id) cid = it.id
+          } catch { /* recherche impossible : on crée le client */ }
+          if (!cid) {
+            const mails = String(B.email || '').split(/[;,\s]+/).filter((e: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e))
+            const siret = String(B.siret || '').replace(/\s/g, '')
+            const c = await pl('/company_customers', { method: 'POST', body: JSON.stringify({
+              name: String(B.rs).trim(),
+              billing_address: { address: B.adresse || '', postal_code: B.cp || '', city: B.ville || '', country_alpha2: 'FR' },
+              ...(mails.length ? { emails: mails } : {}),
+              ...(siret.length >= 9 ? { reg_no: siret.slice(0, 9) } : {}),
+              ...(B.tva ? { vat_number: String(B.tva).replace(/\s/g, '') } : {}),
+              external_reference: ext,
+            }) })
+            cid = c?.id
+          }
+          if (!cid) throw new Error("Pennylane n'a pas renvoyé de numéro de client.")
+          const VAT: Record<string, string> = { '20': 'FR_200', '10': 'FR_100', '5.5': 'FR_55', '2.1': 'FR_21', '0': 'exempt' }
+          const lines: any[] = []
+          for (const sct of D.sections || []) for (const l of sct.lines || []) {
+            if (!num(l.q) && !num(l.pu)) continue
+            const v = VAT[String(num(l.tva))] || 'FR_200'
+            lines.push({ label: String(l.des || 'Prestation').slice(0, 250), quantity: num(l.q), unit: String(l.unit || 'piece'), raw_currency_unit_price: num(l.pu).toFixed(2), vat_rate: v, ...(sct.titre ? { description: String(sct.titre).slice(0, 250) } : {}) })
+          }
+          if (!lines.length) return json({ error: 'La facture ne contient aucune ligne.' }, 400)
+          const inv = await pl('/customer_invoices', { method: 'POST', body: JSON.stringify({
+            customer_id: cid, date: D.date, deadline: D.echeance || D.date, draft: true, currency: 'EUR',
+            label: String(D.titre || D.numero || 'Facture').slice(0, 250), external_reference: String(D.numero || ''),
+            ...(D.note ? { pdf_invoice_free_text: String(D.note).slice(0, 1000) } : {}),
+            invoice_lines: lines,
+          }) })
+          const P = { id: inv?.id, numero: inv?.invoice_number || '', at: new Date().toISOString(), customer_id: cid }
+          await sb.from('factures').update({ data: { ...D, pennylane: P } }).eq('id', f.id)
+          return json({ ok: true, pennylane: P })
+        }
         if (body.test) {
           const who = tname(ctx.userClaims?.id) || ctx.userClaims?.email || ''
           const html = mailHtml("Mail d'essai", [['Demandé par', who], ['Adresse de réception', to]],

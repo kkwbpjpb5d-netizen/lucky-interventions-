@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.2330';
+const APPV='20261206.0000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1147,6 +1147,9 @@ function vReglages(){
    <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
    <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport.</p>
    <div class="row">${KINDS.map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
+  <div class="sheetf"><div class="side">PENNYLANE</div><div class="sec"><p style="margin:0 0 8px">Le bouton « 📤 Envoyer à Pennylane » d'une facture du mois la crée dans Pennylane <b>en brouillon</b>, avec le client et toutes les lignes ; vous la vérifiez et la finalisez dans Pennylane.</p>
+   <p class="note" style="margin:0 0 10px">Pour l'activer : dans Pennylane, Paramètres → Connectivité → Développeurs, générez un jeton d'API avec les droits « clients » et « factures clients » (lecture et écriture). Puis dans Supabase → Edge Functions → Secrets, ajoutez un secret nommé <b>PENNYLANE_API_KEY</b> avec ce jeton. Ne l'envoyez jamais par message.</p>
+   <button type="button" data-act="pltest">Tester la connexion</button><div id="plst"></div></div></div>
   <div class="sheetf"><div class="side">HEURES</div><div class="sec"><label class="cbl"><input type="checkbox" data-rappel="1" ${S.rappel_heures===false?'':'checked'}> <span><b>Rappel des heures à 16h</b> : du lundi au vendredi, chaque technicien qui a travaillé dans la journée et n'a pas rempli ses heures (arrivée et fin) reçoit un mail, et un rappel s'affiche dans son application.</span></label></div></div>
   <div class="sheetf"><div class="side">ENTREPÔTS</div><div class="sec"><p style="margin:0 0 10px">Les entrepôts qui reçoivent le programme par mail (ex. Métro Mulhouse, Métro Colmar). Le nom doit correspondre à celui tapé dans « Créer un programme ».</p>
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
@@ -1546,6 +1549,7 @@ function vFac(){
    ${facLate(f)?`<button type="button" class="btn-y" data-act="facrel">✉️ Envoyer une relance${D.buyer.email?' à '+esc(D.buyer.email):''}</button>`:''}</div>
    ${(D.relances||[]).length?`<p class="note" style="margin:8px 0 0">Relance${D.relances.length>1?'s':''} envoyée${D.relances.length>1?'s':''} le ${D.relances.map(x=>fd(x)).join(', ')}.</p>`:''}`}</div></div>`}
   <div class="sheetf"><div class="side">EXPORT</div><div class="sec"><p style="margin:0 0 8px">Le fichier <b>XML Factur-X (EN 16931)</b> s'importe dans votre plateforme de facturation électronique ; « Imprimer / PDF » reprend la présentation de vos factures.</p>
+   <div class="plbox">${D.pennylane?`<p class="mailok" style="margin:0 0 8px">✓ Dans Pennylane depuis le ${fd(String(D.pennylane.at).slice(0,10))}${D.pennylane.numero?' (n° '+esc(D.pennylane.numero)+')':''}, en brouillon : vérifiez-la et finalisez-la dans Pennylane.</p>`:''}<button type="button" class="btn-k" data-act="facpl">${D.pennylane?'↻ Recréer dans Pennylane':'📤 Envoyer à Pennylane'}</button></div>
    <div class="row"><button type="button" class="btn-y" data-act="facxml">⬇ XML Factur-X</button><button type="button" data-act="faccsv">⬇ CSV (Excel)</button><button type="button" data-act="facprint">🖨 Imprimer / PDF</button></div></div></div>`;
 }
 function facUpd(){const D=FAC[cur].data;const T=facTot(D);D.sections.forEach((s,i)=>s.lines.forEach((l,j)=>{const e=document.querySelector(`[data-fclt="${i}.${j}"]`);if(e)e.textContent=eur(r2(num(l.q)*num(l.pu)))}));const t=$('factot');if(t)t.innerHTML=pfTotHtml(T)}
@@ -2090,6 +2094,10 @@ document.addEventListener('click',e=>{
   if(a==='facprint'){facSave(cur);return facPrint(cur)}
   if(a==='facpaid'){FAC[cur].data.paye=iso(today());facSave(cur);toast('Facture marquée payée');return render()}
   if(a==='facunpaid'){delete FAC[cur].data.paye;facSave(cur);return render()}
+  if(a==='facpl'){const f=FAC[cur];if(f.data.pennylane&&!confirm('Cette facture est déjà dans Pennylane. La créer une deuxième fois ?'))return;
+    return busy(t,async()=>{clearTimeout(timers['fac'+cur]);timers['fac'+cur]=null;const {error}=await sb.from('factures').upsert({kind:f.kind,periode:f.periode,groupe:f.groupe,numero:f.data.numero,status:f.status,data:f.data,updated_at:new Date().toISOString()},{onConflict:'kind,periode,groupe'});if(error)throw error;
+      const r=await mailIt({pennylane:{kind:f.kind,periode:f.periode,groupe:f.groupe,force:!!f.data.pennylane}});f.data.pennylane=r.pennylane;if(f.status==='brouillon')f.status='exportee';facSave(cur);toast('Facture créée dans Pennylane (brouillon)');render()})}
+  if(a==='pltest')return busy(t,async()=>{const el=$('plst');try{const r=await mailIt({pennylane_test:1});el.innerHTML=`<p class="mailok">✓ Connexion à Pennylane réussie${r.company?' : '+esc(r.company):''}.</p>`}catch(e){el.innerHTML=`<p class="mailko">${esc(e.message)}</p>`}});
   if(a==='facrel'){const f=FAC[cur];if(!f.data.buyer.email){toast("Ajoutez d'abord l'email de facturation du client (bloc CLIENT).");return}
     return busy(t,async()=>{clearTimeout(timers['fac'+cur]);timers['fac'+cur]=null;const {error}=await sb.from('factures').upsert({kind:f.kind,periode:f.periode,groupe:f.groupe,numero:f.data.numero,status:f.status,data:f.data,updated_at:new Date().toISOString()},{onConflict:'kind,periode,groupe'});if(error)throw error;
       const r=await mailIt({relance:{kind:f.kind,periode:f.periode,groupe:f.groupe}});f.data.relances=[...(f.data.relances||[]),iso(today())];facSave(cur);toast('Relance envoyée à '+r.to);render()})}
