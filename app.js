@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.1600';
+const APPV='20261205.1700';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -126,7 +126,7 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
 const GRP={equipe:['equipe','heures'],prog:['prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais']};
-const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Argent'};
+const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
 const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
 const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
@@ -1260,7 +1260,7 @@ function pfPrint(b){
 // Même présentation que les factures faites à la main : une ligne titre par dossier (dates, numéro, client, adresse),
 // puis le forfait déplacement de la zone cochée, la main d'œuvre au taux Métro ou Lucky, les pièces.
 const FK={metro:{l:'SAV Métro',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE -SAV NANTERRE"},lrms:{l:'LRMS (livraisons Métro)',t:'LIVRAISON / INSTALLATION',mo:"FORFAIT MAIN D'OEUVRE"},lucky:{l:'SAV Lucky',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE"}};
-let FAC={},FACERR='',facM=iso(today()).slice(0,7);
+let FAC={},FACERR='',facM=iso(today()).slice(0,7),facT='',facK='';
 const facKey=(k,p,g)=>k+'|'+p+'|'+g;
 async function loadFac(){FAC={};FACERR='';if(!isB())return;const {data,error}=await sb.from('factures').select('*');if(error){FACERR=/factures/.test(error.message)?'sql':errMsg(error);return}data.forEach(r=>FAC[facKey(r.kind,r.periode,r.groupe)]=r)}
 const moisDe=p=>{const m=monF.format(parse(p+'-01')).split(' ')[0];return (/^[aeiouyâéèh]/i.test(m)?"D'":'DE ')+m.toUpperCase()+' '+p.slice(0,4)};
@@ -1328,20 +1328,39 @@ function facSave(key,status){
 const facTechs=ds=>{const m={};ds.flat().forEach(b=>{const n=tname(b.tech_id)||'Bureau';m[n]=(m[n]||0)+1});return Object.entries(m).map(([n,c])=>`<span class="fchip">${esc(n)} ${c}</span>`).join('')};
 function vFacs(){
   if(!isB())return '<p>Réservé au bureau.</p>';
-  const G=facGroups(facM);const T=techs();
+  const G0=facGroups(facM);const T=techs();
+  const has=bs=>!facT||bs.some(b=>b.tech_id===facT);
+  const G=G0.filter(g=>(!facK||g.kind===facK)&&(!facT||g.ds.some(has)));
   const rows=G.map(g=>{const key=facKey(g.kind,facM,g.groupe);const D=facDoc(key,g.ds);const f=FAC[key];const t=facTot(D);
     return `<tr class="click" data-fac="${esc(key)}"><td data-l="Catégorie"><b>${esc(FK[g.kind].l)}</b></td><td data-l="Facturé à">${esc(D.buyer.rs||'— à compléter —')}</td><td data-l="Dossiers" class="num">${D.sections.length}</td><td data-l="Techniciens">${facTechs(g.ds)}</td><td data-l="État"><span class="tag pf-${f._new?'brouillon':f.status}">${f._new?'Automatique':PFST[f.status]}</span>${D.manual?' <small class="note">retouchée</small>':''}</td><td data-l="Total HT" class="num"><b>${eur(t.ht)}</b></td></tr>`}).join('');
-  const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM);
+  const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM&&(!facK||b.kind===facK));
+  const KS=[['','Tout'],['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS']];
+  const filt=`<div class="fbar"><div class="seg" role="group" aria-label="Catégorie">${KS.map(([k,l])=>`<button type="button" data-fack="${k}" aria-pressed="${facK===k}">${l}</button>`).join('')}</div>
+   <div class="rchips" role="group" aria-label="Technicien"><button type="button" data-fact="" aria-pressed="${!facT}">Tous les gars</button>${T.map(p=>`<button type="button" data-fact="${p.id}" aria-pressed="${facT===p.id}">${esc(p.name)}</button>`).join('')}</div></div>`;
+  // détail des dossiers d'un technicien, rangés par catégorie
+  const perso=()=>{if(!facT)return '';const nm=tname(facT);let all=0;
+    const secs=KS.slice(1).filter(([k])=>!facK||facK===k).map(([k,l])=>{
+      const g=G0.filter(x=>x.kind===k);const rowsK=[];
+      g.forEach(x=>{const key=facKey(k,facM,x.groupe);const D=facDoc(key,x.ds);x.ds.filter(has).forEach(bs=>{const s=D.sections.find(s=>s.bons&&s.bons.join()===bs.map(b=>b.id).join())||facSection(bs);const ht=r2(s.lines.reduce((t,l)=>t+num(l.q)*num(l.pu),0));rowsK.push({bs,ht,key,inv:D.numero})})});
+      const W=k==='metro'?facWait().filter(has):[];
+      const tot=r2(rowsK.reduce((t,r)=>t+r.ht,0));all+=tot;
+      if(!rowsK.length&&!W.length)return '';
+      return `<h3 class="fk">${l} <small class="note">${rowsK.length} dossier${rowsK.length>1?'s':''} · ${eur(tot)} HT</small></h3><div class="scroll"><table class="tbl stack"><thead><tr><th>Dates</th><th>Dossier</th><th>Client</th><th>Facture</th><th class="num">Montant HT</th></tr></thead><tbody>
+       ${rowsK.map(r=>{const l0=r.bs[r.bs.length-1];return `<tr><td data-l="Dates">${r.bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Dossier"><b>${esc(dosNum(r.bs))}</b></td><td data-l="Client">${esc(l0.cli.rs||'')}</td><td data-l="Facture"><button type="button" class="lnk" data-fac="${esc(r.key)}">${esc(r.inv)}</button></td><td data-l="Montant HT" class="num">${eur(r.ht)}</td></tr>`}).join('')}
+       ${W.map(bs=>{const l0=bs[bs.length-1];return `<tr><td data-l="Dates">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l0.cli.rs||'')}</td><td data-l="Facture"><span class="tag pf-brouillon">Pas clôturé</span></td><td data-l="Montant HT" class="num">—</td></tr>`}).join('')}</tbody></table></div>`}).join('');
+    return `<h2 style="margin-top:22px">Dossiers de ${esc(nm)} · ${cap(monF.format(parse(facM+'-01')))} <small class="note">Total ${eur(r2(all))} HT</small></h2>${secs||'<p class="note">Aucun dossier ce mois-ci.</p>'}`};
   const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV']];
   const grid=`<div class="scroll"><table class="tbl stack"><thead><tr><th>Technicien</th>${cats.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">CA estimé HT</th></tr></thead><tbody>${[...T,{id:null,name:'Bureau / non attribué'}].map(p=>{const bs=inM.filter(b=>p.id?b.tech_id===p.id:!T.some(t=>t.id===b.tech_id));if(!bs.length&&!p.id)return '';
-    return `<tr><td data-l="Technicien"><b>${esc(p.name)}</b></td>${cats.map(([k,l])=>`<td data-l="${l}" class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td data-l="CA estimé HT" class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div>`;
+    return `<tr${p.id?` class="click" data-fact="${p.id}"`:''}><td data-l="Technicien"><b>${esc(p.name)}</b></td>${cats.map(([k,l])=>`<td data-l="${l}" class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td data-l="CA estimé HT" class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div>`;
   return `<div class="head"><div><h1>Factures du mois</h1><p>Préparées toutes seules à partir des rapports envoyés, sur le modèle de vos factures : une ligne par dossier, puis déplacement, main d'œuvre et pièces.</p></div></div>
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
   <div class="rnav"><button type="button" data-facm="-1" aria-label="Mois précédent">←</button><b>${cap(monF.format(parse(facM+'-01')))}</b><button type="button" data-facm="1" aria-label="Mois suivant" ${facM>=iso(today()).slice(0,7)?'disabled':''}>→</button></div>
-  ${G.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Catégorie</th><th>Facturé à</th><th class="num">Dossiers</th><th>Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">Aucun rapport SAV ou LRMS envoyé ce mois-ci.</p>'}
-  ${(()=>{const W=facWait();return W.length?`<h2 style="margin-top:22px">Dossiers Métro en attente de clôture <small class="note">${W.length}</small></h2><p class="note" style="margin-top:0">Pas encore facturés : le technicien n'a pas coché « Dossier clôturé » (pièce commandée, retour prévu…). Ils partiront sur la facture du mois où le dossier sera clôturé.</p>
+  ${filt}
+  ${G.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Catégorie</th><th>Facturé à</th><th class="num">Dossiers</th><th>Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">Aucune facture pour ce choix ce mois-ci.</p>'}
+  ${perso()}
+  ${(()=>{const W=facT||(facK&&facK!=='metro')?[]:facWait();return W.length?`<h2 style="margin-top:22px">Dossiers Métro en attente de clôture <small class="note">${W.length}</small></h2><p class="note" style="margin-top:0">Pas encore facturés : le technicien n'a pas coché « Dossier clôturé » (pièce commandée, retour prévu…). Ils partiront sur la facture du mois où le dossier sera clôturé.</p>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>Dossier</th><th>Client</th><th>Passages</th><th>Technicien</th><th></th></tr></thead><tbody>${W.map(bs=>{const l=bs[bs.length-1];return `<tr><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l.cli.rs||'')}</td><td data-l="Passages">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Technicien">${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td><button type="button" data-fclos="${l.id}">✓ Clôturer</button></td></tr>`}).join('')}</tbody></table></div>`:''})()}
-  <h2 style="margin-top:22px">Rapports du mois par technicien <small class="note">${inM.length} rapport${inM.length>1?'s':''}</small></h2>${grid}
+  ${facT?'':`<h2 style="margin-top:22px">Rapports du mois par technicien <small class="note">${inM.length} rapport${inM.length>1?'s':''}</small></h2>${grid}`}
   <p class="note">Un dossier Métro est facturé une seule fois, quand il est clôturé, le mois du dernier passage (toutes ses dates sur la même ligne). Tant qu'une facture est « à vérifier » et que vous ne l'avez pas retouchée, elle se complète toute seule à chaque nouveau rapport.</p>`;
 }
 function vFac(){
@@ -1765,7 +1784,7 @@ function progMap(tid,dt){
     }});
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
@@ -1814,6 +1833,8 @@ document.addEventListener('click',e=>{
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.fac)return go('fac',d.fac);
+  if(d.fact!==undefined){facT=d.fact;return render()}
+  if(d.fack!==undefined){facK=d.fack;return render()}
   if(d.facm){const [y,mm]=facM.split('-').map(Number);facM=iso(new Date(y,mm-1+(+d.facm),1)).slice(0,7);return render()}
   if(d.fsdel!==undefined){const D=FAC[cur].data;if(!confirm('Retirer ce dossier de la facture ?'))return;D.sections.splice(+d.fsdel,1);D.manual=true;facSave(cur);return render()}
   if(d.fcdel!==undefined){const [i,j]=d.fcdel.split('.').map(Number);const D=FAC[cur].data;D.sections[i].lines.splice(j,1);D.manual=true;facSave(cur);return render()}
