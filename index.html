@@ -329,7 +329,7 @@ fieldset:disabled .addph,fieldset:disabled [data-act=addline]{display:none}
 .pe .pside{background:#111;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;width:24px;flex:none;padding:4px 0;font-size:11px;line-height:1.15}
 .pe .pside b{color:#fff}
 .pe .pbody{flex:1;padding:8px 10px;min-width:0}
-.pe .pscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.pe .pscroll{overflow-x:auto;-webkit-overflow-scrolling:touch;position:relative}
 .pe .ptab{border-collapse:collapse;width:100%;min-width:560px}
 .pe .ptab th{font-size:11px;font-weight:800;border:1px solid #111;padding:4px;background:#eee;text-align:center}
 .pe .ptab td{border:1px solid #111;padding:0 4px;height:38px;vertical-align:middle}
@@ -420,7 +420,7 @@ a.btnl.btn-k{background:var(--accbg);color:var(--paper)}
 @media (max-width:640px){.plbar{grid-template-columns:1fr 1fr;position:static}.plbar>.f:first-child{grid-column:1/-1}.entr{grid-template-columns:1fr 44px}.entr input[type=email]{grid-column:1}.entr button{grid-row:1/3;grid-column:2}.plres{grid-template-columns:1fr}}
 .tgrid{display:grid;grid-template-columns:minmax(150px,1.4fr) 1fr 1fr;gap:6px 10px;align-items:center}.tgrid>b{font-size:15px}
 .ccsug{display:flex;flex-wrap:wrap;gap:6px}.ccsug button{height:auto;min-height:40px;padding:6px 10px;text-align:left;font-size:14px}.ccsug small{color:var(--mute);font-weight:400;margin-left:4px}
-.pft{border-collapse:collapse;width:100%;min-width:760px}.pft th{font-size:12px;text-align:left;color:var(--mute);padding:4px}.pft td{padding:2px}.pft input,.pft select{min-height:38px;padding:6px}.pft td:first-child{min-width:110px}.pft td:nth-child(2){min-width:240px}.pft td:nth-child(3),.pft td:nth-child(5),.pft td:nth-child(6){width:90px}.pft td:nth-child(4){width:100px}.pft input.n{text-align:right}.pft input.warn{border-color:var(--red);background:light-dark(#fff2f1,#2a1513)}.pft td.num{white-space:nowrap;text-align:right;font-weight:600}.pft button{min-height:38px;padding:0 10px}
+table.pft{border-collapse:collapse;width:100%;min-width:760px}.pft th{font-size:12px;text-align:left;color:var(--mute);padding:4px}.pft td{padding:2px}.pft input,.pft select{min-height:38px;padding:6px}.pft td:first-child{min-width:110px}.pft td:nth-child(2){min-width:240px}.pft td:nth-child(3),.pft td:nth-child(5),.pft td:nth-child(6){width:90px}.pft td:nth-child(4){width:100px}.pft input.n{text-align:right}.pft input.warn{border-color:var(--red);background:light-dark(#fff2f1,#2a1513)}.pft td.num{white-space:nowrap;text-align:right;font-weight:600}.pft button{min-height:38px;padding:0 10px}
 .pft.fact td:first-child{min-width:330px}.pft.fact td:nth-child(2){min-width:0;width:90px}.pft.fact td:nth-child(3){width:110px}.pft.fact td:nth-child(4),.pft.fact td:nth-child(5){width:90px}.pft.fact .fsec input{font-weight:700;background:light-dark(#f4f4f1,#222)}.fchip{display:inline-block;margin:0 6px 2px 0;padding:1px 8px;border-radius:99px;background:light-dark(#eee,#2a2a2a);font-size:13px;white-space:nowrap}
 .clos{display:flex;gap:12px;align-items:center;margin:12px 0;padding:12px 14px;border:3px solid #e08a00;border-radius:10px;background:light-dark(#fff6e5,#2b2110);cursor:pointer}.clos input{width:30px;height:30px;flex:none;accent-color:#1a8f3c}.clos b{display:block;font-size:18px;letter-spacing:.02em}.clos small{display:block;color:var(--mute);font-size:13px;line-height:1.3}.clos.on{border-color:#1a8f3c;background:light-dark(#eaf7ee,#13261a)}.fadd{gap:8px;margin:4px 0 10px}.fadd select{max-width:300px;min-height:38px}
 .rteta{font-size:17px;margin:4px 0 10px;padding:10px 12px;border-radius:8px;background:var(--panel)}.rtbtn{display:grid;gap:8px;margin-top:10px}.rtbtn .btnl{min-height:52px;font-size:17px;font-weight:700;justify-content:center}.rtbtn a.off{opacity:.5}
@@ -570,8 +570,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612060120"></script>
-<script src="supabase.js?v=202612060120"></script>
-<script src="app.js?v=202612060120"></script>
+<script src="config.js?v=202612060130"></script>
+<script src="supabase.js?v=202612060130"></script>
+<script src="app.js?v=202612060130"></script>
 </body>
 </html>
