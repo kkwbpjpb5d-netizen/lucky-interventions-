@@ -20,7 +20,8 @@ Deno.serve(async (r) => {
   const rk = Deno.env.get('RESEND_API_KEY')
   if (!rk) return json({ error: 'RESEND_API_KEY manquante' }, 500)
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
-  const { data: S } = await admin.from('settings').select('email').eq('id', 1).maybeSingle()
+  const { data: S } = await admin.from('settings').select('email,copie_globale').eq('id', 1).maybeSingle()
+  const allcc = String(S?.copie_globale ?? 'exploitation@lucky-installations.fr').split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e))
   const replyTo = String(S?.email || '').split(/[;,]/)[0].trim()
   const out: unknown[] = []
   for (const t of list as { name: string; email: string }[]) {
@@ -34,7 +35,7 @@ Deno.serve(async (r) => {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: { Authorization: `Bearer ${rk}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [t.email], subject: `⏰ ${t.name}, pensez à remplir vos heures du jour`, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ from, to: [t.email], ...(allcc.filter((e) => e !== String(t.email).toLowerCase()).length ? { cc: allcc.filter((e) => e !== String(t.email).toLowerCase()) } : {}), subject: `⏰ ${t.name}, pensez à remplir vos heures du jour`, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
       })
       out.push({ name: t.name, ok: res.ok })
     } catch (e) { out.push({ name: t.name, ok: false, error: (e as Error).message }) }

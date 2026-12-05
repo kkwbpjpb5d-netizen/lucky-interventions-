@@ -532,3 +532,6 @@ begin
 end $$;
 revoke all on function private.rappel_lancer() from public, anon, authenticated;
 select cron.schedule('rappel-heures', '0 14,15 * * 1-5', 'select private.rappel_lancer()');
+
+-- Copie automatique de tous les mails (Réglages → Mail)
+alter table public.settings add column if not exists copie_globale text not null default 'exploitation@lucky-installations.fr';

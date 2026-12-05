@@ -423,10 +423,14 @@ const mailHtml = (title: string, rows: [string, string][], note = '') => `<!doct
 ${note ? `<p style="font-size:13px;color:#555;margin:14px 0 0">${esc(note)}</p>` : ''}
 </div><p style="font-size:11px;color:#888;text-align:center">${esc(CO.name)} · envoyé automatiquement par l'application</p></div></body></html>`
 
+// copie automatique de tous les mails (Réglages → Mail), lue au début de chaque appel
+let ALLCC: string[] = ['exploitation@lucky-installations.fr']
 async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '', cc: string[] = []) {
   const key = Deno.env.get('RESEND_API_KEY')
   if (!key) throw new Error("La clé d'envoi (RESEND_API_KEY) n'est pas configurée dans Supabase.")
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
+  const toList = to.split(/[;,]/).map((s) => s.trim().toLowerCase()).filter(Boolean)
+  cc = [...new Set([...cc.map((e) => e.toLowerCase()), ...ALLCC])].filter((e) => !toList.includes(e))
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -446,6 +450,7 @@ export default {
         const body = await r.json().catch(() => ({}))
         const { data: S, error: se } = await sb.from('settings').select('*').eq('id', 1).maybeSingle()
         if (se) throw se
+        ALLCC = String(S?.copie_globale ?? 'exploitation@lucky-installations.fr').split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e))
         const to = String(S?.email || '').trim()
         if (!to) return json({ error: "Aucune adresse mail n'est réglée pour le bureau (Réglages)." }, 400)
         const { data: profs } = await sb.from('profiles').select('id,name')
