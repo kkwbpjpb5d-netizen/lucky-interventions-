@@ -422,3 +422,20 @@ create policy "heures_delete" on public.heures for delete to authenticated
 
 -- Photo du compteur kilométrique, obligatoire pour les tickets de carburant (anti-triche : plus de kilométrage tapé à la main)
 alter table public.tickets add column if not exists compteur text not null default '';
+
+-- ===== Factures du mois (bureau uniquement) =====
+create table if not exists public.factures (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null,
+  periode text not null,
+  groupe text not null default '',
+  numero text not null default '',
+  status text not null default 'brouillon' check (status in ('brouillon','prete','exportee')),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  unique (kind, periode, groupe)
+);
+alter table public.factures enable row level security;
+drop policy if exists "factures bureau" on public.factures;
+create policy "factures bureau" on public.factures for all to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
