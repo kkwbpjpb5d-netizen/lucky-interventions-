@@ -435,6 +435,8 @@ create table if not exists public.factures (
   updated_at timestamptz not null default now(),
   unique (kind, periode, groupe)
 );
+revoke all on public.factures from anon;
+grant select, insert, update, delete on public.factures to authenticated;
 alter table public.factures enable row level security;
 drop policy if exists "factures bureau" on public.factures;
 create policy "factures bureau" on public.factures for all to authenticated
