@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.1400';
+const APPV='20261205.1600';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -55,7 +55,7 @@ const money=b=>isFact(b)?eur(calc(b).ttc):'—';
 const PRODK=[['livre','Livré / déballé'],['racc','Raccordé'],['serv','Mis en service'],['expl','Explication fonctionnement']];
 const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma demande)'],['racc','Raccordement effectué'],['expl','Explication du fonctionnement'],['qual','Qualité de la prestation, satisfait'],['degats','Dégâts subis lors de la livraison']];
 const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
-const blankX=()=>({metro:{num:'',dossier:'',panne:''},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
+const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
 function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[]}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
@@ -368,6 +368,7 @@ function paperFact(b){
    <div class="ptitle"><h2>BON D'INTERVENTION</h2><div class="cbs">${CB('type','Devis',b.type,'DEVIS')}${CB('type','Garantie',b.type,'GARANTIE')}${CB('type','Hors garantie',b.type,'HORS GARANTIE')}</div></div>
    <div class="pnum">${M?`<div class="nbox"><small>N°</small><input class="ln big" data-b="metro.num" value="${esc(b.metro.num)}" inputmode="numeric" placeholder="n° du carnet" aria-label="N° du bon Métro"></div><div class="nbox"><small>N° de DOSSIER S.A.V.</small><input class="ln" data-b="metro.dossier" value="${esc(b.metro.dossier)}" aria-label="N° de dossier SAV"></div><div class="cachet"><small>Cachet du réparateur</small><b>${CO.name}</b><br>${CO.addr}</div>`:`<div class="nbox"><b>N° ${nb(b.num)}</b></div>`}</div>
   </div>
+  ${M?`<label class="clos${b.metro.clos?' on':''}"><input type="checkbox" data-b="metro.clos" ${b.metro.clos?'checked':''}><span><b>DOSSIER CLÔTURÉ</b><small>À cocher quand plus rien n'est à faire (pas de pièce en attente, pas de retour prévu) : le dossier part alors sur la facture Métro du mois.</small></span></label>`:''}
   <div class="pb">${SIDE('CLIENT')}<div class="pbody two">
    <div>${L_('RAISON SOCIALE :','cli.rs',b.cli.rs)}${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Code postal :','cli.cp',b.cli.cp,{im:'numeric'})}</div>
    <div>${L_('NOM de la personne à contacter :','cli.contact',b.cli.contact)}${L_("Jour de l'intervention :",'date',b.date,{type:'date'})}${L_('Entrepôt de rattachement :','cli.entrepot',b.cli.entrepot)}${L_("N° carte d'achat :",'cli.carte',b.cli.carte)}${L_('Téléphone :','cli.tel',b.cli.tel,{type:'tel'})}</div>
@@ -492,7 +493,7 @@ function preview(){
   const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan').length;
   open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG[b.kind]}</h2><button type="button" data-act="close">Fermer</button></div>
   <div class="paper"><div class="ph">${M?'<div><div class="wm2 metro">METRO</div></div>':'<div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>'}
-   <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div><div class="pn">N° ${M?v(b.metro.num||'—'):nb(b.num)}</div>${M?`<div style="font-size:12px;margin-top:4px">N° de dossier S.A.V. : ${v(b.metro.dossier)}</div><div style="font-size:11px;margin-top:4px;max-width:220px">Cachet du réparateur : <b>${CO.name}</b>, ${CO.addr}</div>`:''}</div></div>
+   <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div><div class="pn">N° ${M?v(b.metro.num||'—'):nb(b.num)}</div>${M?`<div style="font-size:12px;margin-top:4px">N° de dossier S.A.V. : ${v(b.metro.dossier)}</div><div style="font-size:12px;margin-top:4px;font-weight:700">Dossier clôturé : ${b.metro.clos?'OUI':'NON'}</div><div style="font-size:11px;margin-top:4px;max-width:220px">Cachet du réparateur : <b>${CO.name}</b>, ${CO.addr}</div>`:''}</div></div>
    <div class="blk"><div>Raison sociale : ${v(b.cli.rs)}</div><div>Personne à contacter : ${v(b.cli.contact)}</div><div>Adresse : ${v(b.cli.adresse)}</div><div>Jour de l'intervention : ${v(fd(b.date))}</div><div>Ville : ${v(b.cli.ville)} ${v(b.cli.cp)}</div><div>Entrepôt de rattachement : ${v(b.cli.entrepot)}</div><div>Téléphone : ${v(b.cli.tel)}</div><div>N° carte d'achat : ${v(b.cli.carte)}</div></div>
    <div class="blk"><div>Appareil / Type : ${v(b.mat.design)}</div><div>${M?'Référence Métro':'Référence'} : ${v(b.mat.ref)}</div><div>Marque / fournisseur : ${v(b.mat.marque)}</div><div>N° de série : ${v(b.mat.serie)}</div><div class="w">Défauts signalés : ${v(b.mat.defauts)}</div><div class="w">Travaux effectués : ${v(b.mat.travaux)}</div>${M?`<div class="w">Code panne : ${v(b.metro.panne)}</div>`:''}</div>
    <div class="scroll"><table><thead><tr><th>Référence</th><th>Désignation des pièces et prest.</th><th>Qté</th><th>Prix unit.</th><th>Total HT</th></tr></thead><tbody>${b.lignes.map(l=>`<tr><td>${v(l.ref)}</td><td>${v(l.des)}</td><td class="num">${v(l.q)}</td><td class="num">${l.code&&!isB()?'—':v(eur(lpu(l)))}</td><td class="num">${l.code&&!isB()?'—':v(eur(num(l.q)*lpu(l)))}</td></tr>`).join('')||'<tr><td colspan="5">&nbsp;</td></tr>'}</tbody></table></div>
@@ -946,6 +947,7 @@ function catPick(target){
 }
 function addFromCat(code){
   const b=bon(cur),c=catOf(code);
+  if(String(catFor).startsWith('fac:')){close();return facAddCat(+catFor.slice(4),code)}
   if(catFor==='pf'){const b0=bon(cur);if(b0&&c){const P=PRIX[c.code];pfDoc(b0).lines.push({ref:c.code,des:c.designation,q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});pfSave(b0);toast('Ajouté : '+c.designation.slice(0,40))}return}
   if(!b||!c||locked(b))return;
   if(catFor==='prod'){const ix=b.liv.produits.findIndex(p=>!p.nom&&!p.code);const p=Object.assign(blankProd(),{nom:c.designation,code:c.code});if(ix>=0)b.liv.produits[ix]=p;else b.liv.produits.push(p)}
@@ -1266,10 +1268,13 @@ const dosKey=b=>b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim(
 const dosNum=bs=>{const b=bs[bs.length-1];return b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim()||nb(b.num)):nb(b.num)};
 const cliKey=b=>b.client_id||('rs:'+fold(b.cli.rs||'sans nom'));
 // dossiers facturés ce mois-ci : un dossier est facturé le mois de sa dernière intervention
+function facAll(kind){const m={};BN.filter(b=>b.kind===kind&&b.status!=='brouillon'&&b.date).forEach(b=>{(m[dosKey(b)]=m[dosKey(b)]||[]).push(b)});return Object.values(m).map(bs=>bs.sort((a,b)=>a.date.localeCompare(b.date)))}
+const isClos=bs=>bs.some(b=>b.metro.clos);
+// Métro : un dossier n'est facturé qu'une fois clôturé, le mois du dernier passage
 function facDossiers(kind,periode){
-  const m={};BN.filter(b=>b.kind===kind&&b.status!=='brouillon'&&b.date).forEach(b=>{(m[dosKey(b)]=m[dosKey(b)]||[]).push(b)});
-  return Object.values(m).map(bs=>bs.sort((a,b)=>a.date.localeCompare(b.date))).filter(bs=>bs[bs.length-1].date.slice(0,7)===periode).sort((a,b)=>a[0].date.localeCompare(b[0].date));
+  return facAll(kind).filter(bs=>(kind!=='metro'||isClos(bs))&&bs[bs.length-1].date.slice(0,7)===periode).sort((a,b)=>a[0].date.localeCompare(b[0].date));
 }
+const facWait=()=>facAll('metro').filter(bs=>!isClos(bs)).sort((a,b)=>a[0].date.localeCompare(b[0].date));
 function facSection(bs){
   const b0=bs[bs.length-1],c=client(b0.client_id)||{},kind=b0.kind,tv=num(S.tva)||20;
   const rs=b0.cli.rs||c.rs||'',adr=[b0.cli.adresse||c.adresse,[b0.cli.cp||c.cp,b0.cli.ville||c.ville].filter(Boolean).join(' ')].filter(Boolean).join(' ');
@@ -1311,6 +1316,8 @@ function facDoc(key,ds){
   const D=f.data;if(f.status==='brouillon'&&!D.manual&&ds.length){const s=ds.map(facSection);if(JSON.stringify(s)!==JSON.stringify(D.sections)){D.sections=s;if(!f._new)facSave(key)}}
   return D;
 }
+const FLU=()=>CAT.filter(c=>c.actif!==false&&/azote|recharge|fluide|pipe de charge|forfait (gaz|r\d)|^charge fluide/i.test(c.designation)).sort((a,b)=>a.designation.localeCompare(b.designation));
+function facAddCat(i,code){const c=catOf(code),D=FAC[cur]&&FAC[cur].data;if(!c||!D||!D.sections[i])return;const P=PRIX[c.code];D.sections[i].lines.push({ref:c.code,des:String(c.designation).toUpperCase(),q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P&&P.prix_ht!=null?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});D.manual=true;facSave(cur);render();toast('Ajouté : '+c.designation.slice(0,40))}
 const facLines=D=>D.sections.flatMap(s=>s.lines);
 const facTot=D=>pfTot({lines:facLines(D),acompte:D.acompte});
 function facSave(key,status){
@@ -1332,8 +1339,10 @@ function vFacs(){
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
   <div class="rnav"><button type="button" data-facm="-1" aria-label="Mois précédent">←</button><b>${cap(monF.format(parse(facM+'-01')))}</b><button type="button" data-facm="1" aria-label="Mois suivant" ${facM>=iso(today()).slice(0,7)?'disabled':''}>→</button></div>
   ${G.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Catégorie</th><th>Facturé à</th><th class="num">Dossiers</th><th>Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">Aucun rapport SAV ou LRMS envoyé ce mois-ci.</p>'}
+  ${(()=>{const W=facWait();return W.length?`<h2 style="margin-top:22px">Dossiers Métro en attente de clôture <small class="note">${W.length}</small></h2><p class="note" style="margin-top:0">Pas encore facturés : le technicien n'a pas coché « Dossier clôturé » (pièce commandée, retour prévu…). Ils partiront sur la facture du mois où le dossier sera clôturé.</p>
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Dossier</th><th>Client</th><th>Passages</th><th>Technicien</th><th></th></tr></thead><tbody>${W.map(bs=>{const l=bs[bs.length-1];return `<tr><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l.cli.rs||'')}</td><td data-l="Passages">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Technicien">${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td><button type="button" data-fclos="${l.id}">✓ Clôturer</button></td></tr>`}).join('')}</tbody></table></div>`:''})()}
   <h2 style="margin-top:22px">Rapports du mois par technicien <small class="note">${inM.length} rapport${inM.length>1?'s':''}</small></h2>${grid}
-  <p class="note">Un dossier Métro qui a demandé plusieurs passages est facturé en une seule fois, le mois du dernier passage (toutes ses dates sur la même ligne). Tant qu'une facture est « à vérifier » et que vous ne l'avez pas retouchée, elle se complète toute seule à chaque nouveau rapport.</p>`;
+  <p class="note">Un dossier Métro est facturé une seule fois, quand il est clôturé, le mois du dernier passage (toutes ses dates sur la même ligne). Tant qu'une facture est « à vérifier » et que vous ne l'avez pas retouchée, elle se complète toute seule à chaque nouveau rapport.</p>`;
 }
 function vFac(){
   if(!isB())return '<p>Réservé au bureau.</p>';
@@ -1350,7 +1359,7 @@ function vFac(){
   <div class="sheetf"><div class="side">LIGNES</div><div class="sec"><div class="scroll"><table class="pft fact"><thead><tr><th>Libellé</th><th>Quantité</th><th>Unité</th><th>P.U HT</th><th>TVA %</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
    ${D.sections.map((s,i)=>`<tr class="fsec"><td colspan="6"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier"></td><td><button type="button" class="sclr" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></td></tr>
     ${s.lines.map((l,j)=>`<tr><td><input data-fcl="${i}.${j}.des" value="${esc(l.des)}" aria-label="Libellé"></td><td><input data-fcl="${i}.${j}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-fcl="${i}.${j}.unit" aria-label="Unité">${UNITS.map(([u,lb])=>`<option value="${u}" ${u===l.unit?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-fcl="${i}.${j}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n" aria-label="Prix unitaire HT"></td><td><input data-fcl="${i}.${j}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-fclt="${i}.${j}">${eur(r2(num(l.q)*num(l.pu)))}</td><td><button type="button" class="sclr" data-fcdel="${i}.${j}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
-    <tr><td colspan="7"><button type="button" class="lnk" data-fcadd="${i}">+ Ligne dans ce dossier</button></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
+    <tr><td colspan="7"><div class="row fadd"><button type="button" data-fcadd="${i}">+ Ligne libre</button><button type="button" data-fccat="${i}">+ Depuis le catalogue</button>${FLU().length?`<select data-fcq="${i}" aria-label="Ajouter un fluide ou de l'azote"><option value="">⚡ Gaz, azote, recharge…</option>${FLU().map(c=>`<option value="${esc(c.code)}">${esc(c.designation)}${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?' – '+eur(PRIX[c.code].prix_ht):''}</option>`).join('')}</select>`:''}</div></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
    </tbody></table></div>
    <div class="tot" id="factot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention (facultatif)<textarea data-fch="note" rows="2">${esc(D.note)}</textarea></label></div></div>
@@ -1808,7 +1817,9 @@ document.addEventListener('click',e=>{
   if(d.facm){const [y,mm]=facM.split('-').map(Number);facM=iso(new Date(y,mm-1+(+d.facm),1)).slice(0,7);return render()}
   if(d.fsdel!==undefined){const D=FAC[cur].data;if(!confirm('Retirer ce dossier de la facture ?'))return;D.sections.splice(+d.fsdel,1);D.manual=true;facSave(cur);return render()}
   if(d.fcdel!==undefined){const [i,j]=d.fcdel.split('.').map(Number);const D=FAC[cur].data;D.sections[i].lines.splice(j,1);D.manual=true;facSave(cur);return render()}
-  if(d.fcadd!==undefined){const D=FAC[cur].data;D.sections[+d.fcadd].lines.push({ref:'',des:'',q:1,unit:'U',pu:0,tva:num(S.tva)||20});D.manual=true;facSave(cur);return render()}
+  if(d.fcadd!==undefined){const D=FAC[cur].data;const L=D.sections[+d.fcadd].lines;L.push({ref:'',des:'',q:1,unit:'U',pu:0,tva:num(S.tva)||20});D.manual=true;facSave(cur);render();const e=document.querySelector(`[data-fcl="${d.fcadd}.${L.length-1}.des"]`);if(e)e.focus();return}
+  if(d.fccat!==undefined)return catPick('fac:'+d.fccat);
+  if(d.fclos){const b=bon(d.fclos);if(!b)return;b.metro.clos=true;return busy(t,async()=>{await saveBon(b);toast('Dossier clôturé : il passe sur la facture Métro du mois');render()})}
   if(d.pfdel!==undefined){const b=bon(cur);pfDoc(b).lines.splice(+d.pfdel,1);pfSave(b);return render()}
   if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
   if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
@@ -1871,7 +1882,7 @@ $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)close()});
 m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
-  if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);touchBon();updTot();return}
+  if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);if(d.b==='metro.clos')t.closest('.clos').classList.toggle('on',t.checked);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
   if(t.id==='hname'){HS.p=t.value;return}
   if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));return}
@@ -1906,6 +1917,7 @@ m.addEventListener('change',e=>{
     if(v===null){t.classList.add('bad');return toast('Heure non comprise : tapez par exemple 8h30 ou 1730')}
     t.classList.remove('bad');t.value=hShow(v);hRow(hWho(),dd,hPers())[k]=v;hSave(hWho(),dd,hPers());hUpd();return}
   if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
+  if(d.fcq!==undefined){if(t.value)facAddCat(+d.fcq,t.value);return}
   if(t.id==='facst'){facSave(cur,t.value);return render()}
   if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}
