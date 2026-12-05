@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.2000';
+const APPV='20261205.2100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -30,7 +30,7 @@ const nb=n=>String(n).padStart(6,'0');
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -59,7 +59,7 @@ const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:''
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
 function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[]}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at})}
+function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -85,7 +85,7 @@ async function loadAll(){
   ]);
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
   ME=PROF.find(p=>p.id===ME.id)||ME;
-  await loadCat();await loadPF();
+  await loadCat();await loadPF();await loadFac();
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -558,7 +558,7 @@ async function mailBon(b){
   const el=()=>$('mailst');
   if(el())el().innerHTML='<span class="note">Envoi du mail en cours…</span>';
   try{const r=await mailIt({bon_id:b.id});b.mailed_at=r.mailed_at;
-    if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)}${r.cc&&r.cc.length?' (copie : '+esc(r.cc.join(', '))+')':''} avec le PDF, les photos et les tickets.</p>`;else toast('Mail envoyé à '+r.to);
+    if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)}${r.cc&&r.cc.length?' (copie : '+esc(r.cc.join(', '))+')':''} avec le PDF, les photos et les tickets.${r.client_to?' Le rapport en PDF est aussi parti au client ('+esc(r.client_to)+').':''}${r.client_error?' Le mail au client n\'est pas parti : '+esc(r.client_error):''}</p>`;if(r.client_to)b.client_mailed_at=new Date().toISOString();else toast('Mail envoyé à '+r.to);
     if(V==='bon')render();return true}
   catch(e){if(el())el().innerHTML=`<p class="mailko">Le mail n'est pas parti : ${esc(e.message)}. Le bon est bien enregistré, vous pourrez renvoyer le mail depuis le bon.</p>`;else toast("Mail non envoyé : "+e.message);return false}
 }
@@ -876,6 +876,8 @@ function vEquipe(){
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
   return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row">${modeSeg('eq',eqMode)}</div></div>
+  ${(()=>{const A=facAlerts();const L=[];if(A.late.length)L.push(`💶 ${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement`);if(A.old.length)L.push(`⏳ ${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours`);
+    return L.length?`<button type="button" class="falert fbtn" data-go="facs">${L.join(' · ')} <span>Voir →</span></button>`:''})()}
   ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>j.date===s).length;
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===eqDay?' sel':''}" data-caleq="${s}" ${s<HMIN()||s>iso(t)?'disabled':''}><b>${parse(s).getDate()}</b>${nb?`<span class="cn">${nb} rapport${nb>1?'s':''}</span>`:''}${nj?`<span class="ct opt"><i>${nj} prévue${nj>1?'s':''}</i></span>`:''}${nt&&!out?`<span class="ct opt"><i>${nt} ticket${nt>1?'s':''}</i></span>`:''}</button>`},'eq')+'<p class="note">Touchez un jour pour voir le détail de l\'équipe ce jour-là.</p>':`${shiftBtns('eq',iso(addD(parse(eqDay),-7))>=HMIN(),eqDay<iso(t),eqDay!==iso(t))}
   <div class="days" role="group" aria-label="Jour">${strip}</div>`}
@@ -1043,7 +1045,9 @@ function vReglages(){
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
-   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div></div></div>
+   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
+   <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport.</p>
+   <div class="row">${KINDS.map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">ENTREPÔTS</div><div class="sec"><p style="margin:0 0 10px">Les entrepôts qui reçoivent le programme par mail (ex. Métro Mulhouse, Métro Colmar). Le nom doit correspondre à celui tapé dans « Créer un programme ».</p>
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
@@ -1073,6 +1077,7 @@ function plDates(){const P=plLoad();const out=[];for(let i=0;i<P.days;i++)out.pu
 function plRows(dt){const P=plLoad();if(!P.rows[dt])P.rows[dt]=PLT.map(time=>({time,cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''}));return P.rows[dt]}
 const MAILRE=/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
 const mails=x=>String(x||'').split(/[;,\s]+/).map(e=>e.trim()).filter(e=>MAILRE.test(e));
+const ENVC=()=>S.envoi_client&&typeof S.envoi_client==='object'?S.envoi_client:{};
 const COPIES=()=>S.copies&&typeof S.copies==='object'?S.copies:{};
 function ccBox(b){
   const pre=mails(COPIES()[b.kind]);const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
@@ -1085,6 +1090,10 @@ function ccBox(b){
     KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'copie '+kname(k))));
     return `${sg.length?`<p class="note" style="margin:8px 0 4px">Touchez un mail enregistré pour l'ajouter en copie :</p><div class="ccsug">${sg.map(([e,l])=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)} <small>${esc(l)}</small></button>`).join('')}</div>`:''}
     <div class="inl" style="margin-top:6px"><input type="email" id="ccnew" list="cclist" placeholder="Ou tapez un autre mail" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist>`})():''}
+  ${(()=>{const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=ENVC()[b.kind]!==false;
+    if(b.client_mailed_at)return `<p class="mailok" style="margin:8px 0 0">📧 Rapport envoyé au client le ${fd(b.client_mailed_at.slice(0,10))}.</p>`;
+    if(!on)return '';
+    return ce?`<label class="cbl cclient"><input type="checkbox" data-noclient="1" ${b.noClient?'':'checked'} ${can?'':'disabled'}> 📧 Envoyer aussi le rapport en PDF au client : <b>${esc(ce)}</b></label>`:b.client_id?`<p class="note" style="margin:8px 0 0">📧 Pas d'email dans la fiche client : le rapport ne lui sera pas envoyé.</p>`:''})()}
   ${isB()&&!pre.length?`<p class="note" style="margin:6px 0 0">Astuce : réglez des copies automatiques pour chaque type de rapport dans Réglages → Copies.</p>`:''}</div></div>`;
 }
 const ENTS=()=>Array.isArray(S.entrepots)?S.entrepots:[];
@@ -1355,6 +1364,11 @@ function facDoc(key,ds){
 }
 const FLU=()=>CAT.filter(c=>c.actif!==false&&/azote|recharge|fluide|pipe de charge|forfait (gaz|r\d)|^charge fluide/i.test(c.designation)).sort((a,b)=>a.designation.localeCompare(b.designation));
 function facAddCat(i,code){const c=catOf(code),D=FAC[cur]&&FAC[cur].data;if(!c||!D||!D.sections[i])return;const P=PRIX[c.code];D.sections[i].lines.push({ref:c.code,des:String(c.designation).toUpperCase(),q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P&&P.prix_ht!=null?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});D.manual=true;facSave(cur);render();toast('Ajouté : '+c.designation.slice(0,40))}
+const ageJ=s=>Math.round((today()-parse(s))/864e5);
+const facLate=f=>f&&!f._new&&f.status!=='brouillon'&&!f.data.paye&&f.data.echeance&&f.data.echeance<iso(today());
+const facEtat=f=>f._new?['brouillon','Automatique']:f.data.paye?['paye','Payée le '+fd(f.data.paye)]:facLate(f)?['late','En retard · '+ageJ(f.data.echeance)+' j']:[f.status,PFST[f.status]];
+// alertes pour le bureau : factures impayées après échéance, dossiers Métro pas clôturés depuis plus de 15 jours
+function facAlerts(){const late=Object.values(FAC).filter(facLate);const old=facWait().filter(bs=>ageJ(bs[bs.length-1].date)>15);return {late,old}}
 const facLines=D=>D.sections.flatMap(s=>s.lines);
 const facTot=D=>pfTot({lines:facLines(D),acompte:D.acompte});
 function facSave(key,status){
@@ -1369,7 +1383,7 @@ function vFacs(){
   const has=bs=>!facT||bs.some(b=>b.tech_id===facT);
   const G=G0.filter(g=>(!facK||g.kind===facK)&&(!facT||g.ds.some(has)));
   const rows=G.map(g=>{const key=facKey(g.kind,facM,g.groupe);const D=facDoc(key,g.ds);const f=FAC[key];const t=facTot(D);
-    return `<tr class="click" data-fac="${esc(key)}"><td data-l="Catégorie"><b>${esc(FK[g.kind].l)}</b></td><td data-l="Facturé à">${esc(D.buyer.rs||'— à compléter —')}</td><td data-l="Dossiers" class="num">${D.sections.length}</td><td data-l="Techniciens">${facTechs(g.ds)}</td><td data-l="État"><span class="tag pf-${f._new?'brouillon':f.status}">${f._new?'Automatique':PFST[f.status]}</span>${D.manual?' <small class="note">retouchée</small>':''}</td><td data-l="Total HT" class="num"><b>${eur(t.ht)}</b></td></tr>`}).join('');
+    return `<tr class="click" data-fac="${esc(key)}"><td data-l="Catégorie"><b>${esc(FK[g.kind].l)}</b></td><td data-l="Facturé à">${esc(D.buyer.rs||'— à compléter —')}</td><td data-l="Dossiers" class="num">${D.sections.length}</td><td data-l="Techniciens">${facTechs(g.ds)}</td><td data-l="État">${(([c,l])=>`<span class="tag pf-${c}">${esc(l)}</span>`)(facEtat(f))}${D.manual?' <small class="note">retouchée</small>':''}</td><td data-l="Total HT" class="num"><b>${eur(t.ht)}</b></td></tr>`}).join('');
   const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM&&(!facK||b.kind===facK));
   const KS=[['','Tout'],['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS']];
   const filt=`<div class="fbar"><div class="seg" role="group" aria-label="Catégorie">${KS.map(([k,l])=>`<button type="button" data-fack="${k}" aria-pressed="${facK===k}">${l}</button>`).join('')}</div>
@@ -1391,12 +1405,16 @@ function vFacs(){
     return `<tr${p.id?` class="click" data-fact="${p.id}"`:''}><td data-l="Technicien"><b>${esc(p.name)}</b></td>${cats.map(([k,l])=>`<td data-l="${l}" class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td data-l="CA estimé HT" class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div>`;
   return `<div class="head"><div><h1>Factures du mois</h1><p>Préparées toutes seules à partir des rapports envoyés, sur le modèle de vos factures : une ligne par dossier, puis déplacement, main d'œuvre et pièces.</p></div></div>
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
+  ${(()=>{const A=facAlerts();const L=[];
+    if(A.late.length)L.push(`💶 <b>${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement</b> (${eur(A.late.reduce((s,f)=>s+facTot(f.data).ttc,0))} TTC) : ${A.late.map(f=>`<button type="button" class="lnk" data-fac="${esc(facKey(f.kind,f.periode,f.groupe))}">${esc(f.data.numero)}</button>`).join(', ')}`);
+    if(A.old.length)L.push(`⏳ <b>${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours</b> : pièce attendue ? retour à prévoir ? (liste plus bas)`);
+    return L.length?`<div class="falert">${L.map(x=>`<p>${x}</p>`).join('')}</div>`:''})()}
   <div class="rnav"><button type="button" data-facm="-1" aria-label="Mois précédent">←</button><b>${cap(monF.format(parse(facM+'-01')))}</b><button type="button" data-facm="1" aria-label="Mois suivant" ${facM>=iso(today()).slice(0,7)?'disabled':''}>→</button></div>
   ${filt}
   ${G.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Catégorie</th><th>Facturé à</th><th class="num">Dossiers</th><th>Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">Aucune facture pour ce choix ce mois-ci.</p>'}
   ${perso()}
   ${(()=>{const W=facT||(facK&&facK!=='metro')?[]:facWait();return W.length?`<h2 style="margin-top:22px">Dossiers Métro en attente de clôture <small class="note">${W.length}</small></h2><p class="note" style="margin-top:0">Pas encore facturés : le technicien n'a pas coché « Dossier clôturé » (pièce commandée, retour prévu…). Ils partiront sur la facture du mois où le dossier sera clôturé.</p>
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>Dossier</th><th>Client</th><th>Passages</th><th>Technicien</th><th></th></tr></thead><tbody>${W.map(bs=>{const l=bs[bs.length-1];return `<tr><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l.cli.rs||'')}</td><td data-l="Passages">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Technicien">${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td><button type="button" data-fclos="${l.id}">✓ Clôturer</button></td></tr>`}).join('')}</tbody></table></div>`:''})()}
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Dossier</th><th>Client</th><th>Passages</th><th>Technicien</th><th>Depuis</th><th></th></tr></thead><tbody>${W.map(bs=>{const l=bs[bs.length-1];const ag=ageJ(l.date);return `<tr${ag>15?' class="old"':''}><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l.cli.rs||'')}</td><td data-l="Passages">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Technicien">${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td data-l="Depuis">${ag>15?'⚠️ ':''}${ag} jour${ag>1?'s':''}</td><td><button type="button" data-fclos="${l.id}">✓ Clôturer</button></td></tr>`}).join('')}</tbody></table></div>`:''})()}
   ${facT?'':`<h2 style="margin-top:22px">Rapports du mois par technicien <small class="note">${inM.length} rapport${inM.length>1?'s':''}</small></h2>${grid}`}
   <p class="note">Un dossier Métro est facturé une seule fois, quand il est clôturé, le mois du dernier passage (toutes ses dates sur la même ligne). Tant qu'une facture est « à vérifier » et que vous ne l'avez pas retouchée, elle se complète toute seule à chaque nouveau rapport.</p>`;
 }
@@ -1419,6 +1437,11 @@ function vFac(){
    </tbody></table></div>
    <div class="tot" id="factot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention (facultatif)<textarea data-fch="note" rows="2">${esc(D.note)}</textarea></label></div></div>
+  ${f._new||f.status==='brouillon'?'':`<div class="sheetf"><div class="side">PAIEMENT</div><div class="sec">${D.paye?`<p class="mailok" style="margin:0 0 8px">✓ Payée le ${fd(D.paye)}.</p><button type="button" data-act="facunpaid">Annuler : pas encore payée</button>`:`
+   <p style="margin:0 0 8px">${facLate(f)?`<b class="late">Échéance dépassée de ${ageJ(D.echeance)} jour${ageJ(D.echeance)>1?'s':''}</b> (échéance le ${fd(D.echeance)}).`:`À régler avant le <b>${fd(D.echeance)}</b>.`}</p>
+   <div class="row"><button type="button" class="btn-k" data-act="facpaid">✓ Marquer payée aujourd'hui</button><label class="f" style="max-width:200px">ou payée le<input type="date" data-facpaye="1" max="${iso(today())}"></label>
+   ${facLate(f)?`<button type="button" class="btn-y" data-act="facrel">✉️ Envoyer une relance${D.buyer.email?' à '+esc(D.buyer.email):''}</button>`:''}</div>
+   ${(D.relances||[]).length?`<p class="note" style="margin:8px 0 0">Relance${D.relances.length>1?'s':''} envoyée${D.relances.length>1?'s':''} le ${D.relances.map(x=>fd(x)).join(', ')}.</p>`:''}`}</div></div>`}
   <div class="sheetf"><div class="side">EXPORT</div><div class="sec"><p style="margin:0 0 8px">Le fichier <b>XML Factur-X (EN 16931)</b> s'importe dans votre plateforme de facturation électronique ; « Imprimer / PDF » reprend la présentation de vos factures.</p>
    <div class="row"><button type="button" class="btn-y" data-act="facxml">⬇ XML Factur-X</button><button type="button" data-act="faccsv">⬇ CSV (Excel)</button><button type="button" data-act="facprint">🖨 Imprimer / PDF</button></div></div></div>`;
 }
@@ -1486,7 +1509,7 @@ async function loadR(){
   const [bn,tk]=await Promise.all([
     pageAll(()=>sb.from('bons').select(RSEL).neq('status','brouillon').gte('data->>date',from).lt('data->>date',to).order('num')),
     pageAll(()=>sb.from('tickets').select('id,tech_id,date,montant,category').gte('date',from).lt('date',to).order('date')),
-    loadPF()]);
+    loadPF(),loadFac()]);
   RD={from,to,bons:bn.map(liteBon).map(b=>(b._ca=bonCA(b),b)),tk,at:new Date()};
 }
 // change la période affichée ; la fenêtre d'évolution suit si on sort de ses bornes
@@ -1956,6 +1979,11 @@ document.addEventListener('click',e=>{
   if(a==='facxml'){facSave(cur);dl(`Facture_${String(FAC[cur].data.numero).replace(/[^\w.-]+/g,'_')}.xml`,pfXml(null,facFlat(cur)),'application/xml');return toast('Fichier XML téléchargé : importez-le dans votre plateforme de facturation')}
   if(a==='faccsv'){facSave(cur);return dl(`Facture_${String(FAC[cur].data.numero).replace(/[^\w.-]+/g,'_')}.csv`,facCsv(cur),'text/csv')}
   if(a==='facprint'){facSave(cur);return facPrint(cur)}
+  if(a==='facpaid'){FAC[cur].data.paye=iso(today());facSave(cur);toast('Facture marquée payée');return render()}
+  if(a==='facunpaid'){delete FAC[cur].data.paye;facSave(cur);return render()}
+  if(a==='facrel'){const f=FAC[cur];if(!f.data.buyer.email){toast("Ajoutez d'abord l'email de facturation du client (bloc CLIENT).");return}
+    return busy(t,async()=>{clearTimeout(timers['fac'+cur]);timers['fac'+cur]=null;const {error}=await sb.from('factures').upsert({kind:f.kind,periode:f.periode,groupe:f.groupe,numero:f.data.numero,status:f.status,data:f.data,updated_at:new Date().toISOString()},{onConflict:'kind,periode,groupe'});if(error)throw error;
+      const r=await mailIt({relance:{kind:f.kind,periode:f.periode,groupe:f.groupe}});f.data.relances=[...(f.data.relances||[]),iso(today())];facSave(cur);toast('Relance envoyée à '+r.to);render()})}
   if(a==='hcsv')return hCsv();
   if(a==='pfcsvall'){const bs=BN.filter(b=>PF[b.id]&&!PF[b.id]._new&&PF[b.id].status==='prete');if(!bs.length)return toast('Aucune préfacture « Prête » pour l\'instant');return dl(`Prefactures_${iso(today())}.csv`,pfCsv(bs),'text/csv')}
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
@@ -2010,6 +2038,8 @@ m.addEventListener('input',e=>{
   if(d.soc){const o={...SOC()};document.querySelectorAll('[data-soc]').forEach(x=>o[x.dataset.soc]=x.value.trim());S.societe=o;later('soc',async()=>{const {error}=await sb.from('settings').update({societe:o}).eq('id',1);if(error)toast(/societe/.test(error.message)?'Lancez le fichier SQL « préfacturation » dans Supabase pour enregistrer ces informations.':errMsg(error))});return}
   if(d.tarif){const [tk,k]=d.tarif.split('|');const T=JSON.parse(JSON.stringify(S.tarifs&&typeof S.tarifs==='object'?S.tarifs:{}));for(const x of ['metro','lucky']){T[x]=T[x]||{};for(const y of ['z1','z2','z3','taux','km'])if(T[x][y]==null)T[x][y]=num(S[y])}T[tk][k]=t.value.replace(',','.');S.tarifs=T;
     later('tarifs',async()=>{const clean={};for(const x in T){clean[x]={};for(const y in T[x])clean[x][y]=num(T[x][y])}const {error}=await sb.from('settings').update({tarifs:clean}).eq('id',1);if(error)toast(/tarifs/.test(error.message)?'Lancez le fichier SQL « tarifs » dans Supabase pour enregistrer les tarifs Métro / Lucky.':errMsg(error))});return}
+  if(d.envc){S.envoi_client={...ENVC(),[d.envc]:t.checked};later('envc',async()=>{const {error}=await sb.from('settings').update({envoi_client:ENVC()}).eq('id',1);if(error)toast(errMsg(error))});return}
+  if(d.noclient){const b=bon(cur);b.noClient=!t.checked;touchBon();return}
   if(d.copy){S.copies={...COPIES(),[d.copy]:t.value};later('copies',async()=>{const {error}=await sb.from('settings').update({copies:COPIES()}).eq('id',1);if(error)toast(/copies/.test(error.message)?'Lancez le fichier SQL « copies » dans Supabase pour enregistrer les copies.':errMsg(error))});return}
   if(d.entf){const [i,f]=d.entf.split('|');ENTS()[+i][f]=t.value.trim();entSave();return}
   if(t.id==='cq'){const r=cliFind(t.value);$('cres').innerHTML=t.value.trim()?(r.map(c=>`<button type="button" role="option" data-pickcli="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')||'<p class="note" style="margin:6px 0">Aucun client trouvé : remplissez la fiche à la main, elle sera ajoutée à la base à l\'envoi.</p>'):'';return}
@@ -2026,6 +2056,7 @@ m.addEventListener('change',e=>{
     t.classList.remove('bad');t.value=hShow(v);hRow(hWho(),dd,hPers())[k]=v;hSave(hWho(),dd,hPers());hUpd();return}
   if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
   if(d.fcq!==undefined){if(t.value)facAddCat(+d.fcq,t.value);return}
+  if(d.facpaye&&t.value){FAC[cur].data.paye=t.value;facSave(cur);toast('Facture marquée payée');return render()}
   if(t.id==='facst'){facSave(cur,t.value);return render()}
   if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}

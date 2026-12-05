@@ -468,3 +468,7 @@ as $$
 $$;
 revoke all on function public.client_historique(uuid) from public, anon;
 grant execute on function public.client_historique(uuid) to authenticated;
+
+-- Envoi automatique du rapport en PDF au client final
+alter table public.settings add column if not exists envoi_client jsonb not null default '{}'::jsonb;
+alter table public.bons add column if not exists client_mailed_at timestamptz;

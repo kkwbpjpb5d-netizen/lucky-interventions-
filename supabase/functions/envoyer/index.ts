@@ -533,7 +533,28 @@ export default {
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
           await ctx.supabaseAdmin.from('bons').update({ mailed_at: at }).eq('id', row.id)
-          return json({ ok: true, id, to, cc, mailed_at: at })
+          // Le rapport en PDF part aussi au client final (une seule fois), sauf si c'est désactivé pour ce type ou pour ce rapport.
+          let clientTo = '', clientErr = ''
+          const autoOn = !(S?.envoi_client && S.envoi_client[K] === false) && !d.noClient
+          if (autoOn && !row.client_mailed_at && row.client_id) {
+            const { data: cr } = await sb.from('clients').select('email,rs').eq('id', row.client_id).maybeSingle()
+            const ce = split(cr?.email)[0] || ''
+            if (ce && !toL.has(ce.toLowerCase())) {
+              try {
+                const lab: Record<string, string> = { metro: "le bon d'intervention du SAV Métro", lucky: "le bon d'intervention de notre SAV", lrms: 'le rapport de livraison et de mise en service', pv: 'le procès-verbal de réception' }
+                const chtml = mailHtml(`Votre rapport d'intervention`, [
+                  ['Client', b.cli.rs || cr?.rs || ''],
+                  [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
+                  ['Technicien', tech],
+                  ['Document', `${KLONG[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num : nb(row.num)}`],
+                ], `Bonjour, vous trouverez ci-joint ${lab[K] || 'le rapport'} de notre passage. Pour toute question, répondez simplement à ce mail ou appelez le ${CO.tel}. Merci de votre confiance.`)
+                await sendMail(ce, `${CO.name} · ${short[K]} du ${fd(b.date)}`, chtml, [{ filename: `${base}.pdf`, content: b64(pdfBytes) }], to)
+                clientTo = ce
+                await ctx.supabaseAdmin.from('bons').update({ client_mailed_at: new Date().toISOString() }).eq('id', row.id)
+              } catch (x) { clientErr = (x as Error).message }
+            }
+          }
+          return json({ ok: true, id, to, cc, mailed_at: at, client_to: clientTo, client_error: clientErr })
         }
 
         if (body.ticket_id) {
@@ -613,6 +634,30 @@ export default {
             }
           }
           return json({ ok: true, results })
+        }
+        if (body.relance) {
+          // relance d'une facture impayée : réservée au bureau, l'adresse vient de la facture enregistrée
+          const { data: me } = await sb.from('profiles').select('role').eq('id', ctx.userClaims?.id).maybeSingle()
+          if (me?.role !== 'bureau') return json({ error: 'Réservé au bureau.' }, 403)
+          const R = body.relance
+          const { data: f, error: fe } = await sb.from('factures').select('*').eq('kind', String(R.kind || '')).eq('periode', String(R.periode || '')).eq('groupe', String(R.groupe || '')).maybeSingle()
+          if (fe) throw fe
+          if (!f) return json({ error: "Facture introuvable : enregistrez-la d'abord." }, 404)
+          const D: any = f.data || {}, B: any = D.buyer || {}
+          const dest = String(B.email || '').split(/[;,\s]+/).map((e: string) => e.trim()).filter((e: string) => /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(e))
+          if (!dest.length) return json({ error: "Pas d'email de facturation sur cette facture (bloc CLIENT)." }, 400)
+          let ht = 0; const byT: Record<string, number> = {}
+          for (const s of D.sections || []) for (const l of s.lines || []) { const t = Math.round(num(l.q) * num(l.pu) * 100) / 100; ht += t; byT[String(num(l.tva))] = (byT[String(num(l.tva))] || 0) + t }
+          const tva = Object.entries(byT).reduce((s, [r, base]) => s + Math.round(base * num(r)) / 100, 0)
+          const ttc = ht + tva - num(D.acompte)
+          const late = D.echeance ? Math.max(0, Math.round((Date.now() - Date.parse(D.echeance + 'T00:00:00')) / 864e5)) : 0
+          const soc: any = S?.societe || {}
+          const html = mailHtml(`Rappel : facture ${D.numero || ''}`, [
+            ['Facture', D.numero || ''], ['Objet', D.titre || ''], ['Date', fd(D.date)], ['Échéance', fd(D.echeance) + (late ? ` (dépassée de ${late} jour${late > 1 ? 's' : ''})` : '')],
+            ['Montant TTC', eur(ttc)], ['Règlement', soc.iban ? 'Virement · IBAN ' + soc.iban + (soc.bic ? ' · BIC ' + soc.bic : '') : ''],
+          ], `Bonjour, sauf erreur de notre part, nous n'avons pas encore reçu le règlement de cette facture. Si le paiement est déjà parti, merci de ne pas tenir compte de ce message. Pour toute question, répondez simplement à ce mail. Cordialement, ${soc.nom || CO.name}.`)
+          const id = await sendMail(dest.join(','), `Rappel · facture ${D.numero || ''} · ${soc.nom || CO.name}`, html, [], to, to.split(/[;,]/).map((s) => s.trim()).filter(Boolean))
+          return json({ ok: true, id, to: dest.join(', ') })
         }
         if (body.test) {
           const who = tname(ctx.userClaims?.id) || ctx.userClaims?.email || ''
