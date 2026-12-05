@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0200';
+const APPV='20261206.0210';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1690,7 +1690,7 @@ function donut(parts,center,sub){
 // jauge : ce que le technicien rapporte face à ce qu'il coûte
 function ring(rec,cout){
   const p=cout?rec/cout:0,R=40,c=2*Math.PI*R,ok=p>=1;
-  return `<svg viewBox="0 0 100 100" class="ring" aria-hidden="true"><circle cx="50" cy="50" r="${R}" class="rt"/><circle cx="50" cy="50" r="${R}" class="${ok?'rok':'rko'}" stroke-dasharray="${(Math.min(1,p)*c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="56" text-anchor="middle">${cout?Math.round(p*100)+' %':'—'}</text></svg>`;
+  return `<svg viewBox="0 0 100 100" class="ring" aria-hidden="true"><circle cx="50" cy="50" r="${R}" class="rt"/>${p>0?`<circle cx="50" cy="50" r="${R}" class="${ok?'rok':'rko'}" stroke-dasharray="${(Math.min(1,p)*c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>`:''}<text x="50" y="56" text-anchor="middle">${cout?Math.round(p*100)+' %':'—'}</text></svg>`;
 }
 function vCharges(P){
   const ed=`<button type="button" data-act="chedit">${CHX?'Fermer':'✎ Modifier les charges'}</button>`;
@@ -1706,13 +1706,22 @@ function vCharges(P){
    <div class="chd">${donut(parts,0,'de charges')}<ul class="chleg">${parts.map(p=>`<li><i class="${p.c}"></i><span>${esc(p.l)}</span><b>${e0(p.v)}</b></li>`).join('')}</ul></div>
    <div class="chl"><b>Livraisons LRMS</b><span>rapporte ${e0(B.recL)} · intérim + Rent-a-car ${e0(B.lrms)} · <strong class="${B.recL-B.lrms<0?'neg':'pos'}">${B.recL-B.lrms<0?'manque':'reste'} ${e0(Math.abs(B.recL-B.lrms))}</strong></span></div></section>`;
   const cards=B.gens.filter(g=>!one||g.p.id===RS.who).map(g=>`<div class="chc"><div class="chch">${ring(g.a.rec,g.cout)}<div><h3>${esc(g.p.name)}</h3><p class="${g.res<0?'neg':'pos'}"><b>${g.res<0?'−':'+'} ${e0(Math.abs(g.res))}</b></p><small class="note">${g.cout?(g.a.rec>=g.cout?'Il rapporte plus qu\'il ne coûte':`Il couvre ${Math.round(g.a.rec/g.cout*100)} % de ce qu'il coûte`):'Salaire non renseigné'}</small></div></div>
-    <dl><dt>Il rapporte</dt><dd>${e0(g.a.rec)} <small class="note">(${g.a.n} rapport${g.a.n>1?'s':''})</small></dd><dt>Salaire</dt><dd>${e0(g.sal)}</dd><dt>Ses tickets</dt><dd>${e0(g.a.dep)}</dd><dt>Part des véhicules</dt><dd>${e0(g.part)}</dd><dt>Il coûte</dt><dd><b>${e0(g.cout)}</b></dd></dl></div>`).join('');
+    <dl><dt>Il rapporte</dt><dd>${e0(g.a.rec)} <small class="note">(${g.a.n} rapport${g.a.n>1?'s':''})</small></dd><dt>Salaire</dt><dd>${e0(g.sal)}</dd><dt>Ses tickets</dt><dd>${e0(g.a.dep)}</dd><dt>Part des véhicules</dt><dd>${e0(g.part)}</dd><dt>Il coûte</dt><dd><b>${e0(g.cout)}</b></dd></dl>${chPas(g)}</div>`).join('');
   return `<div class="rch" style="margin:22px 0 10px"><div><h2 style="margin:0">Avec les charges</h2><p class="note">Salaires, véhicules, intérim et tickets sur ${per}${live?' (charges du mois entier, même si le mois n\'est pas fini)':''}.</p></div>${ed}</div>
    ${CHX?chEdit():''}
    ${glob}
    <h2 style="margin-top:18px">Chaque technicien <small class="note">ce qu'il rapporte face à ce qu'il coûte</small></h2>
    <div class="chcs">${cards||'<p class="note">Aucun technicien.</p>'}</div>
    <p class="note" style="margin-top:10px">Ce qu'il coûte = son salaire + ses tickets + une part égale des véhicules (location, assurance…). L'intérim et le Rent-a-car sont comptés sur les livraisons LRMS. Montants tels que saisis (salaires en net, intérim et Rent-a-car en TTC), face aux recettes HT.</p>`;
+}
+// coût fixe du gars (salaire + part des véhicules) découpé par jour, semaine, mois et année ; 21,67 jours travaillés par mois
+const JPM=21.67;
+function chPas(g){
+  const T=techs(),veh=(CH.lignes||[]).filter(l=>l.poste!=='lrms').reduce((s,l)=>s+num(l.montant),0),m=chSal(g.p)+(T.length?veh/T.length:0);
+  if(!m)return '';
+  const pd=g.a.perDay,ok=pd>=m/JPM;
+  return `<div class="chpas"><b>Ce qu'il coûte</b><div><span>le jour</span><b>${e0(m/JPM)}</b></div><div><span>la semaine</span><b>${e0(m*12/52)}</b></div><div><span>le mois</span><b>${e0(m)}</b></div><div><span>l'année</span><b>${e0(m*12)}</b></div>
+   <p>Il doit rapporter au moins <b>${e0(m/JPM)}</b> par jour travaillé.${g.a.days?` En ce moment : <strong class="${ok?'pos':'neg'}">${e0(pd)} par jour</strong> ${ok?'✓':'✗'}`:''}</p></div>`;
 }
 function chEdit(){
   const D=CH||{},L=D.lignes||[];
