@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0000';
+const APPV='20261206.0010';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1145,8 +1145,8 @@ function vReglages(){
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
    <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
-   <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport.</p>
-   <div class="row">${KINDS.map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
+   <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> (SAV Métro et SAV Lucky) : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport. Les rapports LRMS et les PV ne sont jamais envoyés au client.</p>
+   <div class="row">${KINDS.filter(([k])=>k==='metro'||k==='lucky').map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">PENNYLANE</div><div class="sec"><p style="margin:0 0 8px">Le bouton « 📤 Envoyer à Pennylane » d'une facture du mois la crée dans Pennylane <b>en brouillon</b>, avec le client et toutes les lignes ; vous la vérifiez et la finalisez dans Pennylane.</p>
    <p class="note" style="margin:0 0 10px">Pour l'activer : dans Pennylane, Paramètres → Connectivité → Développeurs, générez un jeton d'API avec les droits « clients » et « factures clients » (lecture et écriture). Puis dans Supabase → Edge Functions → Secrets, ajoutez un secret nommé <b>PENNYLANE_API_KEY</b> avec ce jeton. Ne l'envoyez jamais par message.</p>
    <button type="button" data-act="pltest">Tester la connexion</button><div id="plst"></div></div></div>
@@ -1196,7 +1196,7 @@ function ccBox(b){
     KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'copie '+kname(k))));
     return `${sg.length?`<p class="note" style="margin:8px 0 4px">Touchez un mail enregistré pour l'ajouter en copie :</p><div class="ccsug">${sg.map(([e,l])=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)} <small>${esc(l)}</small></button>`).join('')}</div>`:''}
     <div class="inl" style="margin-top:6px"><input type="email" id="ccnew" list="cclist" placeholder="Ou tapez un autre mail" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist>`})():''}
-  ${(()=>{const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=ENVC()[b.kind]!==false;
+  ${(()=>{const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false;
     if(b.client_mailed_at)return `<p class="mailok" style="margin:8px 0 0">📧 Rapport envoyé au client le ${fd(b.client_mailed_at.slice(0,10))}.</p>`;
     if(!on)return '';
     return ce?`<label class="cbl cclient"><input type="checkbox" data-noclient="1" ${b.noClient?'':'checked'} ${can?'':'disabled'}> 📧 Envoyer aussi le rapport en PDF au client : <b>${esc(ce)}</b></label>`:b.client_id?`<p class="note" style="margin:8px 0 0">📧 Pas d'email dans la fiche client : le rapport ne lui sera pas envoyé.</p>`:''})()}
