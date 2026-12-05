@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.2100';
+const APPV='20261205.2200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1040,6 +1040,10 @@ function catImport(){
 
 /* ========= Réglages ========= */
 function entSave(){later('ents',async()=>{const {error}=await sb.from('settings').update({entrepots:ENTS().filter(e=>e.nom||e.email)}).eq('id',1);if(error)toast(/entrepots/.test(error.message)?'Lancez le fichier SQL « programme » dans Supabase pour enregistrer les entrepôts.':errMsg(error))})}
+let SVG=null;
+function svgLoad(){SVG={wait:1};sb.rpc('sauvegardes_liste').then(({data,error})=>{SVG=error?{err:error.message}:(data||[]);if(V==='reglages')render()})}
+function svgList(){if(!SVG){svgLoad();return '<p class="note">Chargement…</p>'}if(SVG.wait)return '<p class="note">Chargement…</p>';if(SVG.err)return `<p class="mailko">Sauvegardes indisponibles : ${esc(SVG.err)}</p>`;if(!SVG.length)return '<p class="note">Aucune sauvegarde pour l\'instant.</p>';
+  return `<div class="svl">${SVG.map(x=>{const dt=new Date(x.created_at);return `<div class="svr"><span><b>${dt.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b> à ${dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · ${x.auto?'automatique':'manuelle'} · ${Math.max(1,Math.round(x.taille/1024))} Ko</span><button type="button" data-svdl="${x.id}">⬇ Télécharger</button></div>`}).join('')}</div>`}
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
@@ -1060,6 +1064,9 @@ function vReglages(){
    ${[['z1','Forfait diagnostic zone 1'],['z2','Forfait diagnostic zone 2'],['z3','Forfait diagnostic zone 3'],['taux',"Taux horaire main d'œuvre"],['km','Hors zone : prix au km']].map(([k,l])=>`<span>${l}</span>${['metro','lucky'].map(t=>`<input data-tarif="${t}|${k}" value="${esc(S.tarifs&&S.tarifs[t]&&S.tarifs[t][k]!=null?S.tarifs[t][k]:S[k])}" inputmode="decimal" aria-label="${l} ${t==='metro'?'Métro':'Lucky'}">`).join('')}`).join('')}
    </div>
    <div class="grid" style="margin-top:12px">${R('TVA (%)','tva','decimal')}</div></div></div>
+  <div class="sheetf"><div class="side">SAUVEGARDES</div><div class="sec"><p style="margin:0 0 10px">Une copie complète des données (clients, bons, interventions, heures, factures, dépenses, catalogue…) est faite <b>automatiquement chaque dimanche</b> ; les 8 dernières sont gardées. Téléchargez-en une de temps en temps et rangez-la sur un ordinateur ou une clé USB. Les photos restent dans le stockage Supabase.</p>
+   ${svgList()}
+   <div class="row" style="margin-top:10px"><button type="button" class="btn-k" data-act="svnow">Sauvegarder maintenant</button></div></div></div>
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
   <div class="grid">${techs().map(p=>`<label class="f">${esc(p.name)} (€ par mois)<input data-budget="${p.id}" value="${esc(p.budget??'')}" inputmode="decimal" placeholder="Pas de budget"></label>`).join('')||'<p class="note">Aucun technicien pour l\'instant.</p>'}</div>
   <h3 style="margin:22px 0 8px">Comptes de l'équipe</h3><p class="note" style="margin-top:0">Le prénom affiché dans l'application, et le rôle : un technicien ne voit que ses propres interventions, bons et dépenses ; le bureau voit tout.</p>
@@ -1959,6 +1966,7 @@ document.addEventListener('click',e=>{
   if(d.pladd){const rows=plRows(d.pladd);const last=rows.at(-1)?.time||'08:00';const [h,mi]=last.split(':').map(Number);rows.push({time:pad(Math.min(23,(h||8)+2))+':'+pad(mi||0),cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''});plSave();return render()}
   if(d.pldel){const [dt,i]=d.pldel.split('|');plRows(dt).splice(+i,1);plSave();return render()}
   if(d.plmail)return plMail(d.plmail,d.ids.split(','),d.ent);
+  if(d.svdl)return busy(t,async()=>{const {data,error}=await sb.rpc('sauvegarde_get',{sid:+d.svdl});if(error)throw error;if(!data)throw new Error('Sauvegarde introuvable');const dt=String(data._date||'').slice(0,10);dl(`Sauvegarde_Lucky_${dt}.json`,JSON.stringify(data),'application/json');toast('Sauvegarde téléchargée')});
   if(d.entadd!==undefined){S.entrepots=[...ENTS(),{nom:'',email:''}];return render()}
   if(d.entdel!==undefined){S.entrepots=ENTS().filter((_,i)=>i!==+d.entdel);entSave();return render()}
   if(d.pickcli){const b=bon(cur);const c=client(d.pickcli);if(!b||!c||locked(b))return;b.client_id=c.id;b.cli=pick(c);touchBon();render();toast('Fiche de '+c.rs+' remplie');return}
@@ -1968,6 +1976,7 @@ document.addEventListener('click',e=>{
   if(d.csig){const b=bon(cur);if(locked(b))return;b[d.csig]='';touchBon();return render()}
   const a=d.act;if(!a)return;
   if(a==='close')return close();
+  if(a==='svnow')return busy(t,async()=>{const {error}=await sb.rpc('sauvegarde_maintenant');if(error)throw error;await new Promise(r=>{SVG=null;sb.rpc('sauvegardes_liste').then(({data,error})=>{SVG=error?{err:error.message}:(data||[]);r()})});render();toast('Sauvegarde faite')});
   if(a==='plsend')return plSend(t);
   if(a==='pfadd'){const b=bon(cur);pfDoc(b).lines.push({ref:'',des:'',q:1,unit:'U',pu:0,tva:num(S.tva)||20});pfSave(b);return render()}
   if(a==='pfregen'){const b=bon(cur);if(!confirm('Remplacer les lignes par celles calculées depuis le rapport ?'))return;pfDoc(b).lines=pfGen(b);pfSave(b);return render()}

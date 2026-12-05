@@ -472,3 +472,31 @@ grant execute on function public.client_historique(uuid) to authenticated;
 -- Envoi automatique du rapport en PDF au client final
 alter table public.settings add column if not exists envoi_client jsonb not null default '{}'::jsonb;
 alter table public.bons add column if not exists client_mailed_at timestamptz;
+
+-- Sauvegarde hebdomadaire (dimanche 2h17 UTC), 8 dernières gardées ; lecture réservée au bureau
+create extension if not exists pg_cron;
+create table if not exists private.sauvegardes (id bigserial primary key, created_at timestamptz not null default now(), auto boolean not null default true, data jsonb not null);
+revoke all on private.sauvegardes from public, anon, authenticated;
+create or replace function private.sauvegarder(p_auto boolean default true)
+returns bigint language plpgsql security definer set search_path = '' as $$
+declare d jsonb := '{}'::jsonb; t text; r jsonb; nid bigint;
+begin
+  foreach t in array array['profiles','settings','clients','jobs','bons','photos','tickets','catalogue','catalogue_prix','prefactures','heures','factures'] loop
+    execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb) from public.%I x', t) into r;
+    d := d || jsonb_build_object(t, r);
+  end loop;
+  insert into private.sauvegardes(auto, data) values (p_auto, d) returning id into nid;
+  delete from private.sauvegardes where id not in (select id from private.sauvegardes order by created_at desc limit 8);
+  return nid;
+end $$;
+revoke all on function private.sauvegarder(boolean) from public, anon, authenticated;
+create or replace function public.sauvegardes_liste() returns table(id bigint, created_at timestamptz, auto boolean, taille bigint)
+language sql stable security definer set search_path = '' as $$
+  select s.id, s.created_at, s.auto, pg_column_size(s.data)::bigint from private.sauvegardes s where private.is_bureau() order by s.created_at desc $$;
+create or replace function public.sauvegarde_get(sid bigint) returns jsonb language sql stable security definer set search_path = '' as $$
+  select s.data || jsonb_build_object('_date', s.created_at) from private.sauvegardes s where s.id = sid and private.is_bureau() $$;
+create or replace function public.sauvegarde_maintenant() returns bigint language plpgsql security definer set search_path = '' as $$
+begin if not private.is_bureau() then raise exception 'Réservé au bureau'; end if; return private.sauvegarder(false); end $$;
+revoke all on function public.sauvegardes_liste(), public.sauvegarde_get(bigint), public.sauvegarde_maintenant() from public, anon;
+grant execute on function public.sauvegardes_liste(), public.sauvegarde_get(bigint), public.sauvegarde_maintenant() to authenticated;
+select cron.schedule('sauvegarde-hebdo', '17 2 * * 0', 'select private.sauvegarder(true)');
