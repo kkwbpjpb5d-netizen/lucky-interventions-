@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.1810';
+const APPV='20261205.1900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -232,7 +232,7 @@ function jobCard(j){
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">🚗 Waze</a>`:''}<button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
@@ -1708,6 +1708,48 @@ function bestOrder(dep,pts){
 }
 const roadKm=k=>k*1.3; // la route fait environ 30 % de plus que le vol d'oiseau
 const toHM=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+/* ========= « On arrive » : SMS au client avec le temps de route, puis Waze ========= */
+const RK={metro:{l:'SAV Métro',m:t=>`Bonjour, ici le SAV Métro. Notre technicien est en route et arrive chez vous dans environ ${t}. À tout de suite !`},
+  lrms:{l:'Livraison Métro',m:t=>`Bonjour, ici votre livreur partenaire Métro. Je suis en route pour votre livraison et j'arrive chez vous dans environ ${t}. À tout de suite !`},
+  lucky:{l:'SAV Lucky',m:t=>`Bonjour, ici le SAV Lucky Installations. Notre technicien est en route et arrive chez vous dans environ ${t}. À tout de suite !`}};
+let RT=null;
+// numéro du client : de préférence un portable (06 / 07)
+const rtTel=c=>{const l=String(c.tel||'').split(/[\/;,]/).map(x=>x.replace(/[^\d+]/g,'')).filter(Boolean);return l.find(x=>/^(\+33|0033|0)[67]/.test(x))||l[0]||''};
+const rtWaze=c=>`https://waze.com/ul?q=${encodeURIComponent(addrOf(c))}&navigate=yes`;
+const rtAt=m=>{const d=new Date(Date.now()+m*60000);return d.getHours()+'h'+pad(d.getMinutes())};
+const rtTxt=m=>`${m} minutes (vers ${rtAt(m)})`;
+function rtKind(j,c){const k=localStorage.getItem('lucky-rk-'+j.id);if(RK[k])return k;const l=lastKind();if(l==='lrms')return 'lrms';if(String(j.entrepot||c.entrepot||'').trim()||l==='metro'||l==='pv')return 'metro';return 'lucky'}
+function routeOpen(id){
+  const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};
+  RT={j,c,kind:rtKind(j,c),min:0,state:'calc',edited:false};routeDraw();routeCalc(RT);
+}
+function routeDraw(){
+  const R=RT;if(!R)return;const tel=rtTel(R.c);const old=$('rtmsg');const msg=R.edited&&old?old.value:(R.min?RK[R.kind].m(rtTxt(R.min)):'');
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>En route vers ${esc(R.c.rs||'le client')}</h2>
+  <p class="note" style="margin-top:0">${esc(addrOf(R.c))}</p>
+  <div class="rteta">${R.state==='calc'?'⏳ Calcul du temps de route depuis votre position…':R.state==='ok'?`⏱️ Environ <b>${R.min} min</b> de route : arrivée vers <b>${rtAt(R.min)}</b>`:R.state==='man'?`⏱️ <b>${R.min} min</b> : arrivée vers <b>${rtAt(R.min)}</b>`:'📍 Position introuvable : choisissez le temps de route ci-dessous.'}</div>
+  <div class="rchips" role="group" aria-label="Temps de route">${[5,10,15,20,30,45,60].map(m=>`<button type="button" data-rmin="${m}" aria-pressed="${R.min===m}">${m} min</button>`).join('')}</div>
+  <div class="seg" role="group" aria-label="Qui prévient" style="margin:0 0 10px">${Object.entries(RK).map(([k,v])=>`<button type="button" data-rk="${k}" aria-pressed="${R.kind===k}">${v.l}</button>`).join('')}</div>
+  <label class="f">Message au client<textarea id="rtmsg" rows="4" placeholder="Choisissez le temps de route">${esc(msg)}</textarea></label>
+  <div class="rtbtn">${tel?`<a class="btnl btn-y" id="rtsms" data-rtsms="1" href="#">💬 1. Prévenir le client par SMS</a>`:'<p class="mailko" style="margin:0">Pas de numéro de téléphone dans la fiche client : le SMS ne peut pas partir.</p>'}
+  <a class="btnl btn-k" target="_blank" rel="noopener" href="${rtWaze(R.c)}">🚗 ${tel?'2. ':''}Lancer Waze</a></div>
+  <p class="note">Le SMS s'ouvre dans vos messages avec le texte prêt : appuyez sur Envoyer, puis revenez ici pour lancer Waze.${tel?` Numéro : ${esc(tel)}.`:''}</p>`);
+  $('rtmsg').oninput=()=>{R.edited=true;rtLink()};rtLink();
+}
+function rtLink(){const a=$('rtsms');if(!a||!RT)return;const v=$('rtmsg').value.trim();a.href=v?`sms:${rtTel(RT.c)}?&body=${encodeURIComponent(v)}`:'#';a.classList.toggle('off',!v)}
+async function routeCalc(R){
+  let min=0;
+  try{
+    const dest=await geocode(addrOf(R.c));if(!dest)throw 0;
+    const pos=await new Promise((ok,ko)=>{if(!navigator.geolocation)return ko();navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),ko,{enableHighAccuracy:false,timeout:9000,maximumAge:120000})});
+    try{const r=await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&start=${pos[1]},${pos[0]}&end=${dest[1]},${dest[0]}&getSteps=false&timeUnit=minute`);
+      if(r.ok){const x=await r.json();if(num(x.duration)>0)min=num(x.duration)}}catch(e){}
+    if(!min)min=roadKm(hav(pos,dest))/50*60; // à défaut : distance × 1,3 à 50 km/h
+    min=Math.max(5,Math.ceil(min*1.1/5)*5); // petite marge pour la circulation, arrondi aux 5 minutes
+  }catch(e){min=0}
+  if(RT!==R||R.state!=='calc')return; // le technicien a déjà choisi un temps à la main
+  R.state=min?'ok':'ko';if(min)R.min=min;if($('ov').hidden||!$('rtmsg'))return;routeDraw();
+}
 // heures de passage : départ, trajet (≈ 50 km/h), durée sur place, pause de midi 12h–13h30
 function schedule(dep,pts,h0,dur){
   let t=hMin(h0)??480,prev=dep;const out=[];
@@ -1790,6 +1832,12 @@ function progMap(tid,dt){
     }});
 }
 document.addEventListener('click',e=>{
+  {const r=e.target.closest('[data-route],[data-rmin],[data-rk],[data-rtsms]');if(r){const d=r.dataset;
+    if(d.route){e.preventDefault();return routeOpen(d.route)}
+    if(d.rmin&&RT){RT.min=+d.rmin;if(RT.state!=='ok')RT.state='man';RT.edited=false;return routeDraw()}
+    if(d.rk&&RT){RT.kind=d.rk;localStorage.setItem('lucky-rk-'+RT.j.id,d.rk);RT.edited=false;return routeDraw()}
+    if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
+    return}}
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
