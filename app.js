@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.1700';
+const APPV='20261205.1800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1244,8 +1244,14 @@ function pfCsv(bons){
   const rows=[H];bons.forEach(b=>{const D=pfDoc(b),T=pfTot(D);T.lines.forEach(l=>rows.push([D.numero,fd(D.date),fd(D.echeance),nb(b.num),kname(b.kind),D.buyer.rs,D.buyer.siret,D.buyer.adresse,D.buyer.cp,D.buyer.ville,D.ref,l.ref,l.des,fr2(l.q),l.unit,fr2(l.pu),fr2(l.tva),fr2(l.tot),fr2(T.ht),fr2(T.tva),fr2(T.ttc)]))});
   return '﻿'+rows.map(r=>r.map(csvq).join(';')).join('\r\n');
 }
+// Impression dans un cadre caché de la page : pas de nouvelle fenêtre, donc rien à bloquer (Safari, iPhone…)
+function printDoc(){
+  const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();
+  return {document:{write:h=>d.write(h),close(){d.close();setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast("Impossible d'ouvrir l'impression")}setTimeout(()=>f.remove(),120000)},400)}}};
+}
 function pfPrint(b){
-  const D=pfDoc(b),T=pfTot(D),soc=SOC(),B=D.buyer;const w=window.open('','_blank');if(!w)return toast('Autorisez les fenêtres pour imprimer');
+  const D=pfDoc(b),T=pfTot(D),soc=SOC(),B=D.buyer;const w=printDoc();
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Préfacture ${xe(D.numero)}</title><style>body{font:13px/1.4 Arial,sans-serif;color:#111;margin:24px}h1{font-size:22px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#eee}.n{text-align:right;white-space:nowrap}.two{display:flex;justify-content:space-between;gap:20px;margin-top:16px}.box{border:1px solid #999;padding:10px;min-width:240px}.tot{margin-left:auto;width:300px;margin-top:12px}.tot td{border:0}.big{font-weight:bold;font-size:15px}.m{font-size:11px;color:#444;margin-top:18px;white-space:pre-wrap}</style></head><body>
   <div class="two"><div><h1>${xe(soc.nom||CO.name)}</h1><div>${xe([soc.forme].filter(Boolean).join(''))}</div><div>${xe(soc.adresse||'')} ${xe(soc.cp||'')} ${xe(soc.ville||'')}</div><div>SIRET ${xe(soc.siret||'—')} · TVA ${xe(soc.tva||'—')}</div><div>${xe(soc.email||'')} ${xe(soc.tel||'')}</div></div>
   <div style="text-align:right"><h1>PRÉFACTURE</h1><div>N° ${xe(D.numero)}</div><div>Date : ${fd(D.date)}</div><div>Échéance : ${fd(D.echeance)}</div>${D.ref?`<div>Réf. : ${xe(D.ref)}</div>`:''}</div></div>
@@ -1254,7 +1260,7 @@ function pfPrint(b){
   <table><thead><tr><th>Réf.</th><th>Désignation</th><th class="n">Qté</th><th>Unité</th><th class="n">PU HT</th><th class="n">TVA</th><th class="n">Total HT</th></tr></thead><tbody>${T.lines.map(l=>`<tr><td>${xe(l.ref)}</td><td>${xe(l.des)}</td><td class="n">${fr2(l.q)}</td><td>${xe((UNITS.find(x=>x[0]===l.unit)||UNITS[0])[1])}</td><td class="n">${eur(l.pu)}</td><td class="n">${fr2(l.tva)} %</td><td class="n">${eur(l.tot)}</td></tr>`).join('')}</tbody></table>
   <table class="tot"><tr><td>Total HT</td><td class="n">${eur(T.ht)}</td></tr>${T.taxes.map(t=>`<tr><td>TVA ${fr2(t.rate)} %</td><td class="n">${eur(t.amount)}</td></tr>`).join('')}<tr class="big"><td>Total TTC</td><td class="n">${eur(T.ttc)}</td></tr>${T.acompte?`<tr><td>Acompte reçu</td><td class="n">− ${eur(T.acompte)}</td></tr><tr class="big"><td>Net à payer</td><td class="n">${eur(T.net)}</td></tr>`:''}</table>
   <div class="m">${soc.iban?'IBAN : '+xe(soc.iban)+(soc.bic?' · BIC : '+xe(soc.bic):'')+'\n':''}${xe([pfMentions().pmd,pfMentions().pmt,pfMentions().aab].join(' '))}</div>
-  <script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();
+  </body></html>`);w.document.close();
 }
 /* ========= Factures du mois (bureau) : préparées automatiquement à partir des rapports ========= */
 // Même présentation que les factures faites à la main : une ligne titre par dossier (dates, numéro, client, adresse),
@@ -1396,7 +1402,7 @@ function facCsv(key){
   return '﻿'+rows.map(r=>r.map(csvq).join(';')).join('\r\n');
 }
 function facPrint(key){
-  const D=FAC[key].data,T=facTot(D),soc=SOC(),B=D.buyer;const w=window.open('','_blank');if(!w)return toast('Autorisez les fenêtres pour imprimer');
+  const D=FAC[key].data,T=facTot(D),soc=SOC(),B=D.buyer;const w=printDoc();
   const u=x=>({U:'U',h:'h',km:'km',forfait:'U'})[x]||x;
   w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Facture ${xe(D.numero)}</title><style>body{font:12px/1.35 Arial,sans-serif;color:#111;margin:24px}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}th{background:#e6e6e6;text-align:left;padding:6px}td{padding:5px 6px;border-bottom:1px solid #ddd}.n{text-align:right;white-space:nowrap}.sec td{font-weight:700;padding-top:10px;border-bottom:0}.ln td:first-child{padding-left:14px}.two{display:flex;justify-content:space-between;gap:24px}.box{min-width:42%}.tot{width:auto;margin-left:auto}.tot td{border:0}.big td{font-weight:700;font-size:14px;border-top:2px solid #111}.m{font-size:10px;color:#444;margin-top:18px;white-space:pre-wrap}small{color:#666}</style></head><body>
   <div class="two"><div><h1>${xe(soc.nom||CO.name)}</h1><div>${xe(soc.adresse||'')} ${xe(soc.cp||'')} ${xe(soc.ville||'')}</div><div>SIRET ${xe(soc.siret||'—')} · TVA ${xe(soc.tva||'—')}</div><div>${xe([soc.email,soc.tel].filter(Boolean).join(' · '))}</div></div>
@@ -1408,7 +1414,7 @@ function facPrint(key){
   <table class="tot"><tr><td>Total HT</td><td class="n">${eur(T.ht)}</td></tr>${T.taxes.map(t=>`<tr><td>TVA ${fr2(t.rate)} %</td><td class="n">${eur(t.amount)}</td></tr>`).join('')}<tr class="big"><td>Total TTC</td><td class="n">${eur(T.ttc)}</td></tr></table>
   ${D.note?`<p style="white-space:pre-wrap">${xe(D.note)}</p>`:''}
   <div class="m">${soc.iban?'IBAN : '+xe(soc.iban)+(soc.bic?' · BIC : '+xe(soc.bic):'')+'\n':''}${xe([pfMentions().pmd,pfMentions().pmt,pfMentions().aab].join(' '))}</div>
-  <script>window.onload=()=>window.print()<\/script></body></html>`);w.document.close();
+  </body></html>`);w.document.close();
 }
 
 /* ========= Événements ========= */
