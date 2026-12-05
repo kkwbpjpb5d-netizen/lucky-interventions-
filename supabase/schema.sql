@@ -535,3 +535,20 @@ select cron.schedule('rappel-heures', '0 14,15 * * 1-5', 'select private.rappel_
 
 -- Copie automatique de tous les mails (Réglages → Mail)
 alter table public.settings add column if not exists copie_globale text not null default 'exploitation@lucky-installations.fr';
+
+-- Charges du mois (salaires des techniciens, véhicules, intérim) : réservé au bureau.
+-- Les montants se saisissent dans l'application (Comptabilité → Rentabilité → Modifier les charges).
+create table if not exists public.charges (
+  id int primary key default 1 check (id = 1),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.charges enable row level security;
+revoke all on public.charges from anon;
+grant select, insert, update on public.charges to authenticated;
+drop policy if exists charges_bureau_sel on public.charges;
+drop policy if exists charges_bureau_ins on public.charges;
+drop policy if exists charges_bureau_upd on public.charges;
+create policy charges_bureau_sel on public.charges for select to authenticated using ((select private.is_bureau()));
+create policy charges_bureau_ins on public.charges for insert to authenticated with check ((select private.is_bureau()));
+create policy charges_bureau_upd on public.charges for update to authenticated using ((select private.is_bureau())) with check ((select private.is_bureau()));

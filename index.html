@@ -463,6 +463,28 @@ i.s1{background:var(--s1)}i.s2{background:var(--s2)}i.s3{background:var(--s3)}
 td.neg,td.neg b{color:var(--red)}
 .tbl tfoot td{font-weight:700;border-top:2px solid var(--ink)}
 @media (max-width:700px){.rtab td.rx{display:none}.rtab td:first-child{display:block;text-align:left}.rtab td:first-child::before{display:none}.rtab tfoot td{border-top:0}.rtab tfoot tr{border-top:2px solid var(--ink)}}
+/* Charges */
+main{--s4:light-dark(#f2a600,#d28e05)}
+.chg h2{margin:0 0 12px}
+.chsum{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:14px}.chsum>i{font:800 26px 'League Spartan';color:var(--mute);font-style:normal}
+.chsum div{display:flex;flex-direction:column}.chsum span{font-size:13px;color:var(--mute)}.chsum b{font:800 clamp(22px,4vw,30px)/1.1 'League Spartan';white-space:nowrap}
+.neg,.neg b,.neg strong{color:var(--red)}.pos b,.pos strong,strong.pos{color:var(--green)}strong.neg{color:var(--red)}
+.chd{display:grid;grid-template-columns:minmax(140px,190px) 1fr;gap:16px;align-items:center}
+@media (max-width:480px){.chd{grid-template-columns:1fr}.chd svg{max-width:200px;margin:0 auto}}
+.dnut{width:100%;height:auto;display:block}.dnut path,.dnut circle{stroke:var(--paper);stroke-width:2}.dnut circle{stroke-width:22}
+.dnut .c1{fill:var(--s1)}.dnut .c2{fill:var(--s2)}.dnut .c3{fill:var(--s3)}.dnut .c4{fill:var(--s4)}
+.dnut circle.c1{stroke:var(--s1);fill:none}.dnut circle.c2{stroke:var(--s2);fill:none}.dnut circle.c3{stroke:var(--s3);fill:none}.dnut circle.c4{stroke:var(--s4);fill:none}
+.dnut .dv{font:800 17px 'League Spartan';fill:var(--ink)}.dnut .dl{font:11px Inter,sans-serif;fill:var(--mute)}
+.chleg{max-width:420px;list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:14px}.chleg li{display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center}
+.chleg i{width:12px;height:12px;border-radius:3px}.chleg i.c1{background:var(--s1)}.chleg i.c2{background:var(--s2)}.chleg i.c3{background:var(--s3)}.chleg i.c4{background:var(--s4)}.chleg b{font-variant-numeric:tabular-nums}
+.chl{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:2px;font-size:14px}
+.chcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.chc{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:14px}
+.chch{display:flex;gap:12px;align-items:center;margin-bottom:10px}.chch h3{margin:0;font-size:18px}.chch p{margin:2px 0;font:800 24px/1.1 'League Spartan'}
+.ring{width:84px;height:84px;flex:none}.ring circle{fill:none;stroke-width:11;stroke-linecap:round}.ring .rt{stroke:var(--panel);stroke-linecap:butt}.ring .rok{stroke:var(--green)}.ring .rko{stroke:var(--red)}.ring text{font:800 19px 'League Spartan';fill:var(--ink)}
+.chc dl{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:0;font-size:14px}.chc dt{color:var(--mute)}.chc dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.chc dt:nth-last-of-type(1),.chc dd:last-child{border-top:1px solid var(--rule);padding-top:4px}
+.chedit{margin-bottom:14px}.chedit h3{margin:0 0 8px}.chrow{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.chrow>span{min-width:110px}.chrow input{width:110px}.chrow input[data-chl$=label]{flex:1;min-width:140px;width:auto}
 .hbars{display:grid;gap:8px}.hbars>div{display:grid;grid-template-columns:minmax(110px,38%) 1fr auto;gap:10px;align-items:center;font-size:14px}
 .hbars .hb{display:block}.hbars .hb i{display:block;height:10px;border-radius:0 4px 4px 0;min-width:2px}.hbars b{font-variant-numeric:tabular-nums}
 
@@ -570,8 +592,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612060150"></script>
-<script src="supabase.js?v=202612060150"></script>
-<script src="app.js?v=202612060150"></script>
+<script src="config.js?v=202612060200"></script>
+<script src="supabase.js?v=202612060200"></script>
+<script src="app.js?v=202612060200"></script>
 </body>
 </html>

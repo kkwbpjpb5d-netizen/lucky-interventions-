@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0150';
+const APPV='20261206.0200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1616,7 +1616,7 @@ async function loadR(){
   const [bn,tk]=await Promise.all([
     pageAll(()=>sb.from('bons').select(RSEL).neq('status','brouillon').gte('data->>date',from).lt('data->>date',to).order('num')),
     pageAll(()=>sb.from('tickets').select('id,tech_id,date,montant,category').gte('date',from).lt('date',to).order('date')),
-    loadPF(),loadFac()]);
+    loadPF(),loadFac(),loadCH()]);
   RD={from,to,bons:bn.map(liteBon).map(b=>(b._ca=bonCA(b),b)),tk,at:new Date()};
 }
 // change la période affichée ; la fenêtre d'évolution suit si on sort de ses bornes
@@ -1646,6 +1646,82 @@ function delta(a,b,good=1){
   const up=p>=0,ok=up===(good>0);
   return `<small class="dl ${p===0?'':ok?'ok':'ko'}">${p===0?'=':up?'▲':'▼'} ${Math.abs(p)} %</small>`;
 }
+/* ========= Charges du mois (bureau) : salaires des techniciens, véhicules, intérim ========= */
+// montants mensuels réglés par le bureau (table « charges », invisible des techniciens) ; ramenés à la période affichée
+let CH=null,CHE=null,CHX=null;
+const CHP={tout:"Toute l'activité",lrms:'LRMS seulement'};
+const nkey=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().split(/\s+/)[0];
+function chSal(p){const D=CH||{},s=D.salaires||{};if(s[p.id]!=null&&s[p.id]!=='')return num(s[p.id]);const n=(D.sal_noms||{})[nkey(p.name)];return n!=null?num(n):0}
+// nombre de mois couverts par la période (année en cours : mois écoulés)
+function chMois(P){
+  if(P.g==='semaine')return 12/52;if(P.g==='mois')return 1;
+  const t=today();return P.from.getFullYear()===t.getFullYear()?t.getMonth()+1:12;
+}
+async function loadCH(){
+  const {data,error}=await sb.from('charges').select('data').eq('id',1).maybeSingle();
+  if(error){CH=null;CHE=/charges/.test(error.message)?'sql':errMsg(error);return}
+  CHE=null;CH=data?.data||{lignes:[],salaires:{}};
+}
+const e0=n=>(Math.round(n)||0).toLocaleString('fr-FR')+' €';
+function chBilan(P,f){
+  const T=techs(),L=(CH.lignes||[]).filter(l=>num(l.montant));
+  const veh=L.filter(l=>l.poste!=='lrms').reduce((s,l)=>s+num(l.montant),0)*f;
+  const lrms=L.filter(l=>l.poste==='lrms').reduce((s,l)=>s+num(l.montant),0)*f;
+  const part=T.length?veh/T.length:0;
+  const gens=T.map(p=>{const a=rAgg(P,p.id),sal=chSal(p)*f,cout=sal+a.dep+part;return {p,a,sal,part,cout,res:a.rec-cout}});
+  const all=rAgg(P,'all'),sal=gens.reduce((s,g)=>s+g.sal,0);
+  const recL=all.bs.filter(b=>b.kind==='lrms').reduce((s,b)=>s+b._ca,0);
+  const tot=sal+veh+lrms+all.dep;
+  return {T,gens,all,sal,veh,lrms,recL,tot,res:all.rec-tot};
+}
+// anneau : part de chaque poste dans les charges (2 px d'écart entre les parts)
+function donut(parts,center,sub){
+  const tot=parts.reduce((s,p)=>s+Math.max(0,p.v),0),R=70,r=48,C=90;let a=-Math.PI/2,g='';
+  const pt=(rad,an)=>`${(C+rad*Math.cos(an)).toFixed(2)},${(C+rad*Math.sin(an)).toFixed(2)}`;
+  parts.filter(p=>p.v>0).forEach(p=>{
+    const sw=p.v/tot*Math.PI*2,b=a+sw,big=sw>Math.PI?1:0;
+    g+=sw>=Math.PI*2-1e-6?`<circle cx="${C}" cy="${C}" r="${(R+r)/2}" fill="none" stroke-width="${R-r}" class="${p.c}"><title>${esc(p.l)} : ${e0(p.v)}</title></circle>`
+     :`<path class="${p.c}" d="M${pt(R,a)}A${R},${R} 0 ${big} 1 ${pt(R,b)}L${pt(r,b)}A${r},${r} 0 ${big} 0 ${pt(r,a)}Z"><title>${esc(p.l)} : ${e0(p.v)} (${Math.round(p.v/tot*100)} %)</title></path>`;
+    a=b;
+  });
+  if(!tot)g=`<circle cx="${C}" cy="${C}" r="${(R+r)/2}" fill="none" stroke="var(--rule)" stroke-width="${R-r}"/>`;
+  return `<svg viewBox="0 0 180 180" class="dnut" role="img" aria-label="Répartition des charges">${g}<text x="90" y="88" text-anchor="middle" class="dv">${e0(tot)}</text><text x="90" y="106" text-anchor="middle" class="dl">${sub}</text></svg>`;
+}
+// jauge : ce que le technicien rapporte face à ce qu'il coûte
+function ring(rec,cout){
+  const p=cout?rec/cout:0,R=40,c=2*Math.PI*R,ok=p>=1;
+  return `<svg viewBox="0 0 100 100" class="ring" aria-hidden="true"><circle cx="50" cy="50" r="${R}" class="rt"/><circle cx="50" cy="50" r="${R}" class="${ok?'rok':'rko'}" stroke-dasharray="${(Math.min(1,p)*c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/><text x="50" y="56" text-anchor="middle">${cout?Math.round(p*100)+' %':'—'}</text></svg>`;
+}
+function vCharges(P){
+  const ed=`<button type="button" data-act="chedit">${CHX?'Fermer':'✎ Modifier les charges'}</button>`;
+  if(CHE==='sql')return '<p class="mailko">Les charges ne sont pas encore installées dans la base.</p>';
+  if(CHE)return `<p class="mailko">Charges : ${esc(CHE)}</p>`;
+  if(!CH)return '';
+  const f=chMois(P),B=chBilan(P,f),live=rIn(P,iso(today()));
+  const per=P.g==='semaine'?'la semaine':P.g==='mois'?'le mois':(f===12?"l'année":`${f} mois`);
+  const parts=[{l:'Salaires des techniciens',v:B.sal,c:'c1'},{l:'Véhicules',v:B.veh,c:'c2'},{l:'Intérim et Rent-a-car (LRMS)',v:B.lrms,c:'c3'},{l:'Tickets (essence, outillage, matériel)',v:B.all.dep,c:'c4'}];
+  const one=RS.who!=='all';
+  const glob=one?'':`<section class="panel chg"><h2>Toute l'entreprise <small class="note">${esc(rLabel(P))}</small></h2>
+   <div class="chsum"><div><span>Ce qui rentre</span><b>${e0(B.all.rec)}</b></div><i>−</i><div><span>Ce que ça coûte</span><b>${e0(B.tot)}</b></div><i>=</i><div class="${B.res<0?'neg':'pos'}"><span>${B.res<0?'Il manque':'Il reste'}</span><b>${e0(Math.abs(B.res))}</b></div></div>
+   <div class="chd">${donut(parts,0,'de charges')}<ul class="chleg">${parts.map(p=>`<li><i class="${p.c}"></i><span>${esc(p.l)}</span><b>${e0(p.v)}</b></li>`).join('')}</ul></div>
+   <div class="chl"><b>Livraisons LRMS</b><span>rapporte ${e0(B.recL)} · intérim + Rent-a-car ${e0(B.lrms)} · <strong class="${B.recL-B.lrms<0?'neg':'pos'}">${B.recL-B.lrms<0?'manque':'reste'} ${e0(Math.abs(B.recL-B.lrms))}</strong></span></div></section>`;
+  const cards=B.gens.filter(g=>!one||g.p.id===RS.who).map(g=>`<div class="chc"><div class="chch">${ring(g.a.rec,g.cout)}<div><h3>${esc(g.p.name)}</h3><p class="${g.res<0?'neg':'pos'}"><b>${g.res<0?'−':'+'} ${e0(Math.abs(g.res))}</b></p><small class="note">${g.cout?(g.a.rec>=g.cout?'Il rapporte plus qu\'il ne coûte':`Il couvre ${Math.round(g.a.rec/g.cout*100)} % de ce qu'il coûte`):'Salaire non renseigné'}</small></div></div>
+    <dl><dt>Il rapporte</dt><dd>${e0(g.a.rec)} <small class="note">(${g.a.n} rapport${g.a.n>1?'s':''})</small></dd><dt>Salaire</dt><dd>${e0(g.sal)}</dd><dt>Ses tickets</dt><dd>${e0(g.a.dep)}</dd><dt>Part des véhicules</dt><dd>${e0(g.part)}</dd><dt>Il coûte</dt><dd><b>${e0(g.cout)}</b></dd></dl></div>`).join('');
+  return `<div class="rch" style="margin:22px 0 10px"><div><h2 style="margin:0">Avec les charges</h2><p class="note">Salaires, véhicules, intérim et tickets sur ${per}${live?' (charges du mois entier, même si le mois n\'est pas fini)':''}.</p></div>${ed}</div>
+   ${CHX?chEdit():''}
+   ${glob}
+   <h2 style="margin-top:18px">Chaque technicien <small class="note">ce qu'il rapporte face à ce qu'il coûte</small></h2>
+   <div class="chcs">${cards||'<p class="note">Aucun technicien.</p>'}</div>
+   <p class="note" style="margin-top:10px">Ce qu'il coûte = son salaire + ses tickets + une part égale des véhicules (location, assurance…). L'intérim et le Rent-a-car sont comptés sur les livraisons LRMS. Montants tels que saisis (salaires en net, intérim et Rent-a-car en TTC), face aux recettes HT.</p>`;
+}
+function chEdit(){
+  const D=CH||{},L=D.lignes||[];
+  return `<section class="panel chedit"><h3>Salaires des techniciens <small class="note">par mois</small></h3>
+   ${techs().map(p=>`<label class="chrow"><span>${esc(p.name)}</span><input data-chs="${p.id}" inputmode="decimal" value="${chSal(p)||''}" placeholder="0"> €</label>`).join('')}
+   <h3 style="margin-top:14px">Autres charges <small class="note">par mois</small></h3>
+   ${L.map((l,i)=>`<div class="chrow"><input data-chl="${i}|label" value="${esc(l.label||'')}" placeholder="Nom" aria-label="Nom de la charge"><input data-chl="${i}|montant" inputmode="decimal" value="${l.montant??''}" placeholder="0" aria-label="Montant par mois"> €<select data-chl="${i}|poste" aria-label="Concerne">${Object.entries(CHP).map(([k,v])=>`<option value="${k}" ${(l.poste||'tout')===k?'selected':''}>${v}</option>`).join('')}</select><button type="button" data-chdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
+   <div class="row" style="margin-top:10px"><button type="button" data-act="chadd">+ Ajouter une charge</button><button type="button" class="btn-k" data-act="chsave">Enregistrer</button></div></section>`;
+}
 function vCompta(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const P=rPer(RS.g,RS.ref),PP=rShift(P,-1),T=techs();
@@ -1662,7 +1738,7 @@ function vCompta(){
   const B=rAgg(PPc,RS.who);
   const per=live?{semaine:'le même moment de la semaine précédente',mois:'la même période du mois précédent (du 1er au '+today().getDate()+')',annee:"la même période de l'année précédente"}[RS.g]:{semaine:'la semaine précédente',mois:'le mois précédent',annee:"l'année précédente"}[RS.g];
   const tile=(l,v,d,cls='')=>`<div class="kpi ${cls}"><span>${l}</span><b>${v}</b>${d}</div>`;
-  const kpis=`<div class="kpis">${tile('Recettes HT',eur(A.rec),delta(A.rec,B.rec))}${tile('Dépenses (tickets TTC)',eur(A.dep),delta(A.dep,B.dep,-1))}${tile('Résultat',eur(A.res),delta(A.res,B.res),A.res<0?'neg':'pos')}${tile('Interventions',A.n,delta(A.n,B.n))}${tile('Recettes par jour travaillé',eur(A.perDay),`<small class="dl">${A.days} jour${A.days>1?'s':''} travaillé${A.days>1?'s':''}</small>`)}</div>
+  const kpis=`<div class="kpis">${tile('Recettes HT',eur(A.rec),delta(A.rec,B.rec))}${tile('Dépenses (tickets TTC)',eur(A.dep),delta(A.dep,B.dep,-1))}${tile('Recettes − tickets',eur(A.res),delta(A.res,B.res),A.res<0?'neg':'pos')}${tile('Interventions',A.n,delta(A.n,B.n))}${tile('Recettes par jour travaillé',eur(A.perDay),`<small class="dl">${A.days} jour${A.days>1?'s':''} travaillé${A.days>1?'s':''}</small>`)}</div>
    <p class="note" style="margin:-4px 0 14px">Flèches : comparaison avec ${per}.</p>`;
   const rows=[...T.map(p=>[p.id,p.name]),['_','Bureau / non attribué']].map(([k,l])=>({k,l,...rAgg(P,k)})).filter(r=>r.k!=='_'||r.n||r.dep);
   const mx=Math.max(1,...rows.map(r=>Math.max(r.rec,r.dep)));
@@ -1679,7 +1755,7 @@ function vCompta(){
   const chart=(id,title,sub)=>`<section class="panel rchart"><div class="rch"><div><h2>${title}</h2><p class="note">${sub}</p></div><button type="button" class="lnk" data-rtab="${id}">${RS.tab[id]?'Voir le graphique':'Voir en tableau'}</button></div>
    <div class="rleg"><span><i class="s1"></i>Recettes HT</span><span><i class="s2"></i>Dépenses</span><span><i class="s3 ln"></i>Résultat</span></div>
    <div id="${id}" class="rplot${RS.tab[id]?' tab':''}"></div></section>`;
-  return head+kpis+`<div class="rgrid">
+  return head+kpis+vCharges(P)+`<h2 style="margin-top:22px">Recettes et tickets</h2><div class="rgrid">
    ${chart('rtrend','Évolution · '+RG[RS.g][1],`${esc(cap(who))} · touchez une barre pour afficher cette période`)}
    ${chart('rdetail',RS.g==='annee'?'Mois par mois':'Jour par jour',esc(rLabel(P))+' · '+esc(who))}</div>
   <h2 style="margin-top:22px">Par technicien <small class="note">${esc(rLabel(P))} · touchez une ligne pour filtrer</small></h2>${ttab}
@@ -2052,6 +2128,7 @@ document.addEventListener('click',e=>{
   if(d.hnav){const n=+d.hnav;HS.ref=n?iso(addD(parse(HS.ref),n)):iso(today());return busy(t,async()=>{await loadH();render()})}
   if(d.rwho){RS.who=d.rwho;return render()}
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
+  if(d.chdel){CH.lignes.splice(+d.chdel,1);return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.fac)return go('fac',d.fac);
   if(d.fact!==undefined){facT=d.fact;return render()}
@@ -2106,6 +2183,10 @@ document.addEventListener('click',e=>{
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout'){try{localStorage.removeItem('lucky-last-uid')}catch(e){}if(ME)IDB.set('snap-'+ME.id,null);if(OQ.length&&!confirm(OQ.length+' envoi(s) attendent encore le réseau sur ce téléphone. Ils partiront quand vous vous reconnecterez. Sortir quand même ?'))return;setOff(false);return sb.auth.signOut()}
   if(a==='qflush')return qFlush().then(()=>{if(OQ.length&&!OFF)toast(OQ.find(o=>o.err)?.err||'Toujours en attente')});
+  if(a==='chedit'){if(CHX){CHX=null;return busy(t,async()=>{await loadCH();render()})}CHX=1;CH=JSON.parse(JSON.stringify(CH||{}));CH.lignes=CH.lignes||[];CH.salaires=CH.salaires||{};return render()}
+  if(a==='chadd'){CH.lignes.push({label:'',montant:'',poste:'tout'});return render()}
+  if(a==='chsave')return busy(t,async()=>{const sal={};techs().forEach(p=>sal[p.id]=chSal(p));const data={salaires:sal,lignes:(CH.lignes||[]).filter(l=>String(l.label||'').trim()||num(l.montant)).map(l=>({label:String(l.label||'').trim(),montant:num(l.montant),poste:l.poste==='lrms'?'lrms':'tout'}))};
+    await must(sb.from('charges').upsert({id:1,data,updated_at:new Date().toISOString()}));CH=data;CHX=null;render();toast('Charges enregistrées')});
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
@@ -2136,6 +2217,8 @@ $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)close()});
 m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
+  if(d.chs){CH.salaires[d.chs]=t.value;return}
+  if(d.chl){const [i,k]=d.chl.split('|');CH.lignes[+i][k]=t.value;return}
   if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);if(d.b==='metro.clos')t.closest('.clos').classList.toggle('on',t.checked);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
   if(t.id==='hname'){HS.p=t.value;return}
