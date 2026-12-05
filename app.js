@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.2200';
+const APPV='20261205.2300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -26,7 +26,7 @@ const longF=new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:
 const monF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
-const nb=n=>String(n).padStart(6,'0');
+const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
@@ -86,6 +86,7 @@ async function loadAll(){
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
   ME=PROF.find(p=>p.id===ME.id)||ME;
   await loadCat();await loadPF();await loadFac();
+  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -96,13 +97,16 @@ async function loadTickets(){
   await signUrls('tickets',TK.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean));
 }
 let BT=[];
-async function loadBonTickets(id){BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean))}
+async function loadBonTickets(id){if(OFF){BT=[];return}BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean))}
 async function refreshTickets(){if(V==='bon')await loadBonTickets(cur);else await loadTickets()}
 async function loadPhotos(filter){
   let qy=sb.from('photos').select('*').order('created_at');
   qy=filter.bon?qy.eq('bon_id',filter.bon):qy.eq('client_id',filter.client);
-  PH=await must(qy);
-  await signUrls('photos',PH.map(p=>p.path));
+  const pk='ph-'+(filter.bon?'b'+filter.bon:'c'+filter.client);let r=null;
+  if(!OFF){try{r=await must(qy);IDB.set(pk,r)}catch(e){if(!isNet(e))throw e;setOff(true)}}
+  if(!r)r=(await IDB.get(pk))||[];
+  PH=[...r,...qPhotos(filter)];
+  if(!OFF)await signUrls('photos',r.map(p=>p.path));
 }
 async function signUrls(bucket,paths){
   const need=paths.filter(p=>!URLS[bucket+'/'+p]);if(!need.length)return;
@@ -113,13 +117,92 @@ const purl=(bucket,p)=>URLS[bucket+'/'+p]||'';
 
 /* ========= Enregistrement ========= */
 let pend=0;
-function sv(state){const el=$('sv');if(!el)return;el.textContent=state==='busy'?'Enregistrement…':state==='err'?'Non enregistré, vérifiez la connexion':'Enregistré';el.style.color=state==='err'?'var(--red)':''}
+function sv(state){const el=$('sv');if(!el)return;el.textContent=state==='busy'?'Enregistrement…':state==='err'?'Non enregistré, vérifiez la connexion':OFF?'Enregistré sur le téléphone':'Enregistré';el.style.color=state==='err'?'var(--red)':''}
 const timers={};
 function later(key,fn,ms=700){clearTimeout(timers[key]);sv('busy');timers[key]=setTimeout(async()=>{pend++;try{await fn();sv('ok')}catch(e){sv('err');toast(errMsg(e))}finally{pend--}},ms)}
 async function saveBon(b){
-  const {error}=await sb.from('bons').update({data:bonData(b),total_ttc:Math.round(ttcOf(b,false)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null}).eq('id',b.id);
-  if(error)throw error;
+  const row={data:bonData(b),total_ttc:Math.round(ttcOf(b,false)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
+  if(OFF||qHas(b.id)){qAdd({t:'bon',id:b.id,row});return snapSave()}
+  const {error}=await sb.from('bons').update(row).eq('id',b.id);
+  if(error){if(!isNet(error))throw error;setOff(true);qAdd({t:'bon',id:b.id,row});return}
+  snapSave();
 }
+async function newBon(row){
+  if(!OFF){const {data,error}=await sb.from('bons').insert(row).select().single();if(!error){BN.unshift(fromRow(data));snapSave();return data.id}if(!isNet(error))throw error;setOff(true)}
+  row=Object.assign({id:rid()},row);qAdd({t:'newbon',row,at:new Date().toISOString()});BN.unshift(fromRow(Object.assign({num:0,status:'brouillon'},row)));snapSave();return row.id}
+async function phUp(path,blob,row){
+  if(!OFF&&!qHas(row.bon_id)){try{const {error}=await sb.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;return await must(sb.from('photos').insert(row).select().single())}catch(e){if(!isNet(e))throw e;setOff(true)}}
+  const at=new Date().toISOString();qAdd({t:'photo',row,blob,at});return Object.assign({id:'local-'+path,local:true,created_at:at},row)}
+/* ========= Hors connexion ========= */
+// Sans réseau : l'appli s'ouvre avec les dernières données, et tout ce qui est fait (rapports, photos, envoi, heures)
+// est gardé sur le téléphone puis envoyé tout seul dès que le réseau revient.
+let OFF=false,OQ=[],OQU='',flushing=false;
+const isNet=e=>{if(typeof navigator!=='undefined'&&navigator.onLine===false)return true;const m=String((e&&(e.message||e.name))||e||'');return /Failed to fetch|Load failed|NetworkError|network|FetchError|timed? ?out|aborted/i.test(m)};
+const IDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('lucky',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=(m,f)=>db().then(d=>new Promise((res,rej)=>{const t=d.transaction('kv',m);const q=f(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}));
+  return {get:k=>tx('readonly',s=>s.get(k)).catch(()=>undefined),set:(k,v)=>tx('readwrite',s=>s.put(v,k)).catch(()=>{})}})();
+const toRow=b=>({id:b.id,num:b.num,job_id:b.job_id||null,client_id:b.client_id||null,tech_id:b.tech_id||null,status:b.status,total_ttc:b.total_ttc,updated_at:b.updated_at,sent_at:b.sent_at,mailed_at:b.mailed_at,client_mailed_at:b.client_mailed_at,data:bonData(b)});
+let snapT=null;
+function snapSave(){if(!ME||!ME.id||!ME.name)return;clearTimeout(snapT);snapT=setTimeout(()=>{
+  IDB.set('snap-'+ME.id,{at:new Date().toISOString(),ME,PROF,S,CL,JB,BN:BN.map(toRow),CAT,PRIX:isB()?PRIX:{}});
+  try{localStorage.setItem('lucky-last-uid',ME.id)}catch(e){}},300)}
+async function snapLoad(uid){const s=uid&&await IDB.get('snap-'+uid);if(!s)return false;
+  ME=s.ME;PROF=s.PROF||[];S=s.S||S;CL=s.CL||[];JB=s.JB||[];BN=(s.BN||[]).map(fromRow);CAT=s.CAT||[];PRIX=s.PRIX||{};OFFAT=s.at;
+  await qLoad();qApply();return true}
+let OFFAT='';
+async function qLoad(){if(!ME)return;const q=await IDB.get('q-'+ME.id);OQ=Array.isArray(q)?q:[];OQU=ME.id}
+function qSave(){if(OQU)IDB.set('q-'+OQU,OQ);offBar()}
+// rejoue sur les données chargées ce qui attend encore d'être envoyé
+function qApply(){for(const o of OQ){
+  if(o.t==='newbon'&&!BN.some(b=>b.id===o.row.id))BN.unshift(fromRow(Object.assign({num:0,status:'brouillon'},o.row)));
+  if(o.t==='bon'||o.t==='status'){const b=BN.find(x=>x.id===o.id);if(b)Object.assign(b,fromRow(Object.assign(toRow(b),o.row)),{num:b.num})}
+}}
+function qAdd(op){
+  if(op.t==='bon'){const nb_=OQ.find(o=>o.t==='newbon'&&o.row.id===op.id);if(nb_){Object.assign(nb_.row,op.row);return qSave()}
+    const ex=OQ.find(o=>o.t==='bon'&&o.id===op.id);if(ex){ex.row=op.row;return qSave()}}
+  if(op.t==='heures'){const ex=OQ.find(o=>o.t==='heures'&&o.key===op.key);if(ex){ex.row=op.row;return qSave()}}
+  OQ.push(op);qSave();snapSave();
+}
+const qHas=id=>OQ.some(o=>o.id===id||(o.row&&o.row.id===id));
+const qPhotos=f=>OQ.filter(o=>o.t==='photo'&&(f.bon?o.row.bon_id===f.bon:o.row.client_id===f.client)).map(o=>{const k='photos/'+o.row.path;if(!URLS[k])URLS[k]=URL.createObjectURL(o.blob);return Object.assign({id:'local-'+o.row.path,local:true,created_at:o.at},o.row)});
+function setOff(v){if(OFF===v)return;OFF=v;offBar();if(!v)OFFAT=''}
+function offBar(){let el=$('offb');if(!el){el=document.createElement('div');el.id='offb';el.className='offb';el.setAttribute('role','status');document.body.appendChild(el)}
+  const n=OQ.length,err=OQ.find(o=>o.err);
+  if(!OFF&&!n){el.hidden=true;return}
+  el.hidden=false;el.className='offb'+(OFF?' off':'');
+  el.innerHTML=(OFF?`📴 <b>Hors connexion</b>${OFFAT?' · données du '+esc(dtF.format(new Date(OFFAT))):''}`:'⏳ <b>Envoi en cours</b>')
+   +(n?` · ${n} envoi${n>1?'s':''} en attente sur ce téléphone`:'')+(err&&!OFF?` · <span title="${esc(err.err)}">un envoi bloque : ${esc(err.err)}</span>`:'')
+   +(n?` <button type="button" data-act="qflush">Réessayer</button>`:'');
+}
+async function qFlush(){
+  if(flushing||!OQ.length||!ME)return;flushing=true;offBar();
+  try{const {data}=await sb.auth.getSession();if(!data||!data.session){if(await reach()){setOff(false);started=null;ME=null;vLogin("Reconnectez-vous : rien n'est perdu, les envois en attente partiront juste après.")}else setOff(true);return}
+    const failed=new Set();
+    for(const o of [...OQ]){
+      const id=o.id||(o.row&&o.row.id)||(o.row&&o.row.bon_id);
+      if(failed.has(id))continue;
+      try{
+        if(o.t==='newbon'){const r=await must(sb.from('bons').upsert(o.row,{onConflict:'id'}).select().single());const b=BN.find(x=>x.id===r.id);if(b){b.num=r.num;b.updated_at=r.updated_at}}
+        else if(o.t==='bon')await must(sb.from('bons').update(o.row).eq('id',o.id));
+        else if(o.t==='status'){await must(sb.from('bons').update(o.row).eq('id',o.id));
+          if(o.mail&&!o.mailed){const r=await mailIt({bon_id:o.id});o.mailed=1;const b=BN.find(x=>x.id===o.id);if(b){b.mailed_at=r.mailed_at;if(r.client_to)b.client_mailed_at=new Date().toISOString()}toast('Rapport envoyé au bureau'+(r.to?' ('+r.to+')':''))}}
+        else if(o.t==='photo'){const up=await sb.storage.from('photos').upload(o.row.path,o.blob,{contentType:'image/jpeg'});
+          if(up.error&&!/exist|duplicate/i.test(up.error.message))throw up.error;
+          const row=await must(sb.from('photos').insert(o.row).select().single());const i=PH.findIndex(p=>p.path===row.path);if(i>=0)PH[i]=row}
+        else if(o.t==='heures'){const {error}=await sb.from('heures').upsert(o.row,{onConflict:'tech_id,date,personne'});if(error)throw error}
+        OQ.splice(OQ.indexOf(o),1);qSave();
+      }catch(e){if(isNet(e)){setOff(true);return}
+        o.err=errMsg(e);qSave();if(id)failed.add(id)}
+    }
+    const was=OFF;setOff(false);const typing=document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||!$('ov').hidden;
+    if(was&&!['bon','reglages'].includes(V)){try{await loadAll()}catch(e){}}
+    if(!typing)render();
+  }finally{flushing=false;offBar();snapSave()}
+}
+window.addEventListener('online',()=>setTimeout(qFlush,1500));
+setInterval(()=>{if(OQ.length||OFF)qFlush().then(()=>{if(OFF&&!OQ.length&&navigator.onLine)loadAll().then(()=>{setOff(false);render()}).catch(()=>{})})},30000);
+async function offStart(uid){if(!(await snapLoad(uid)))return false;setOff(true);started=uid;V='prog';cur=null;if(isB()){eqDay=iso(today());go('equipe')}else render();return true}
+
 window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(Boolean)&&$('sv')?.textContent==='Enregistrement…'){e.preventDefault();e.returnValue=''}});
 
 /* ========= Interface générale ========= */
@@ -152,7 +235,7 @@ async function go(v,id){
     if(v==='compta'){render();await loadR()}
     if(v==='heures')await loadH();
     if(v==='facs'||v==='fac')await loadFac();
-  }catch(e){toast(errMsg(e))}
+  }catch(e){if(isNet(e))setOff(true);else toast(errMsg(e))}
   render();window.scrollTo(0,0);
 }
 async function checkUpdate(){
@@ -204,7 +287,8 @@ async function start(session){
   if(!session){ME=null;return vLogin()}
   ME={id:session.user.id,name:'',role:'tech'};V='prog';cur=null;ftech='';q='';
   $('main').innerHTML='<p>Chargement…</p>';
-  try{await loadAll()}catch(e){$('main').innerHTML=`<p style="color:var(--red)">${esc(errMsg(e))}</p><button type="button" data-act="refresh">Réessayer</button>`;return}
+  await qLoad();
+  try{await loadAll()}catch(e){if(isNet(e)&&await offStart(session.user.id))return;$('main').innerHTML=`<p style="color:var(--red)">${esc(errMsg(e))}</p><button type="button" data-act="refresh">Réessayer</button>`;return}
   if(!ME.name){$('main').innerHTML='<p>Ce compte n\'a pas de profil. Le bureau doit vérifier sa création dans Supabase.</p><button type="button" data-act="logout">Sortir</button>';return}
   if(isB()){eqDay=iso(today());return go('equipe')}
   render();
@@ -327,8 +411,8 @@ async function openJob(id,btn,scan,kind){
   await busy(btn,async()=>{
     const c=client(j.client_id)||{};
     const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;
-    const r=await must(sb.from('bons').insert({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d}).select().single());
-    BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet();
+    const id=await newBon({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d});
+    await go('bon',id);if(scan)scanSheet();
   });
 }
 
@@ -540,8 +624,9 @@ async function setStatus(b,status,btn){
   await busy(btn,async()=>{clearTimeout(timers.bon);timers.bon=null;
     const row={status,data:bonData(b),total_ttc:Math.round(ttcOf(b,false)*100)/100,tech_id:b.tech_id||null,client_id:b.client_id||null};
     if(status==='envoye'&&(!b.sent_at||b.status==='brouillon'))row.sent_at=new Date().toISOString();
-    await must(sb.from('bons').update(row).eq('id',b.id));
-    b.status=status;if(row.sent_at)b.sent_at=row.sent_at;render();});
+    const q=()=>qAdd({t:'status',id:b.id,row,mail:status==='envoye'&&!!b._send,at:new Date().toISOString()});
+    if(OFF||qHas(b.id))q();else{const {error}=await sb.from('bons').update(row).eq('id',b.id);if(error){if(!isNet(error))throw error;setOff(true);q()}}
+    b.status=status;if(row.sent_at)b.sent_at=row.sent_at;snapSave();render();});
 }
 /* ========= Envoi par mail (fonction Supabase « envoyer ») ========= */
 const dtF=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -550,12 +635,13 @@ async function mailIt(body){
   try{({data,error}=await sb.functions.invoke('envoyer',{body}))}catch(e){error=e}
   if(error){let m='';try{m=(await error.context.json()).error}catch(_){}
     const st=error.context&&error.context.status;
-    if(!m)m=(st===404||error.name==='FunctionsFetchError'||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
+    if(!m&&error.name==='FunctionsFetchError')m='Failed to fetch : pas de connexion internet';if(!m)m=(st===404||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
     throw new Error(m)}
   return data;
 }
 async function mailBon(b){
   const el=()=>$('mailst');
+  if(OQ.some(o=>o.t==='status'&&o.id===b.id&&o.mail)){if(el())el().innerHTML='<p class="mailok">📴 Pas de réseau ici : le rapport est gardé sur ce téléphone. Il partira tout seul au bureau, avec le mail, dès que le réseau revient. Vous pouvez continuer.</p>';return true}
   if(el())el().innerHTML='<span class="note">Envoi du mail en cours…</span>';
   try{const r=await mailIt({bon_id:b.id});b.mailed_at=r.mailed_at;
     if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)}${r.cc&&r.cc.length?' (copie : '+esc(r.cc.join(', '))+')':''} avec le PDF, les photos et les tickets.${r.client_to?' Le rapport en PDF est aussi parti au client ('+esc(r.client_to)+').':''}${r.client_error?' Le mail au client n\'est pas parti : '+esc(r.client_error):''}</p>`;if(r.client_to)b.client_mailed_at=new Date().toISOString();else toast('Mail envoyé à '+r.to);
@@ -573,7 +659,7 @@ async function send(btn){
   // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
   if(!b.client_id&&b.cli.rs.trim()){try{const ex=CL.find(c=>fold(c.rs)===fold(b.cli.rs.trim())&&(!b.cli.ville||!c.ville||fold(c.ville)===fold(b.cli.ville)));
     if(ex)b.client_id=ex.id;else{const c=await must(sb.from('clients').insert(Object.assign(pickRow(pick(b.cli)),{rs:b.cli.rs.trim()})).select().single());CL.push(c);CL.sort((x,y)=>x.rs.localeCompare(y.rs,'fr'));b.client_id=c.id}touchBon()}catch(e){}}
-  await setStatus(b,'envoye',btn);
+  b._send=1;await setStatus(b,'envoye',btn);b._send=0;
   if(b.status==='envoye')open(`<h2>${kname(b.kind)} N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
   <div id="mailst"></div>
   <div class="row" style="justify-content:flex-end"><button type="button" data-act="preview">Voir l'aperçu</button><button type="button" class="btn-k" data-act="close">OK</button></div>`);
@@ -672,8 +758,7 @@ async function addPhotos(files,target){
   for(const f of files){try{
     const im=await loadImg(f);const blob=await blobOf(toCanvas(im,1600),.75);
     const path=(cid||'sans-client')+'/'+rid()+'.jpg';
-    const {error}=await sb.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
-    const row=await must(sb.from('photos').insert({client_id:cid||null,bon_id:b?b.id:null,path}).select().single());
+    const row=await phUp(path,blob,{client_id:cid||null,bon_id:b?b.id:null,path});
     URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);ok++;
   }catch(e){toast(errMsg(e))}}
   render();if(ok)toast(ok>1?ok+' photos ajoutées':'Photo ajoutée');
@@ -780,8 +865,7 @@ function scanSheet(){
   bindScan();
   $('sadd').onclick=ev=>{if(!scanSrc){toast("Prenez d'abord la page en photo.");return}
     busy(ev.currentTarget,async()=>{const blob=await blobOf($('scv'),.8);const path=(b.client_id||'sans-client')+'/'+rid()+'.jpg';
-      const {error}=await sb.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
-      const row=await must(sb.from('photos').insert({client_id:b.client_id||null,bon_id:b.id,path,kind:'scan'}).select().single());
+      const row=await phUp(path,blob,{client_id:b.client_id||null,bon_id:b.id,path,kind:'scan'});
       URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);
       scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
@@ -1656,7 +1740,10 @@ function hRange(){const d=parse(HS.ref),w=wkStart(d),m0=new Date(d.getFullYear()
 async function loadH(){
   const R=hRange();let qy=sb.from('heures').select('*').gte('date',iso(R.from)).lt('date',iso(R.to)).order('date');
   if(!isB())qy=qy.eq('tech_id',ME.id);
-  const {data,error}=await qy;
+  let {data,error}=OFF?{data:null,error:{message:'Failed to fetch'}}:await qy;
+  const hk='h-'+ME.id+'-'+iso(R.from);
+  if(error&&isNet(error)){setOff(true);data=(await IDB.get(hk))||[];error=null;OQ.filter(o=>o.t==='heures').forEach(o=>{data=data.filter(x=>hKey(x.tech_id,x.date,x.personne)!==o.key);data.push(o.row)})}
+  else if(!error)IDB.set(hk,data);
   HR={};HL=error?(/heures/.test(error.message)?'sql':errMsg(error)):null;
   (data||[]).forEach(r=>HR[hKey(r.tech_id,r.date,r.personne)]=r);
 }
@@ -1669,7 +1756,8 @@ function hSave(t,d,p){
   const k=hKey(t,d,p),r=HR[k];if(!r)return;r.updated_at=new Date().toISOString();
   if(p){try{const l=JSON.parse(localStorage.getItem('lucky-interims')||'[]');if(!l.includes(p)){l.push(p);localStorage.setItem('lucky-interims',JSON.stringify(l.slice(-20)))}}catch(e){}}
   const row={tech_id:t,date:d,personne:p||'',interim:!!p,debut:r.debut||null,pause_debut:r.pause_debut||null,pause_fin:r.pause_fin||null,fin:r.fin||null,note:r.note||'',updated_at:r.updated_at};
-  later('h'+k,async()=>{const {error}=await sb.from('heures').upsert(row,{onConflict:'tech_id,date,personne'});if(error)throw /heures/.test(error.message)?new Error("Lancez le fichier SQL « heures » dans Supabase pour enregistrer les horaires."):error});
+  if(OFF){qAdd({t:'heures',key:k,row});sv('ok');return}
+  later('h'+k,async()=>{const {error}=await sb.from('heures').upsert(row,{onConflict:'tech_id,date,personne'});if(error&&isNet(error)){setOff(true);qAdd({t:'heures',key:k,row});return}if(error)throw /heures/.test(error.message)?new Error("Lancez le fichier SQL « heures » dans Supabase pour enregistrer les horaires."):error});
 }
 function hRow(t,d,p){const k=hKey(t,d,p);return HR[k]||(HR[k]={tech_id:t,date:d,personne:p||'',debut:'',pause_debut:'',pause_fin:'',fin:'',note:''})}
 const hm=s=>s?String(s).slice(0,5):'';
@@ -1930,14 +2018,14 @@ document.addEventListener('click',e=>{
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
   if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk)||BT.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&(tk.path||cptOf(tk)))await sb.storage.from('tickets').remove([tk.path,cptOf(tk)].filter(Boolean));close();await refreshTickets();render();toast('Ticket supprimé')});
   if(d.zoom)return zoom(purl('photos',d.zoom));
-  if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
+  if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);if(p&&p.local){const i=OQ.findIndex(o=>o.t==='photo'&&o.row.path===p.path);if(i>=0){OQ.splice(i,1);qSave()}PH=PH.filter(x=>x!==p);return render()}await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
   if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
   if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
-    return busy(null,async()=>{const r=await must(sb.from('bons').insert({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})}).select().single());BN.unshift(fromRow(r));await go('bon',r.id);if(scan)scanSheet()})}
+    return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})});await go('bon',id);if(scan)scanSheet()})}
   if(d.pf)return go('pf',d.pf);
   if(d.rg)return busy(t,()=>rGo(iso(today()),d.rg));
   if(d.rnav){const n=+d.rnav;return busy(t,()=>rGo(n?iso(rShift(rPer(RS.g,RS.ref),n).from):iso(today())))}
@@ -1996,7 +2084,8 @@ document.addEventListener('click',e=>{
   if(a==='hcsv')return hCsv();
   if(a==='pfcsvall'){const bs=BN.filter(b=>PF[b.id]&&!PF[b.id]._new&&PF[b.id].status==='prete');if(!bs.length)return toast('Aucune préfacture « Prête » pour l\'instant');return dl(`Prefactures_${iso(today())}.csv`,pfCsv(bs),'text/csv')}
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
-  if(a==='logout')return sb.auth.signOut();
+  if(a==='logout'){try{localStorage.removeItem('lucky-last-uid')}catch(e){}if(ME)IDB.set('snap-'+ME.id,null);if(OQ.length&&!confirm(OQ.length+' envoi(s) attendent encore le réseau sur ce téléphone. Ils partiront quand vous vous reconnecterez. Sortir quand même ?'))return;setOff(false);return sb.auth.signOut()}
+  if(a==='qflush')return qFlush().then(()=>{if(OQ.length&&!OFF)toast(OQ.find(o=>o.err)?.err||'Toujours en attente')});
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
@@ -2081,9 +2170,15 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 
 /* ========= Démarrage ========= */
 let started;
+// le serveur répond-il ? (un téléphone peut se croire connecté sans l'être vraiment)
+async function reach(){if(navigator.onLine===false)return false;const c=new AbortController();const t=setTimeout(()=>c.abort(),5000);
+  try{await fetch(SUPABASE_URL+'/auth/v1/health',{headers:{apikey:SUPABASE_KEY},signal:c.signal});return true}catch(e){return false}finally{clearTimeout(t)}}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.onAuthStateChange((ev,session)=>{
   const uid=session?.user?.id||null;
   if(uid===started&&ev!=='SIGNED_OUT')return;
-  started=uid;setTimeout(()=>start(session),0);
+  started=uid;setTimeout(async()=>{
+    if(!session&&ev!=='SIGNED_OUT'){let lu='';try{lu=localStorage.getItem('lucky-last-uid')||''}catch(e){}if(lu&&!(await reach())&&await offStart(lu))return}
+    start(session)},0);
 });
 }
