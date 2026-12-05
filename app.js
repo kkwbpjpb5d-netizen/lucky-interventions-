@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.1900';
+const APPV='20261205.2000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -163,6 +163,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 setTimeout(checkUpdate,1500);
 function render(){
   if(!ME)return;
+  if(typeof micStop==='function')micStop();
   chrome();
   const m=$('main');
   m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
@@ -232,7 +233,7 @@ function jobCard(j){
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
@@ -344,10 +345,10 @@ function calc(b,withCat=true){
   const prest=diag+km+mo,ht=pieces+prest,tva=ht*num(S.tva)/100,ttc=ht+tva;
   return {pieces,diag,km,mo,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
 }
-const F=(label,path,val,o={})=>`<label class="f" ${o.w?'style="grid-column:1/-1"':''}>${label}${o.area?`<textarea data-b="${path}" maxlength="1000">${esc(val)}</textarea>`:`<input data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="200">`}</label>`;
+const F=(label,path,val,o={})=>`<label class="f" ${o.w?'style="grid-column:1/-1"':''}>${label}${o.area?`<textarea data-b="${path}" maxlength="1000">${esc(val)}</textarea>${micB(path)}`:`<input data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="200">`}</label>`;
 /* ========= Saisie directement sur le formulaire papier ========= */
 // champ sur ligne pointillée, comme sur le papier
-const L_=(label,path,val,o={})=>`<label class="pl${o.w?' w':''}"><span>${label}</span>${o.area?`<textarea class="ln" data-b="${path}" rows="${o.rows||2}" maxlength="1500">${esc(val)}</textarea>`:`<input class="ln" data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} ${o.ph?`placeholder="${esc(o.ph)}"`:''} maxlength="200">`}</label>`;
+const L_=(label,path,val,o={})=>`<label class="pl${o.w?' w':''}"><span>${label}</span>${o.area?`<textarea class="ln" data-b="${path}" rows="${o.rows||2}" maxlength="1500">${esc(val)}</textarea>${micB(path)}`:`<input class="ln" data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} ${o.ph?`placeholder="${esc(o.ph)}"`:''} maxlength="200">`}</label>`;
 // case à cocher du papier : un seul choix par groupe, recliquer pour décocher
 const CB=(path,val,cur,label)=>`<label class="cbx"><input type="checkbox" data-tog="${path}" data-v="${esc(val)}" ${cur===val?'checked':''}><i></i>${label}</label>`;
 const SIG=(key,hint)=>`<div class="psig"><div class="sigbox"><canvas data-sig="${key}"></canvas><span>${hint||'Signer ici avec le doigt'}</span></div><button type="button" class="sclr" data-csig="${key}">Effacer</button></div>`;
@@ -618,6 +619,36 @@ function vClient(){
   ${isB()?'<button type="button" class="btn-r" data-act="delclient">Supprimer ce client</button>':''}`;
 }
 
+
+/* ========= Historique d'un client : ce qui a déjà été fait chez lui, par toute l'équipe ========= */
+async function histOpen(cid){
+  const c=client(cid)||{};
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Historique · ${esc(c.rs||'client')}</h2><p class="note" id="histn">Chargement…</p><div id="histl"></div>`);
+  const {data,error}=await sb.rpc('client_historique',{cid});
+  if(!$('histl'))return;
+  if(error){$('histn').textContent=/client_historique/.test(error.message)?"L'historique n'est pas encore disponible.":errMsg(error);return}
+  $('histn').textContent=data.length?`${data.length===10?'Les 10 derniers passages':data.length+' passage'+(data.length>1?'s':'')} chez ce client.`:'Première visite chez ce client : aucun rapport avant celui-ci.';
+  $('histl').innerHTML=data.map(h=>`<div class="hcard"><div class="row" style="justify-content:space-between"><b>${fd(h.date)}</b><span class="tag">${esc(kname(h.kind))}</span></div>
+   <div class="note">${esc([h.tech,h.dossier&&'dossier '+h.dossier].filter(Boolean).join(' · '))}</div>
+   ${h.appareil?`<div><b>Appareil :</b> ${esc(h.appareil)}</div>`:''}${h.defauts?`<div><b>Défaut :</b> ${esc(h.defauts)}</div>`:''}${h.travaux?`<div><b>Travaux :</b> ${esc(h.travaux)}</div>`:''}${h.pieces?`<div><b>${h.kind==='lrms'?'Produits':'Pièces'} :</b> ${esc(h.pieces)}</div>`:''}</div>`).join('');
+}
+
+/* ========= Dictée vocale : parler au lieu de taper (défauts, travaux, commentaires) ========= */
+const SRC=window.SpeechRecognition||window.webkitSpeechRecognition;
+const micB=path=>SRC?`<button type="button" class="mic" data-mic="${esc(path)}" aria-label="Dicter au lieu de taper" title="Dicter">🎤</button>`:'';
+let MIC=null;
+function micStop(){const m=MIC;if(!m)return;MIC=null;m.btn.classList.remove('on');try{m.r.stop()}catch(e){}}
+function micGo(btn){
+  if(MIC){const same=MIC.btn===btn;micStop();if(same)return}
+  const ta=btn.parentNode.querySelector('textarea');if(!ta||ta.disabled)return;
+  const r=new SRC();r.lang='fr-FR';r.interimResults=true;r.continuous=true;
+  const base=ta.value.replace(/\s+$/,'');let done='';
+  r.onresult=ev=>{let tmp='';for(let i=ev.resultIndex;i<ev.results.length;i++){const t=ev.results[i][0].transcript;if(ev.results[i].isFinal)done+=t;else tmp+=t}
+    let s=(done+tmp).trim();if(s)s=s.charAt(0).toUpperCase()+s.slice(1);ta.value=(base?base+(/[.!?]$/.test(base)?' ':'. '):'')+s;ta.dispatchEvent(new Event('input',{bubbles:true}))};
+  r.onerror=ev=>{toast(ev.error==='not-allowed'||ev.error==='service-not-allowed'?'Autorisez le micro pour dicter (réglages du téléphone).':ev.error==='no-speech'?"Je n'ai rien entendu : réessayez.":'Dictée interrompue.');micStop()};
+  r.onend=()=>{if(MIC&&MIC.r===r)micStop()};
+  MIC={r,btn};btn.classList.add('on');try{r.start();toast('Parlez… touchez 🎤 pour arrêter')}catch(e){micStop()}
+}
 /* ========= Photos & scan ========= */
 function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{res(im);URL.revokeObjectURL(u)};im.onerror=rej;im.src=u})}
 function toCanvas(im,max,rot=0){
@@ -1832,6 +1863,8 @@ function progMap(tid,dt){
     }});
 }
 document.addEventListener('click',e=>{
+  {const mc=e.target.closest('[data-mic]');if(mc){e.preventDefault();return micGo(mc)}}
+  {const h=e.target.closest('[data-hist]');if(h){e.preventDefault();return histOpen(h.dataset.hist)}}
   {const r=e.target.closest('[data-route],[data-rmin],[data-rk],[data-rtsms]');if(r){const d=r.dataset;
     if(d.route){e.preventDefault();return routeOpen(d.route)}
     if(d.rmin&&RT){RT.min=+d.rmin;if(RT.state!=='ok')RT.state='man';RT.edited=false;return routeDraw()}

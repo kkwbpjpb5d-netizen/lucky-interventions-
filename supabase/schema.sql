@@ -441,3 +441,30 @@ alter table public.factures enable row level security;
 drop policy if exists "factures bureau" on public.factures;
 create policy "factures bureau" on public.factures for all to authenticated
   using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
+-- ===== Historique d'un client (visible par toute l'équipe, sans aucun prix) =====
+create or replace function public.client_historique(cid uuid)
+returns table (date text, kind text, tech text, appareil text, defauts text, travaux text, pieces text, dossier text)
+language sql stable security definer set search_path = ''
+as $$
+  select b.data->>'date',
+         coalesce(b.data->>'kind','lucky'),
+         p.name,
+         concat_ws(' · ', nullif(b.data->'mat'->>'design',''), nullif(b.data->'mat'->>'marque','')),
+         b.data->'mat'->>'defauts',
+         b.data->'mat'->>'travaux',
+         (select string_agg(x, ', ') from (
+            select nullif(l->>'des','') x from jsonb_array_elements(case when jsonb_typeof(b.data->'lignes')='array' then b.data->'lignes' else '[]'::jsonb end) l
+            union all
+            select nullif(l->>'nom','') from jsonb_array_elements(case when jsonb_typeof(b.data->'liv'->'produits')='array' then b.data->'liv'->'produits' else '[]'::jsonb end) l
+          ) s where x is not null),
+         nullif(b.data->'metro'->>'dossier','')
+  from public.bons b
+  left join public.profiles p on p.id = b.tech_id
+  where (select auth.uid()) is not null
+    and b.client_id = cid and b.status <> 'brouillon'
+  order by b.data->>'date' desc nulls last
+  limit 10
+$$;
+revoke all on function public.client_historique(uuid) from public, anon;
+grant execute on function public.client_historique(uuid) to authenticated;
