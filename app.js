@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261205.2300';
+const APPV='20261205.2330';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -86,7 +86,7 @@ async function loadAll(){
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
   ME=PROF.find(p=>p.id===ME.id)||ME;
   await loadCat();await loadPF();await loadFac();
-  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);
+  HTD=null;  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -321,6 +321,17 @@ function jobCard(j){
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
+// rappel des heures : à partir de 16h, un jour travaillé, si les heures du jour ne sont pas complètes
+let HTD=null;
+function hRemind(){
+  if(isB()||!ME)return '';const n=new Date(),d=iso(today()),wd=n.getDay();
+  if(wd===0||wd===6||n.getHours()<16||S.rappel_heures===false)return '';
+  if(!JB.some(j=>j.date===d&&j.tech_id===ME.id)&&!BN.some(b=>b.date===d&&b.tech_id===ME.id))return '';
+  const r=Object.values(HR||{}).find(x=>x.tech_id===ME.id&&x.date===d&&!x.personne);
+  if(r&&r.debut&&r.fin)return '';
+  if(!r&&!OFF&&(!HTD||HTD.d!==d)){HTD={d};sb.from('heures').select('*').eq('tech_id',ME.id).eq('date',d).eq('personne','').maybeSingle().then(({data})=>{if(data){HR[hKey(data.tech_id,data.date,data.personne)]=data;if(data.debut&&data.fin&&V==='prog')render()}})}
+  return `<button type="button" class="hrem" data-go="heures">⏰ <b>Pensez à vos heures</b> : celles d'aujourd'hui ne sont pas complètes. Touchez ici pour les remplir.</button>`;
+}
 function vProg(){
   const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?35:7);i++)days.push(addD(c0,i));
   const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
@@ -348,7 +359,7 @@ function vProg(){
   ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
   if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
-  return head+`${quickReports()}
+  return head+hRemind()+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
@@ -1136,6 +1147,7 @@ function vReglages(){
    <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
    <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport.</p>
    <div class="row">${KINDS.map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
+  <div class="sheetf"><div class="side">HEURES</div><div class="sec"><label class="cbl"><input type="checkbox" data-rappel="1" ${S.rappel_heures===false?'':'checked'}> <span><b>Rappel des heures à 16h</b> : du lundi au vendredi, chaque technicien qui a travaillé dans la journée et n'a pas rempli ses heures (arrivée et fin) reçoit un mail, et un rappel s'affiche dans son application.</span></label></div></div>
   <div class="sheetf"><div class="side">ENTREPÔTS</div><div class="sec"><p style="margin:0 0 10px">Les entrepôts qui reçoivent le programme par mail (ex. Métro Mulhouse, Métro Colmar). Le nom doit correspondre à celui tapé dans « Créer un programme ».</p>
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
@@ -2136,6 +2148,7 @@ m.addEventListener('input',e=>{
   if(d.soc){const o={...SOC()};document.querySelectorAll('[data-soc]').forEach(x=>o[x.dataset.soc]=x.value.trim());S.societe=o;later('soc',async()=>{const {error}=await sb.from('settings').update({societe:o}).eq('id',1);if(error)toast(/societe/.test(error.message)?'Lancez le fichier SQL « préfacturation » dans Supabase pour enregistrer ces informations.':errMsg(error))});return}
   if(d.tarif){const [tk,k]=d.tarif.split('|');const T=JSON.parse(JSON.stringify(S.tarifs&&typeof S.tarifs==='object'?S.tarifs:{}));for(const x of ['metro','lucky']){T[x]=T[x]||{};for(const y of ['z1','z2','z3','taux','km'])if(T[x][y]==null)T[x][y]=num(S[y])}T[tk][k]=t.value.replace(',','.');S.tarifs=T;
     later('tarifs',async()=>{const clean={};for(const x in T){clean[x]={};for(const y in T[x])clean[x][y]=num(T[x][y])}const {error}=await sb.from('settings').update({tarifs:clean}).eq('id',1);if(error)toast(/tarifs/.test(error.message)?'Lancez le fichier SQL « tarifs » dans Supabase pour enregistrer les tarifs Métro / Lucky.':errMsg(error))});return}
+  if(d.rappel!==undefined){S.rappel_heures=t.checked;later('rappel',async()=>{const {error}=await sb.from('settings').update({rappel_heures:t.checked}).eq('id',1);if(error)toast(errMsg(error))});return}
   if(d.envc){S.envoi_client={...ENVC(),[d.envc]:t.checked};later('envc',async()=>{const {error}=await sb.from('settings').update({envoi_client:ENVC()}).eq('id',1);if(error)toast(errMsg(error))});return}
   if(d.noclient){const b=bon(cur);b.noClient=!t.checked;touchBon();return}
   if(d.copy){S.copies={...COPIES(),[d.copy]:t.value};later('copies',async()=>{const {error}=await sb.from('settings').update({copies:COPIES()}).eq('id',1);if(error)toast(/copies/.test(error.message)?'Lancez le fichier SQL « copies » dans Supabase pour enregistrer les copies.':errMsg(error))});return}

@@ -500,3 +500,35 @@ begin if not private.is_bureau() then raise exception 'Réservé au bureau'; end
 revoke all on function public.sauvegardes_liste(), public.sauvegarde_get(bigint), public.sauvegarde_maintenant() from public, anon;
 grant execute on function public.sauvegardes_liste(), public.sauvegarde_get(bigint), public.sauvegarde_maintenant() to authenticated;
 select cron.schedule('sauvegarde-hebdo', '17 2 * * 0', 'select private.sauvegarder(true)');
+
+-- Rappel des heures à 16h (heure de Paris), lundi-vendredi : pg_cron appelle la fonction « rappel »
+-- avec une clé tirée au hasard dans la base (jamais écrite ici).
+create extension if not exists pg_net;
+alter table public.settings add column if not exists rappel_heures boolean not null default true;
+create table if not exists private.rappel_cle (id int primary key default 1 check (id = 1), cle text not null default encode(extensions.gen_random_bytes(24), 'hex'));
+insert into private.rappel_cle (id) values (1) on conflict do nothing;
+revoke all on private.rappel_cle from public, anon, authenticated;
+create or replace function public.rappel_heures_liste(k text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare d date := (now() at time zone 'Europe/Paris')::date; r jsonb;
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  if not coalesce((select rappel_heures from public.settings where id = 1), true) then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'email', u.email)), '[]'::jsonb) into r
+  from public.profiles p join auth.users u on u.id = p.id
+  where p.role = 'tech' and u.email is not null
+    and (exists (select 1 from public.jobs j where j.tech_id = p.id and j.date = d)
+         or exists (select 1 from public.bons b where b.tech_id = p.id and b.data->>'date' = d::text))
+    and not exists (select 1 from public.heures h where h.tech_id = p.id and h.date = d and h.personne = '' and h.debut is not null and h.fin is not null);
+  return r;
+end $$;
+revoke all on function public.rappel_heures_liste(text) from public, anon, authenticated;
+grant execute on function public.rappel_heures_liste(text) to service_role;
+create or replace function private.rappel_lancer() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if extract(hour from (now() at time zone 'Europe/Paris')) <> 16 then return; end if;
+  perform net.http_post(url := 'https://kxmvwsskcajjcvylyyes.supabase.co/functions/v1/rappel',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-rappel', (select cle from private.rappel_cle where id = 1)), body := '{}'::jsonb);
+end $$;
+revoke all on function private.rappel_lancer() from public, anon, authenticated;
+select cron.schedule('rappel-heures', '0 14,15 * * 1-5', 'select private.rappel_lancer()');
