@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0130';
+const APPV='20261206.0140';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -646,7 +646,7 @@ async function mailIt(body){
   try{({data,error}=await sb.functions.invoke('envoyer',{body}))}catch(e){error=e}
   if(error){let m='';try{m=(await error.context.json()).error}catch(_){}
     const st=error.context&&error.context.status;
-    if(!m&&error.name==='FunctionsFetchError')m='Failed to fetch : pas de connexion internet';if(!m)m=(st===404||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
+    if(m&&/testing emails|verify a domain/i.test(m))m="le service d'envoi (Resend) est encore en mode essai : il n'envoie qu'à l'adresse du compte. Il faut valider le domaine lucky-installations.fr dans Resend pour envoyer aux copies et aux clients";if(!m&&error.name==='FunctionsFetchError')m='Failed to fetch : pas de connexion internet';if(!m)m=(st===404||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
     throw new Error(m)}
   return data;
 }
