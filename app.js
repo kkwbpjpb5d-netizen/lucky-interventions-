@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0210';
+const APPV='20261206.0220';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1648,31 +1648,39 @@ function delta(a,b,good=1){
 }
 /* ========= Charges du mois (bureau) : salaires des techniciens, véhicules, intérim ========= */
 // montants mensuels réglés par le bureau (table « charges », invisible des techniciens) ; ramenés à la période affichée
-let CH=null,CHE=null,CHX=null;
+let CH=null,CHE=null,CHX=null,CHM='';
 const CHP={tout:"Toute l'activité",lrms:'LRMS seulement'};
 const nkey=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim().split(/\s+/)[0];
 function chSal(p){const D=CH||{},s=D.salaires||{};if(s[p.id]!=null&&s[p.id]!=='')return num(s[p.id]);const n=(D.sal_noms||{})[nkey(p.name)];return n!=null?num(n):0}
-// nombre de mois couverts par la période (année en cours : mois écoulés)
-function chMois(P){
-  if(P.g==='semaine')return 12/52;if(P.g==='mois')return 1;
-  const t=today();return P.from.getFullYear()===t.getFullYear()?t.getMonth()+1:12;
+// chiffres réels d'un mois (s'ils ont été saisis), sinon le montant habituel
+const ym=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const chR=m=>((CH||{}).reel||{})[m]||null;
+const has=v=>v!=null&&v!=='';
+function chSalM(p,m){const v=chR(m)?.salaires?.[p.id];return has(v)?num(v):chSal(p)}
+function chLigM(l,m){const v=chR(m)?.lignes?.[l.id];return has(v)?num(v):num(l.montant)}
+// mois couverts par la période, avec leur poids (semaine : 12/52 du mois ; année en cours : mois écoulés)
+function chMonths(P){
+  if(P.g==='semaine')return [{m:ym(P.from),w:12/52}];if(P.g==='mois')return [{m:ym(P.from),w:1}];
+  const t=today(),y=P.from.getFullYear(),n=y===t.getFullYear()?t.getMonth()+1:12;
+  return Array.from({length:n},(_,i)=>({m:ym(new Date(y,i,1)),w:1}));
 }
 async function loadCH(){
   const {data,error}=await sb.from('charges').select('data').eq('id',1).maybeSingle();
   if(error){CH=null;CHE=/charges/.test(error.message)?'sql':errMsg(error);return}
   CHE=null;CH=data?.data||{lignes:[],salaires:{}};
+  (CH.lignes=CH.lignes||[]).forEach((l,i)=>{if(!l.id)l.id='l'+i});CH.reel=CH.reel||{};
 }
 const e0=n=>(Math.round(n)||0).toLocaleString('fr-FR')+' €';
-function chBilan(P,f){
-  const T=techs(),L=(CH.lignes||[]).filter(l=>num(l.montant));
-  const veh=L.filter(l=>l.poste!=='lrms').reduce((s,l)=>s+num(l.montant),0)*f;
-  const lrms=L.filter(l=>l.poste==='lrms').reduce((s,l)=>s+num(l.montant),0)*f;
+function chBilan(P){
+  const T=techs(),L=CH.lignes||[],M=chMonths(P);
+  const sumL=po=>M.reduce((s,x)=>s+x.w*L.filter(l=>(l.poste==='lrms')===po).reduce((t,l)=>t+chLigM(l,x.m),0),0);
+  const veh=sumL(false),lrms=sumL(true);
   const part=T.length?veh/T.length:0;
-  const gens=T.map(p=>{const a=rAgg(P,p.id),sal=chSal(p)*f,cout=sal+a.dep+part;return {p,a,sal,part,cout,res:a.rec-cout}});
+  const gens=T.map(p=>{const a=rAgg(P,p.id),sal=M.reduce((s,x)=>s+x.w*chSalM(p,x.m),0),cout=sal+a.dep+part;return {p,a,sal,part,cout,res:a.rec-cout}});
   const all=rAgg(P,'all'),sal=gens.reduce((s,g)=>s+g.sal,0);
   const recL=all.bs.filter(b=>b.kind==='lrms').reduce((s,b)=>s+b._ca,0);
   const tot=sal+veh+lrms+all.dep;
-  return {T,gens,all,sal,veh,lrms,recL,tot,res:all.rec-tot};
+  return {T,gens,all,sal,veh,lrms,recL,tot,res:all.rec-tot,M,nR:M.filter(x=>chR(x.m)).length};
 }
 // anneau : part de chaque poste dans les charges (2 px d'écart entre les parts)
 function donut(parts,center,sub){
@@ -1697,8 +1705,10 @@ function vCharges(P){
   if(CHE==='sql')return '<p class="mailko">Les charges ne sont pas encore installées dans la base.</p>';
   if(CHE)return `<p class="mailko">Charges : ${esc(CHE)}</p>`;
   if(!CH)return '';
-  const f=chMois(P),B=chBilan(P,f),live=rIn(P,iso(today()));
+  const B=chBilan(P),live=rIn(P,iso(today())),f=B.M.length;
   const per=P.g==='semaine'?'la semaine':P.g==='mois'?'le mois':(f===12?"l'année":`${f} mois`);
+  const src=P.g==='annee'?(B.nR?`<span class="chsrc ok">Chiffres réels pour ${B.nR} mois sur ${f}, moyenne pour les autres</span>`:'<span class="chsrc">Montants habituels (moyenne) : aucun chiffre réel saisi cette année</span>')
+   :(B.nR?`<span class="chsrc ok">✓ Chiffres réels de ${esc(cap(monF.format(parse(B.M[0].m+'-01'))))}</span>`:`<span class="chsrc">Montants habituels (moyenne) · <button type="button" class="lnk" data-act="chedit" data-chm="${B.M[0].m}">saisir les chiffres réels de ${esc(monF.format(parse(B.M[0].m+'-01')))}</button></span>`);
   const parts=[{l:'Salaires des techniciens',v:B.sal,c:'c1'},{l:'Véhicules',v:B.veh,c:'c2'},{l:'Intérim et Rent-a-car (LRMS)',v:B.lrms,c:'c3'},{l:'Tickets (essence, outillage, matériel)',v:B.all.dep,c:'c4'}];
   const one=RS.who!=='all';
   const glob=one?'':`<section class="panel chg"><h2>Toute l'entreprise <small class="note">${esc(rLabel(P))}</small></h2>
@@ -1707,7 +1717,7 @@ function vCharges(P){
    <div class="chl"><b>Livraisons LRMS</b><span>rapporte ${e0(B.recL)} · intérim + Rent-a-car ${e0(B.lrms)} · <strong class="${B.recL-B.lrms<0?'neg':'pos'}">${B.recL-B.lrms<0?'manque':'reste'} ${e0(Math.abs(B.recL-B.lrms))}</strong></span></div></section>`;
   const cards=B.gens.filter(g=>!one||g.p.id===RS.who).map(g=>`<div class="chc"><div class="chch">${ring(g.a.rec,g.cout)}<div><h3>${esc(g.p.name)}</h3><p class="${g.res<0?'neg':'pos'}"><b>${g.res<0?'−':'+'} ${e0(Math.abs(g.res))}</b></p><small class="note">${g.cout?(g.a.rec>=g.cout?'Il rapporte plus qu\'il ne coûte':`Il couvre ${Math.round(g.a.rec/g.cout*100)} % de ce qu'il coûte`):'Salaire non renseigné'}</small></div></div>
     <dl><dt>Il rapporte</dt><dd>${e0(g.a.rec)} <small class="note">(${g.a.n} rapport${g.a.n>1?'s':''})</small></dd><dt>Salaire</dt><dd>${e0(g.sal)}</dd><dt>Ses tickets</dt><dd>${e0(g.a.dep)}</dd><dt>Part des véhicules</dt><dd>${e0(g.part)}</dd><dt>Il coûte</dt><dd><b>${e0(g.cout)}</b></dd></dl>${chPas(g)}</div>`).join('');
-  return `<div class="rch" style="margin:22px 0 10px"><div><h2 style="margin:0">Avec les charges</h2><p class="note">Salaires, véhicules, intérim et tickets sur ${per}${live?' (charges du mois entier, même si le mois n\'est pas fini)':''}.</p></div>${ed}</div>
+  return `<div class="rch" style="margin:22px 0 10px"><div><h2 style="margin:0">Avec les charges</h2><p class="note">Salaires, véhicules, intérim et tickets sur ${per}${live&&P.g==='mois'?' (charges du mois entier, même si le mois n\'est pas fini)':''}.</p>${src}</div>${ed}</div>
    ${CHX?chEdit():''}
    ${glob}
    <h2 style="margin-top:18px">Chaque technicien <small class="note">ce qu'il rapporte face à ce qu'il coûte</small></h2>
@@ -1724,8 +1734,20 @@ function chPas(g){
    <p>Il doit rapporter au moins <b>${e0(m/JPM)}</b> par jour travaillé.${g.a.days?` En ce moment : <strong class="${ok?'pos':'neg'}">${e0(pd)} par jour</strong> ${ok?'✓':'✗'}`:''}</p></div>`;
 }
 function chEdit(){
-  const D=CH||{},L=D.lignes||[];
-  return `<section class="panel chedit"><h3>Salaires des techniciens <small class="note">par mois</small></h3>
+  const D=CH||{},L=D.lignes||[],t=today();
+  const ms=Array.from({length:13},(_,i)=>ym(new Date(t.getFullYear(),t.getMonth()+1-i,1)));
+  if(CHM&&!ms.includes(CHM))ms.push(CHM);
+  const pick=`<label class="chpick"><span>Quels montants ?</span><select id="chm"><option value="">Montants habituels (la moyenne, pour tous les mois)</option>${ms.map(m=>`<option value="${m}" ${CHM===m?'selected':''}>Chiffres réels de ${esc(monF.format(parse(m+'-01')))}${chR(m)?' ✓':''}</option>`).join('')}</select></label>`;
+  if(CHM){
+    const R=(D.reel||{})[CHM]||{},lab=esc(monF.format(parse(CHM+'-01')));
+    return `<section class="panel chedit">${pick}<p class="note">Mettez les vrais montants de ${lab}. Une case vide = on garde le montant habituel (grisé).</p>
+     <h3>Salaires des techniciens <small class="note">${lab}</small></h3>
+     ${techs().map(p=>`<label class="chrow"><span>${esc(p.name)}</span><input data-chs="${p.id}" inputmode="decimal" value="${has(R.salaires?.[p.id])?R.salaires[p.id]:''}" placeholder="${chSal(p)||0}"> €</label>`).join('')}
+     <h3 style="margin-top:14px">Autres charges <small class="note">${lab}</small></h3>
+     ${L.map((l,i)=>`<label class="chrow"><span>${esc(l.label||'Sans nom')}${l.poste==='lrms'?' <small class="note">(LRMS)</small>':''}</span><input data-chl="${i}|reel" inputmode="decimal" value="${has(R.lignes?.[l.id])?R.lignes[l.id]:''}" placeholder="${num(l.montant)}"> €</label>`).join('')}
+     <div class="row" style="margin-top:10px">${chR(CHM)?`<button type="button" data-act="chclr">Effacer les chiffres de ${lab}</button>`:''}<button type="button" class="btn-k" data-act="chsave">Enregistrer</button></div></section>`;
+  }
+  return `<section class="panel chedit">${pick}<h3>Salaires des techniciens <small class="note">par mois</small></h3>
    ${techs().map(p=>`<label class="chrow"><span>${esc(p.name)}</span><input data-chs="${p.id}" inputmode="decimal" value="${chSal(p)||''}" placeholder="0"> €</label>`).join('')}
    <h3 style="margin-top:14px">Autres charges <small class="note">par mois</small></h3>
    ${L.map((l,i)=>`<div class="chrow"><input data-chl="${i}|label" value="${esc(l.label||'')}" placeholder="Nom" aria-label="Nom de la charge"><input data-chl="${i}|montant" inputmode="decimal" value="${l.montant??''}" placeholder="0" aria-label="Montant par mois"> €<select data-chl="${i}|poste" aria-label="Concerne">${Object.entries(CHP).map(([k,v])=>`<option value="${k}" ${(l.poste||'tout')===k?'selected':''}>${v}</option>`).join('')}</select><button type="button" data-chdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
@@ -2192,9 +2214,14 @@ document.addEventListener('click',e=>{
   if(a==='ccadd'){const b=bon(cur);const v=mails($('ccnew').value);if(!v.length){toast('Adresse mail invalide');return $('ccnew').focus()}b.ccPlus=[...new Set([...(b.ccPlus||[]),...v])].slice(0,10);touchBon();return render()}
   if(a==='logout'){try{localStorage.removeItem('lucky-last-uid')}catch(e){}if(ME)IDB.set('snap-'+ME.id,null);if(OQ.length&&!confirm(OQ.length+' envoi(s) attendent encore le réseau sur ce téléphone. Ils partiront quand vous vous reconnecterez. Sortir quand même ?'))return;setOff(false);return sb.auth.signOut()}
   if(a==='qflush')return qFlush().then(()=>{if(OQ.length&&!OFF)toast(OQ.find(o=>o.err)?.err||'Toujours en attente')});
-  if(a==='chedit'){if(CHX){CHX=null;return busy(t,async()=>{await loadCH();render()})}CHX=1;CH=JSON.parse(JSON.stringify(CH||{}));CH.lignes=CH.lignes||[];CH.salaires=CH.salaires||{};return render()}
-  if(a==='chadd'){CH.lignes.push({label:'',montant:'',poste:'tout'});return render()}
-  if(a==='chsave')return busy(t,async()=>{const sal={};techs().forEach(p=>sal[p.id]=chSal(p));const data={salaires:sal,lignes:(CH.lignes||[]).filter(l=>String(l.label||'').trim()||num(l.montant)).map(l=>({label:String(l.label||'').trim(),montant:num(l.montant),poste:l.poste==='lrms'?'lrms':'tout'}))};
+  if(a==='chedit'){if(CHX&&!d.chm){CHX=null;CHM='';return busy(t,async()=>{await loadCH();render()})}if(!CHX){CHX=1;CH=JSON.parse(JSON.stringify(CH||{}));CH.lignes=CH.lignes||[];CH.salaires=CH.salaires||{};CH.reel=CH.reel||{}}CHM=d.chm||'';render();document.querySelector('.chedit')?.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+  if(a==='chadd'){CH.lignes.push({id:Math.random().toString(36).slice(2,9),label:'',montant:'',poste:'tout'});return render()}
+  if(a==='chclr'){delete CH.reel[CHM];return render()}
+  if(a==='chsave')return busy(t,async()=>{const sal={};techs().forEach(p=>sal[p.id]=chSal(p));
+    const lig=(CH.lignes||[]).filter(l=>String(l.label||'').trim()||num(l.montant)).map(l=>({id:l.id||Math.random().toString(36).slice(2,9),label:String(l.label||'').trim(),montant:num(l.montant),poste:l.poste==='lrms'?'lrms':'tout'}));
+    const ids=new Set(lig.map(l=>l.id)),tids=new Set(techs().map(p=>p.id)),reel={};
+    Object.entries(CH.reel||{}).forEach(([m,R])=>{const o={salaires:{},lignes:{}};Object.entries(R.salaires||{}).forEach(([k,v])=>{if(has(v)&&tids.has(k))o.salaires[k]=num(v)});Object.entries(R.lignes||{}).forEach(([k,v])=>{if(has(v)&&ids.has(k))o.lignes[k]=num(v)});if(Object.keys(o.salaires).length||Object.keys(o.lignes).length)reel[m]=o});
+    const data={salaires:sal,lignes:lig,reel};
     await must(sb.from('charges').upsert({id:1,data,updated_at:new Date().toISOString()}));CH=data;CHX=null;render();toast('Charges enregistrées')});
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();render();toast('À jour')});
   if(a==='newjob')return jobForm();
@@ -2226,8 +2253,8 @@ $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)close()});
 m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
-  if(d.chs){CH.salaires[d.chs]=t.value;return}
-  if(d.chl){const [i,k]=d.chl.split('|');CH.lignes[+i][k]=t.value;return}
+  if(d.chs){if(CHM){const R=CH.reel[CHM]=CH.reel[CHM]||{};(R.salaires=R.salaires||{})[d.chs]=t.value.trim()}else CH.salaires[d.chs]=t.value;return}
+  if(d.chl){const [i,k]=d.chl.split('|'),l=CH.lignes[+i];if(k==='reel'){const R=CH.reel[CHM]=CH.reel[CHM]||{};(R.lignes=R.lignes||{})[l.id]=t.value.trim()}else l[k]=t.value;return}
   if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);if(d.b==='metro.clos')t.closest('.clos').classList.toggle('on',t.checked);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
   if(t.id==='hname'){HS.p=t.value;return}
@@ -2260,6 +2287,7 @@ function pickRow(c){const r={rs:c.rs,adresse:c.adresse,ville:c.ville,cp:c.cp,con
 m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
+  if(t.id==='chm'){CHM=t.value;return render()}
   if(t.id==='hname'){HS.p=t.value.trim();return render()}
   if(t.id==='dgo'&&t.value){day=t.value<HMIN()?HMIN():t.value;return render()}
   if(d.h){const [dd,k]=d.h.split('|');const v=hParse(t.value);
