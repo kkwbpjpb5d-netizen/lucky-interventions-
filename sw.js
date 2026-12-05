@@ -1,7 +1,7 @@
 // Lucky Installations : garde l'application sur le téléphone pour qu'elle s'ouvre même sans réseau.
 // Toujours la version en ligne d'abord ; la copie gardée ne sert que si le réseau ne répond pas.
 const C = 'lucky-app'
-const SHELL = ['./', './index.html', './app.js', './config.js', './supabase.js', './manifest.webmanifest', './icon-192.png', './lib/leaflet.js', './lib/leaflet.css']
+const SHELL = ['./', './index.html', './app.js', './config.js', './supabase.js', './manifest.webmanifest', './icon-192.png', './logo.png', './lib/leaflet.js', './lib/leaflet.css']
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(SHELL)).catch(() => {})) })
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
 const keep = async (req, res) => {
