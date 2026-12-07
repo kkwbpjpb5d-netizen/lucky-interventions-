@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0410';
+const APPV='20261207.0420';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -127,7 +127,7 @@ async function loadTickets(){
 }
 let BT=[];
 async function loadBonTickets(id){if(OFF){BT=[];return}BT=await must(sb.from('tickets').select('*').eq('bon_id',id).order('date'));await signUrls('tickets',BT.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean))}
-async function refreshTickets(){if(V==='bon')await loadBonTickets(cur);else await loadTickets()}
+async function refreshTickets(){if(V==='bon')await loadBonTickets(cur);else if(V==='compta')await loadR();else if(V==='pfs')await loadPFT();else await loadTickets()}
 async function loadPhotos(filter){
   let qy=sb.from('photos').select('*').order('created_at');
   qy=filter.bon?qy.eq('bon_id',filter.bon):qy.eq('client_id',filter.client);
@@ -1034,6 +1034,7 @@ function ticketForm(t,preset){
    <label class="f fuel">Litres<input id="tl" inputmode="decimal" value="${esc(e.litres||'')}"></label>
    <label class="f">Magasin / station<input id="ts" value="${esc(e.station)}" maxlength="60"></label>
    <label class="f fuel">Immatriculation<input id="ti" value="${esc(e.immat)}" maxlength="12"></label>
+   <label class="f fuel">Kilomètres au compteur${t?'':' <b>(obligatoire)</b>'}<input id="tkm" inputmode="numeric" value="${esc(e.kmc??'')}" placeholder="ex. 128450" maxlength="8"></label>
    ${t?(e.km&&!cptOf(e)?`<label class="f fuel">Kilométrage noté (ancien ticket)<input value="${esc(e.km)}" disabled></label>`:''):`<div class="f fuel cptf"><span>Photo du compteur kilométrique <b>(obligatoire)</b></span><label class="btn-y cptb">📷 Photographier le compteur<input type="file" id="tcf" accept="image/*" capture="environment" hidden></label><span class="note">Prenez la photo maintenant, compteur bien lisible. Une ancienne photo n'est pas acceptée.</span><div id="tcp" class="tcp"></div></div>`}</fieldset>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${t&&isB()?`<button type="button" class="btn-r" data-dtk="${t.id}">Supprimer</button>`:'<span></span>'}${ro?'':'<button class="btn-k" type="submit">Enregistrer</button>'}</div>
   </form>`);
@@ -1047,10 +1048,12 @@ function ticketForm(t,preset){
     try{const im=await loadImg(f);cptAt=new Date();const cv=stamp(toCanvas(im,1600,0),cptAt,tname($('tt').value)||ME.name,'Compteur');cpt=await blobOf(cv,.8);$('tcp').innerHTML=`<img src="${URL.createObjectURL(cpt)}" alt="Compteur">`;$('tcp').insertAdjacentHTML('beforeend','<span class="ok">✓ Photo du compteur prise</span>')}catch(er){toast("Impossible de lire cette image.")}};
   $('tkf').onsubmit=ev=>{ev.preventDefault();
     if(!t&&!scanSrc){toast("Prenez d'abord la photo du ticket.");return}
+    const kmv=parseInt(String($('tkm').value).replace(/\D/g,''),10);
+    if(!t&&$('tc').value==='Carburant'&&!(kmv>0)){toast('Notez les kilomètres affichés au compteur.');$('tkm').focus();return}
     if(!t&&$('tc').value==='Carburant'&&!cpt){toast('Prenez aussi la photo du compteur kilométrique.');$('tcf').closest('label').scrollIntoView({block:'center'});return}
     busy(ev.submitter,async()=>{
       const f=$('tc').value==='Carburant';
-      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():''};
+      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',...(f&&kmv>0?{kmc:kmv}:(t&&f?{kmc:null}:{}))};
       if(t){await must(sb.from('tickets').update(row).eq('id',t.id))}
       else{const blob=await blobOf(stamp($('scv'),tkAt||new Date(),tname(row.tech_id)||ME.name,'Ticket'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
@@ -1810,7 +1813,9 @@ async function loadR(){
     pageAll(()=>sb.from('bons').select(RSEL).neq('status','brouillon').gte('data->>date',from).lt('data->>date',to).order('num')),
     pageAll(()=>sb.from('tickets').select('id,tech_id,date,montant,category').gte('date',from).lt('date',to).order('date')),
     loadPF(),loadFac(),loadCH()]);
-  RD={from,to,bons:bn.map(liteBon).map(b=>(b._ca=bonCA(b),b)),tk,at:new Date()};
+  const fu=await pageAll(()=>sb.from('tickets').select('*').eq('category','Carburant').gte('date',iso(addD(parse(from),-120))).lt('date',to).order('date'));
+  RD={from,to,bons:bn.map(liteBon).map(b=>(b._ca=bonCA(b),b)),tk,fuel:fuelChain(fu),at:new Date()};
+  await signUrls('tickets',RD.fuel.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean));
 }
 // change la période affichée ; la fenêtre d'évolution suit si on sort de ses bornes
 async function rGo(ref,g){
@@ -1946,6 +1951,48 @@ function chEdit(){
    ${L.map((l,i)=>`<div class="chrow"><input data-chl="${i}|label" value="${esc(l.label||'')}" placeholder="Nom" aria-label="Nom de la charge"><input data-chl="${i}|montant" inputmode="decimal" value="${l.montant??''}" placeholder="0" aria-label="Montant par mois"> €<select data-chl="${i}|poste" aria-label="Concerne">${Object.entries(CHP).map(([k,v])=>`<option value="${k}" ${(l.poste||'tout')===k?'selected':''}>${v}</option>`).join('')}</select><button type="button" data-chdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <div class="row" style="margin-top:10px"><button type="button" data-act="chadd">+ Ajouter une charge</button><button type="button" class="btn-k" data-act="chsave">Enregistrer</button></div></section>`;
 }
+/* ===== carburant : kilomètres, pleins, consommation (bureau) ===== */
+// les pleins d'un même véhicule (immatriculation, sinon le technicien) sont enchaînés : km = compteur - compteur du plein précédent
+const vehKey=t=>String(t.immat||'').toUpperCase().replace(/[^A-Z0-9]/g,'')||'tech:'+t.tech_id;
+function fuelChain(list){
+  const by={};list.forEach(t=>{t._veh=vehKey(t);(by[t._veh]=by[t._veh]||[]).push(t)});
+  Object.values(by).forEach(l=>{l.sort((a,b)=>(a.date+(a.kmc??9e9).toString().padStart(10,'0')+(a.created_at||'')).localeCompare(b.date+(b.kmc??9e9).toString().padStart(10,'0')+(b.created_at||'')));
+    let prev=null;l.forEach(t=>{t._dist=null;t._l100=null;if(t.kmc){if(prev){t._dist=t.kmc-prev.kmc;if(t._dist>0&&t._dist<3000&&num(t.litres))t._l100=num(t.litres)/t._dist*100}prev=t}})});
+  // consommation habituelle de chaque véhicule (médiane), pour repérer les pleins anormaux
+  const med={};Object.entries(by).forEach(([k,l])=>{const v=l.map(t=>t._l100).filter(x=>x).sort((a,b)=>a-b);med[k]=v.length>=3?v[Math.floor(v.length/2)]:null});
+  list.forEach(t=>t._med=med[t._veh]);
+  return list;
+}
+function fAgg(F){const ok=F.filter(t=>t._dist>0&&t._dist<3000);const km=ok.reduce((s,t)=>s+t._dist,0),lk=ok.reduce((s,t)=>s+num(t.litres),0),ek=ok.reduce((s,t)=>s+num(t.montant),0);
+  const L=F.reduce((s,t)=>s+num(t.litres),0),E=F.reduce((s,t)=>s+num(t.montant),0);
+  return {n:F.length,L,E,km,l100:km?lk/km*100:null,e100:km?ek/km*100:null,pl:L?E/L:null}}
+function fAlerts(F){const a=[];F.forEach(t=>{const w=tname(t.tech_id)+', '+fd(t.date)+(t.immat?' ('+t.immat+')':'');
+  if(!t.kmc)a.push([t,cptOf(t)?`${w} : kilométrage pas noté. Ouvrez le ticket et tapez-le d'après la photo du compteur`:`${w} : ni kilométrage ni photo du compteur`]);
+  else if(t._dist!=null&&t._dist<=0)a.push([t,`${w} : compteur à ${t.kmc.toLocaleString('fr-FR')} km, pas plus haut que le plein précédent`]);
+  else if(t._dist>=3000)a.push([t,`${w} : ${t._dist.toLocaleString('fr-FR')} km depuis le plein précédent, écart anormal`]);
+  if(t._l100&&(t._l100>Math.max(16,(t._med||0)*1.35)))a.push([t,`${w} : ${t._l100.toFixed(1).replace('.',',')} L/100 km${t._med?' (habituellement '+t._med.toFixed(1).replace('.',',')+')':''} : plus de carburant que de kilomètres`]);
+  if(num(t.litres)>90)a.push([t,`${w} : ${num(t.litres).toFixed(0)} L en un plein, plus qu'un réservoir`]);
+  if(t._dist>0&&t._dist<40)a.push([t,`${w} : seulement ${t._dist} km depuis le plein précédent`]);});
+  const seen={};F.forEach(t=>{const k=t.tech_id+'|'+t.date;(seen[k]=seen[k]||[]).push(t)});Object.values(seen).filter(l=>l.length>1).forEach(l=>a.push([l[1],`${tname(l[0].tech_id)}, ${fd(l[0].date)} : ${l.length} pleins le même jour`]));
+  return a}
+function vFuel(P){
+  if(!RD||!RD.fuel)return '';
+  const all=RD.fuel.filter(t=>rIn(P,t.date)),F=all.filter(t=>RS.who==='all'||rKey(t.tech_id)===RS.who);
+  const A=fAgg(F),n1=x=>x==null?'—':x.toFixed(1).replace('.',',');
+  const tile=(l,v)=>`<div class="kpi"><span>${l}</span><b>${v}</b></div>`;
+  const rowsT=techs().map(p=>({l:p.name,k:p.id,...fAgg(all.filter(t=>t.tech_id===p.id))})).filter(r=>r.n);
+  const vk={};all.forEach(t=>{(vk[t._veh]=vk[t._veh]||[]).push(t)});
+  const rowsV=Object.entries(vk).map(([k,l])=>({l:k.startsWith('tech:')?'Véhicule de '+tname(k.slice(5))+' (immat. non notée)':k,who:[...new Set(l.map(t=>tname(t.tech_id)))].join(', '),...fAgg(l)}));
+  const al=fAlerts(F);
+  return `<section class="panel fuelp"><h2>⛽ Carburant <small class="note">${esc(rLabel(P))} · ${esc(RS.who==='all'?"toute l'équipe":tname(RS.who))}</small></h2>
+  ${F.length?`<div class="kpis">${tile('Pleins',A.n)}${tile('Litres',A.L.toFixed(0)+' L')}${tile('Dépense carburant',eur(A.E))}${tile('Kilomètres parcourus',A.km?A.km.toLocaleString('fr-FR')+' km':'—')}${tile('Consommation',A.l100?n1(A.l100)+' L/100 km':'—')}${tile('Coût aux 100 km',A.e100?eur(A.e100):'—')}${tile('Prix moyen du litre',A.pl?A.pl.toFixed(3).replace('.',',')+' €':'—')}</div>
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Technicien</th><th class="num">Pleins</th><th class="num">Litres</th><th class="num">Dépense</th><th class="num">Km</th><th class="num">L/100 km</th><th class="num">€/100 km</th></tr></thead><tbody>
+  ${rowsT.map(r=>`<tr class="click" data-rwho="${r.k}"><td data-l="Technicien"><b>${esc(r.l)}</b></td><td data-l="Pleins" class="num">${r.n}</td><td data-l="Litres" class="num">${r.L.toFixed(0)}</td><td data-l="Dépense" class="num">${eur(r.E)}</td><td data-l="Km" class="num">${r.km?r.km.toLocaleString('fr-FR'):'—'}</td><td data-l="L/100 km" class="num"><b>${n1(r.l100)}</b></td><td data-l="€/100 km" class="num">${r.e100?eur(r.e100):'—'}</td></tr>`).join('')}</tbody></table></div>
+  <h3 style="margin-top:14px">Par véhicule</h3><div class="scroll"><table class="tbl stack"><thead><tr><th>Véhicule</th><th>Conduit par</th><th class="num">Pleins</th><th class="num">Km</th><th class="num">L/100 km</th></tr></thead><tbody>
+  ${rowsV.map(r=>`<tr><td data-l="Véhicule"><b>${esc(r.l)}</b></td><td data-l="Conduit par">${esc(r.who)}</td><td data-l="Pleins" class="num">${r.n}</td><td data-l="Km" class="num">${r.km?r.km.toLocaleString('fr-FR'):'—'}</td><td data-l="L/100 km" class="num">${n1(r.l100)}</td></tr>`).join('')}</tbody></table></div>
+  ${al.length?`<div class="alerts"><h3>⚠️ À vérifier (${al.length})</h3><ul>${al.map(([t,m])=>`<li><button type="button" class="lnk" data-tk="${t.id}">${esc(m)}</button></li>`).join('')}</ul></div>`:'<p class="mailok">✓ Rien d\'anormal sur les pleins de la période.</p>'}`:'<p class="note">Aucun ticket de carburant sur cette période.</p>'}
+  <p class="note" style="margin-top:10px">Les kilomètres viennent du compteur noté à chaque plein : c'est l'écart avec le plein précédent du même véhicule (même immatriculation). Pour une consommation juste, il faut faire le plein complet à chaque fois.</p></section>`;
+}
 function vCompta(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const P=rPer(RS.g,RS.ref),PP=rShift(P,-1),T=techs();
@@ -1979,7 +2026,7 @@ function vCompta(){
   const chart=(id,title,sub)=>`<section class="panel rchart"><div class="rch"><div><h2>${title}</h2><p class="note">${sub}</p></div><button type="button" class="lnk" data-rtab="${id}">${RS.tab[id]?'Voir le graphique':'Voir en tableau'}</button></div>
    <div class="rleg"><span><i class="s1"></i>Recettes HT</span><span><i class="s2"></i>Dépenses</span><span><i class="s3 ln"></i>Résultat</span></div>
    <div id="${id}" class="rplot${RS.tab[id]?' tab':''}"></div></section>`;
-  return head+kpis+vCharges(P)+`<h2 style="margin-top:22px">Recettes et tickets</h2><div class="rgrid">
+  return head+kpis+vCharges(P)+vFuel(P)+`<h2 style="margin-top:22px">Recettes et tickets</h2><div class="rgrid">
    ${chart('rtrend','Évolution · '+RG[RS.g][1],`${esc(cap(who))} · touchez une barre pour afficher cette période`)}
    ${chart('rdetail',RS.g==='annee'?'Mois par mois':'Jour par jour',esc(rLabel(P))+' · '+esc(who))}</div>
   <h2 style="margin-top:22px">Par technicien <small class="note">${esc(rLabel(P))} · touchez une ligne pour filtrer</small></h2>${ttab}
@@ -2332,7 +2379,7 @@ document.addEventListener('click',e=>{
   if(d.jmsg)return jobMsgForm(d.jmsg);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
-  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk));
+  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk)||(RD&&RD.fuel||[]).find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}

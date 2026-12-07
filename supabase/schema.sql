@@ -574,3 +574,4 @@ alter table public.jobs add column if not exists equipe jsonb not null default '
 -- Type de rapport prévu et date du SMS envoyé au client
 alter table public.jobs add column if not exists kind text not null default '';
 alter table public.jobs add column if not exists sms_at timestamptz;
+alter table public.tickets add column if not exists kmc integer;
