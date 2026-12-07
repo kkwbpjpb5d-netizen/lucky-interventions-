@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0110';
+const APPV='20261207.0200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -537,10 +537,33 @@ function paperPv(b){
 }
 const yn=(path,val,labels=['Oui','Non'])=>`<span class="yn" role="radiogroup">${['oui','non'].map((v,i)=>`<label><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}>${labels[i]}</label>`).join('')}</span>`;
 function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}
+/* ========= Recharge de gaz : fiche CERFA obligatoire (sauf R290 et R600a) ========= */
+// une ligne ou les travaux parlent d'une charge / recharge / forfait de fluide frigorigène
+const GZ_ACT=/\b(re)?charges?\b|forfait|appoint|complement/i, GZ_FL=/fluide|frigorig|\bgaz\b|\bR\s?-?\d{3}/i, GZ_TYPE=/\bR\s?-?(\d{3,4})\s?([A-Z])?\b/gi;
+function gasInfo(b){
+  if(!b||!['metro','lucky'].includes(b.kind))return null;
+  const txt=[...(b.lignes||[]).map(l=>[l.ref,l.des,(CAT.find(c=>c.code===l.code)||{}).designation].filter(Boolean).join(' ')),...String(b.mat?.travaux||'').split(/[\n.;]/)];
+  const hits=txt.filter(t=>GZ_ACT.test(fold(t))&&GZ_FL.test(t)&&!/(plancha|four|friteuse|grillade|fourneau|plaque|bruleur|brûleur)/i.test(t)&&!/\b(pas|sans|aucune?|ni)\b.{0,20}(re)?charge/i.test(fold(t)));
+  if(!hits.length)return null;
+  const types=[...new Set(hits.flatMap(t=>[...t.matchAll(GZ_TYPE)].map(m=>'R'+m[1]+(m[2]||'').toUpperCase())))];
+  const ok=types.length&&types.every(t=>/^R(290|600A?)$/.test(t));
+  return ok?null:{types};
+}
+const cerfas=b=>PH.filter(p=>p.bon_id===b.id&&p.kind==='cerfa');
+const cerfaMiss=b=>!!gasInfo(b)&&!cerfas(b).length;
+function cerfaBox(b,lk){
+  const g=gasInfo(b),cs=cerfas(b);if(!g&&!cs.length)return '';
+  const t=g&&g.types.length?g.types.join(', '):'';
+  return `<div class="sheetf cerfa ${cs.length?'ok':'ko'}" id="cerfabox"><div class="side">CERFA</div><div class="sec">
+   ${cs.length?`<p style="margin:0 0 8px">✓ <b>Fiche d'intervention fluides (CERFA) jointe</b> : ${cs.length} page${cs.length>1?'s':''}.</p>`
+   :`<p class="cerfako">⚠️ <b>Recharge de gaz${t?' '+esc(t):''}</b> : il faut scanner la fiche d'intervention CERFA (fluides frigorigènes) remplie. Le rapport ne peut pas partir sans.</p>${t?'':'<p class="note" style="margin:6px 0 0">Si c\'est du R290 ou du R600a, écrivez-le dans la ligne ou les travaux : pas besoin de CERFA.</p>'}`}
+   ${cs.length?`<div class="photos">${cs.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page du CERFA" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}</div>`:''}
+   ${lk?'':`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`}</div></div>`;
+}
 function vBon(){
   const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
   const T=techs();const lk=locked(b);
-  const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan');
+  const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa');
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
   return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
   <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
@@ -552,6 +575,7 @@ function vBon(){
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${lk?'':paperTools(b)}
   ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):paperFact(b)}
+  </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${ccBox(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
@@ -586,7 +610,7 @@ function initSigs(){
 }
 function preview(){
   const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);
-  const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan').length;
+  const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa').length;
   open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG[b.kind]}</h2><button type="button" data-act="close">Fermer</button></div>
   <div class="paper"><div class="ph">${M?'<div><div class="wm2 metro">METRO</div></div>':'<div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>'}
    <div><div class="pt">BON D'INTERVENTION</div><div>${box('Devis')} Devis &nbsp; ${box('Garantie')} Garantie &nbsp; ${box('Hors garantie')} Hors garantie</div></div><div><div class="pn">N° ${M?v(b.metro.num||'—'):nb(b.num)}</div>${M?`<div style="font-size:12px;margin-top:4px">N° de dossier S.A.V. : ${v(b.metro.dossier)}</div><div style="font-size:12px;margin-top:4px;font-weight:700">Dossier clôturé : ${b.metro.clos?'OUI':'NON'}</div><div style="font-size:11px;margin-top:4px;max-width:220px">Cachet du réparateur : <b>${CO.name}</b>, ${CO.addr}</div>`:''}</div></div>
@@ -666,6 +690,7 @@ async function send(btn){
   else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
+  if(cerfaMiss(b)){open(`<h2>⚠️ CERFA obligatoire</h2><p>Ce rapport comporte une <b>recharge de gaz</b>${gasInfo(b).types.length?' ('+esc(gasInfo(b).types.join(', '))+')':''}. Il faut scanner la <b>fiche d'intervention CERFA</b> (fluides frigorigènes) remplie avant d'envoyer le rapport.</p><p class="note">Seuls le R290 et le R600a n'ont pas besoin de CERFA.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Plus tard</button><button type="button" class="btn-k" data-act="scancerfa">📷 Scanner le CERFA</button></div>`);return}
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
   // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
   if(!b.client_id&&b.cli.rs.trim()){try{const ex=CL.find(c=>fold(c.rs)===fold(b.cli.rs.trim())&&(!b.cli.ville||!c.ville||fold(c.ville)===fold(b.cli.ville)));
@@ -686,7 +711,7 @@ function vBons(){
   return `<div class="head"><div><h1>Rapports</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
-  ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
+  ${list.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Type"><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span>${cerfaMiss(b)?' <span class="tag cerfat" title="Recharge de gaz : CERFA à scanner">⚠️ CERFA</span>':''}</td><td data-l="Total TTC" class="num">${money(b)}</td></tr>`).join('')||'<tr><td colspan="7" class="free">Aucun bon pour l\'instant.</td></tr>'}
   </tbody></table></div>`;
 }
 
@@ -703,7 +728,7 @@ function vClients(){
 function vClient(){
   const c=client(cur);if(!c)return '<p>Client introuvable.</p>';
   const bs=BN.filter(b=>b.client_id===c.id);
-  const photos=PH.filter(p=>p.client_id===c.id&&p.kind!=='scan');
+  const photos=PH.filter(p=>p.client_id===c.id&&p.kind!=='scan'&&p.kind!=='cerfa');
   const G=(l,k,o={})=>`<label class="f">${l}<input data-cf="${k}" value="${esc(c[k])}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="120"></label>`;
   return `<div class="head"><div><button type="button" data-go="clients" style="margin-bottom:8px">← Clients</button><h1>${esc(c.rs)}</h1><p>${esc([c.adresse,c.cp,c.ville].filter(Boolean).join(', ')||'Adresse à compléter')}</p></div>
   <div class="row"><span class="sv" id="sv"></span>${isB()?`<button type="button" class="btn-y" data-act="jobforclient">+ Intervention</button>`:''}</div></div>
@@ -866,17 +891,17 @@ function bindScan(){
   $('sfx').onchange=ev=>{scanOn=ev.target.checked;drawScan()};
   $('srot').onclick=()=>{scanRot=(scanRot+90)%360;drawScan()};
 }
-function scanSheet(){
+function scanSheet(kind='scan'){
   const b=bon(cur);if(!b)return;
-  const count=()=>PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
-  open(`<h2>Scanner : ${KLONG[b.kind]}</h2><p class="note" style="margin:-6px 0 8px">Réf. N° ${nb(b.num)}</p>
+  const count=()=>PH.filter(p=>p.bon_id===b.id&&p.kind===kind).length;
+  open(`<h2>Scanner : ${kind==='cerfa'?'fiche CERFA fluides frigorigènes':KLONG[b.kind]}</h2><p class="note" style="margin:-6px 0 8px">Réf. N° ${nb(b.num)}</p>
   <p class="note" style="margin-top:0">Prenez chaque page en photo, puis « Ajouter cette page ». Recommencez pour la page suivante.</p>
   ${scanUI('Prendre la page en photo')}
   <div class="row" style="justify-content:space-between"><span id="scount" class="note">${count()} page(s) ajoutée(s)</span><span class="row"><button type="button" class="btn-y" id="sadd">Ajouter cette page</button><button type="button" class="btn-k" data-act="scandone">Terminé</button></span></div>`);
   bindScan();
   $('sadd').onclick=ev=>{if(!scanSrc){toast("Prenez d'abord la page en photo.");return}
     busy(ev.currentTarget,async()=>{const blob=await blobOf($('scv'),.8);const path=(b.client_id||'sans-client')+'/'+rid()+'.jpg';
-      const row=await phUp(path,blob,{client_id:b.client_id||null,bon_id:b.id,path,kind:'scan'});
+      const row=await phUp(path,blob,{client_id:b.client_id||null,bon_id:b.id,path,kind});
       URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);
       scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
@@ -2248,6 +2273,7 @@ document.addEventListener('click',e=>{
   if(a==='mail'){const b=bon(cur);return busy(t,async()=>{clearTimeout(timers.bon);timers.bon=null;if(!locked(b))await saveBon(b);await mailBon(b)})}
   if(a==='bonticket'){const b=bon(cur);return ticketForm(null,{bon_id:b.id,tech_id:isB()?(b.tech_id||techs()[0]?.id):ME.id,date:b.date||iso(today())})}
   if(a==='scan')return scanSheet();
+  if(a==='scancerfa'){close();return scanSheet('cerfa')}
   if(a==='scandone'){close();return render()}
   if(a==='newscan')return kindPick();
   if(a==='addprod'){const b=bon(cur);if(locked(b))return;b.liv.produits.push(blankProd());touchBon();return render()}

@@ -478,11 +478,11 @@ export default {
           const tech = tname(row.tech_id)
           const { data: ph } = await sb.from('photos').select('*').eq('bon_id', row.id).order('created_at')
           const { data: tk } = await sb.from('tickets').select('*').eq('bon_id', row.id).order('date')
-          const scans: Uint8Array[] = [], photos: [string, Uint8Array][] = []
+          const scans: Uint8Array[] = [], photos: [string, Uint8Array][] = [], cerfa: [string, Uint8Array][] = []
           for (const p of ph || []) {
             const u = await dl('photos', p.path)
             if (!u) continue
-            if (p.kind === 'scan') scans.push(u); else photos.push([p.path, u])
+            if (p.kind === 'scan') scans.push(u); else if (p.kind === 'cerfa') cerfa.push([p.path, u]); else photos.push([p.path, u])
           }
           // Prix du catalogue : lus avec la clé du serveur, car les techniciens n'y ont pas accès.
           // Ils ne vont que dans le mail adressé au bureau, jamais dans la réponse renvoyée à l'appli.
@@ -494,6 +494,7 @@ export default {
           }
           const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P)
           add(`${base}.pdf`, pdfBytes)
+          cerfa.forEach(([p, u], i) => add(`${base}_CERFA_fluides${cerfa.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u))
           photos.forEach(([p, u], i) => add(`${base}_photo_${i + 1}.${ext(p)}`, u))
           let tkTotal = 0
           for (const [i, t] of (tk || []).entries()) {
@@ -523,6 +524,7 @@ export default {
             ['Horaires', fact ? [b.arrivee, b.depart].filter(Boolean).join(' → ') : ''],
             ...specific,
             ['Pièces jointes', [`le rapport en PDF${scans.length ? ' (avec ' + scans.length + ' page' + (scans.length > 1 ? 's' : '') + ' scannée' + (scans.length > 1 ? 's' : '') + ')' : ''}`,
+              cerfa.length ? 'la fiche CERFA fluides (' + cerfa.length + ' page' + (cerfa.length > 1 ? 's' : '') + ')' : '',
               photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '',
               tk?.length ? tk.length + ' ticket' + (tk.length > 1 ? 's' : '') + ' (' + eur(tkTotal) + ')' : ''].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
