@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0200';
+const APPV='20261207.0210';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -30,7 +30,7 @@ const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -57,9 +57,9 @@ const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma
 const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
 const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
-function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[]}}
+function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[],fluide:{recharge:false,gaz:'',autre:'',kg:''}}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
+function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});b.fluide=Object.assign({recharge:false,gaz:'',autre:'',kg:''},b.fluide||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -540,8 +540,16 @@ function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<se
 /* ========= Recharge de gaz : fiche CERFA obligatoire (sauf R290 et R600a) ========= */
 // une ligne ou les travaux parlent d'une charge / recharge / forfait de fluide frigorigène
 const GZ_ACT=/\b(re)?charges?\b|forfait|appoint|complement/i, GZ_FL=/fluide|frigorig|\bgaz\b|\bR\s?-?\d{3}/i, GZ_TYPE=/\bR\s?-?(\d{3,4})\s?([A-Z])?\b/gi;
+const FLUIDES=['R600a','R290','R134a','R404A','R407C','R410A','R448A','R449A','R452A','R32','R513A','Autre'];
+const FL_OK=g=>/^R(290|600A?)$/i.test(String(g||'').replace(/[\s-]/g,''));
+const flName=f=>f.gaz==='Autre'?(String(f.autre||'').trim()||'autre fluide'):f.gaz;
 function gasInfo(b){
   if(!b||!['metro','lucky'].includes(b.kind))return null;
+  const F=b.fluide||{};
+  if(F.recharge){const g=flName(F);return F.gaz&&FL_OK(g)?null:{types:F.gaz?[g]:[],box:1}}
+  const d=gasDetect(b);return d?{...d,detect:1}:null;
+}
+function gasDetect(b){
   const txt=[...(b.lignes||[]).map(l=>[l.ref,l.des,(CAT.find(c=>c.code===l.code)||{}).designation].filter(Boolean).join(' ')),...String(b.mat?.travaux||'').split(/[\n.;]/)];
   const hits=txt.filter(t=>GZ_ACT.test(fold(t))&&GZ_FL.test(t)&&!/(plancha|four|friteuse|grillade|fourneau|plaque|bruleur|brûleur)/i.test(t)&&!/\b(pas|sans|aucune?|ni)\b.{0,20}(re)?charge/i.test(fold(t)));
   if(!hits.length)return null;
@@ -552,13 +560,24 @@ function gasInfo(b){
 const cerfas=b=>PH.filter(p=>p.bon_id===b.id&&p.kind==='cerfa');
 const cerfaMiss=b=>!!gasInfo(b)&&!cerfas(b).length;
 function cerfaBox(b,lk){
-  const g=gasInfo(b),cs=cerfas(b);if(!g&&!cs.length)return '';
+  if(!['metro','lucky'].includes(b.kind))return '';
+  const F=b.fluide||{},g=gasInfo(b),cs=cerfas(b),dis=lk?'disabled':'';
   const t=g&&g.types.length?g.types.join(', '):'';
-  return `<div class="sheetf cerfa ${cs.length?'ok':'ko'}" id="cerfabox"><div class="side">CERFA</div><div class="sec">
-   ${cs.length?`<p style="margin:0 0 8px">✓ <b>Fiche d'intervention fluides (CERFA) jointe</b> : ${cs.length} page${cs.length>1?'s':''}.</p>`
-   :`<p class="cerfako">⚠️ <b>Recharge de gaz${t?' '+esc(t):''}</b> : il faut scanner la fiche d'intervention CERFA (fluides frigorigènes) remplie. Le rapport ne peut pas partir sans.</p>${t?'':'<p class="note" style="margin:6px 0 0">Si c\'est du R290 ou du R600a, écrivez-le dans la ligne ou les travaux : pas besoin de CERFA.</p>'}`}
+  const need=!!g&&(F.recharge?!!F.gaz:true);
+  let st='';
+  if(F.recharge&&!F.gaz)st='<p class="cerfako">Choisissez le fluide rechargé.</p>';
+  else if(F.recharge&&!g)st=`<p class="mailok" style="margin:8px 0 0">✓ ${esc(flName(F))} : pas besoin de CERFA.</p>`;
+  else if(g&&g.detect&&!cs.length)st=`<p class="cerfako">⚠️ Une <b>recharge de gaz${t?' '+esc(t):''}</b> est écrite dans le rapport : cochez « Recharge de fluide » et choisissez le fluide.${t?'':' Si c\'est du R290 ou du R600a, pas besoin de CERFA.'}</p>`;
+  else if(need&&!cs.length)st=`<p class="cerfako">⚠️ <b>Recharge ${esc(t)}</b> : la fiche d'intervention <b>CERFA</b> (fluides frigorigènes) est <b>obligatoire</b>. Scannez-la une fois remplie : le rapport ne peut pas partir sans.</p>`;
+  if(cs.length)st+=`<p style="margin:8px 0 0">✓ <b>Fiche CERFA jointe</b> : ${cs.length} page${cs.length>1?'s':''}.</p>`;
+  const ko=need&&!cs.length;
+  return `<div class="sheetf cerfa ${ko?'ko':cs.length||F.recharge?'ok':''}" id="cerfabox"><div class="side">FLUIDE</div><div class="sec">
+   <label class="flr"><input type="checkbox" data-flr ${F.recharge?'checked':''} ${dis}> <b>Recharge de fluide frigorigène</b></label>
+   ${F.recharge?`<div class="flg" role="group" aria-label="Fluide rechargé">${FLUIDES.map(x=>`<button type="button" data-flg="${x}" aria-pressed="${F.gaz===x}" class="${FL_OK(x)?'flok':''}" ${dis}>${x}</button>`).join('')}</div>
+    <div class="row" style="margin-top:8px;gap:8px">${F.gaz==='Autre'?`<input data-b="fluide.autre" value="${esc(F.autre||'')}" placeholder="Nom du fluide (ex. R422D)" style="max-width:220px" ${dis}>`:''}<label class="flkg">Quantité <input data-b="fluide.kg" value="${esc(F.kg||'')}" inputmode="decimal" placeholder="0,0" style="width:80px" ${dis}> kg</label></div>`:''}
+   ${st}
    ${cs.length?`<div class="photos">${cs.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page du CERFA" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}</div>`:''}
-   ${lk?'':`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`}</div></div>`;
+   ${!lk&&(need||cs.length)?`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`:''}</div></div>`;
 }
 function vBon(){
   const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
@@ -690,6 +709,7 @@ async function send(btn){
   else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
+  if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&(!b.fluide.gaz||(b.fluide.gaz==='Autre'&&!String(b.fluide.autre||'').trim()))){toast('Recharge de fluide : choisissez le fluide rechargé.');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
   if(cerfaMiss(b)){open(`<h2>⚠️ CERFA obligatoire</h2><p>Ce rapport comporte une <b>recharge de gaz</b>${gasInfo(b).types.length?' ('+esc(gasInfo(b).types.join(', '))+')':''}. Il faut scanner la <b>fiche d'intervention CERFA</b> (fluides frigorigènes) remplie avant d'envoyer le rapport.</p><p class="note">Seuls le R290 et le R600a n'ont pas besoin de CERFA.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Plus tard</button><button type="button" class="btn-k" data-act="scancerfa">📷 Scanner le CERFA</button></div>`);return}
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
   // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
@@ -2187,6 +2207,7 @@ document.addEventListener('click',e=>{
     return busy(t,async()=>{const {data,error}=await sb.functions.invoke('compte',{body:{user_id:d.pwd,password:pw.trim()}});let m=data?.error;if(error&&!m){try{m=(await error.context.json()).error}catch(x){m=errMsg(error)}}if(m)throw new Error(m);toast(`Mot de passe de ${data.name} changé ✓`)})}
   if(d.rwho){RS.who=d.rwho;return render()}
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
+  if(d.flg){const b=bon(cur);if(!b||locked(b))return;b.fluide.gaz=d.flg;touchBon();return render()}
   if(d.chdel){CH.lignes.splice(+d.chdel,1);return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.fac)return go('fac',d.fac);
@@ -2317,6 +2338,7 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(t.id==='chm'){CHM=t.value;return render()}
+  if('flr' in d){const b=bon(cur);if(!b)return;b.fluide.recharge=t.checked;touchBon();return render()}
   if(t.id==='hname'){HS.p=t.value.trim();return render()}
   if(t.id==='dgo'&&t.value){day=t.value<HMIN()?HMIN():t.value;return render()}
   if(d.h){const [dd,k]=d.h.split('|');const v=hParse(t.value);

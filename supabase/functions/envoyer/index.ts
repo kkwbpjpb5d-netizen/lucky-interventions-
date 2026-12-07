@@ -52,6 +52,8 @@ const dataUrlBytes = (d: string) => {
 }
 
 type Bon = Record<string, any>
+// recharge de fluide frigorigène cochée sur le bon : « R449A · 1,2 kg »
+const flTxt = (b: Bon) => { const F = b.fluide || {}; return F.recharge ? [F.gaz === 'Autre' ? F.autre || 'autre fluide' : F.gaz || 'fluide non précisé', F.kg ? String(F.kg).replace('.', ',') + ' kg' : ''].filter(Boolean).join(' · ') : '' }
 type Prix = Record<string, { prix_ht: number | null }>
 // Prix d'une ligne : celui du catalogue pour un article du catalogue, sinon celui saisi
 const lpu = (l: any, P: Prix) => (l?.code ? num(P[l.code]?.prix_ht) : num(l?.pu))
@@ -206,6 +208,7 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     full('Défauts signalés :', mat.defauts)
     full('Travaux effectués :', mat.travaux)
     if (MT) full('Code panne :', b.metro?.panne)
+    if (flTxt(b)) full('Recharge de fluide :', flTxt(b))
 
     section('FACTURATION')
     const cols = [M, M + 80, M + 330, M + 375, M + 450]
@@ -514,7 +517,7 @@ export default {
             : K === 'pv'
             ? [['Enseigne', PV.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', PV.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [PV.repNom || tech, PV.repFonction].filter(Boolean).join(', ')]]
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
-               ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux],
+               ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux], ['Recharge de fluide', flTxt(b)],
                ...(K === 'metro' ? [['Code panne', b.metro?.panne || '']] as [string, string][] : []),
                ['Total TTC', scanOnly ? 'voir le bon papier scanné' : eur(c.ttc)], ['Paiement', b.paiement]]
           const html = mailHtml(`${KLONG[K]} N° ${nb(row.num)}`, [
