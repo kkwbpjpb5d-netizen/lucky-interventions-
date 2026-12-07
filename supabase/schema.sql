@@ -618,3 +618,27 @@ begin
 end $$;
 revoke all on function private.rappel_push_lancer(boolean) from public, anon, authenticated;
 select cron.schedule('rappel-heures-notif', '30 17,18 * * *', 'select private.rappel_push_lancer()');
+
+-- Rapports oubliés (notification à 19h30) : interventions des 7 derniers jours sans rapport envoyé (en équipe, un seul rapport suffit)
+create or replace function public.rappel_rapports_liste(k text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare d date := (now() at time zone 'Europe/Paris')::date; r jsonb;
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  if not coalesce((select rappel_heures from public.settings where id = 1), true) then return '[]'::jsonb; end if;
+  with oubli as (
+    select j.tech_id, j.date, c.rs
+    from public.jobs j join public.clients c on c.id = j.client_id
+    join public.profiles p on p.id = j.tech_id and p.role = 'tech'
+    where j.date between d - 6 and d
+      and not exists (select 1 from public.bons b where b.job_id = j.id and b.status in ('envoye', 'traite'))
+      and not exists (select 1 from public.jobs j2 join public.bons b2 on b2.job_id = j2.id and b2.status in ('envoye', 'traite')
+                      where j2.id <> j.id and j2.client_id = j.client_id and j2.date = j.date and j2.equipe ? j.tech_id::text)
+  )
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into r from (
+    select o.tech_id as id, p.name, jsonb_agg(jsonb_build_object('date', o.date, 'rs', o.rs) order by o.date) as jobs
+    from oubli o join public.profiles p on p.id = o.tech_id group by o.tech_id, p.name) x;
+  return r;
+end $$;
+revoke all on function public.rappel_rapports_liste(text) from public, anon, authenticated;
+grant execute on function public.rappel_rapports_liste(text) to service_role;

@@ -1,7 +1,8 @@
 // Lucky Installations : rappel des heures à 16h (heure de Paris), du lundi au vendredi.
 // Lancé par la base (pg_cron) avec une clé gardée dans la base ; envoie un mail à chaque technicien
 // qui a travaillé aujourd'hui et n'a pas encore rempli ses heures du jour.
-// À 19h30 (mode « push ») : notification sur le téléphone des techniciens qui n'ont toujours pas rempli leurs heures.
+// À 19h30 (mode « push ») : notification sur le téléphone des techniciens qui n'ont toujours pas rempli leurs heures,
+// et de ceux qui ont oublié d'envoyer un rapport d'une intervention de leur programme.
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
@@ -31,18 +32,29 @@ Deno.serve(async (r) => {
     if (body.mode === 'init') return json({ ok: true, ready: !!v })
     webpush.setVapidDetails(APP, v.pub, v.priv)
     const out: unknown[] = []
-    for (const t of (list || []) as { id: string; name: string }[]) {
-      const { data: subs } = await admin.from('push_subs').select('endpoint,sub').eq('user_id', t.id)
-      const msg = JSON.stringify({ title: '⏰ Heures de la journée', body: `Bonjour ${t.name}, merci de nous envoyer les heures de la journée.`, url: APP + '?go=heures', tag: 'heures' })
+    const send = async (id: string, name: string, what: string, m: Record<string, string>) => {
+      const { data: subs } = await admin.from('push_subs').select('endpoint,sub').eq('user_id', id)
       for (const s of subs || []) {
-        try { await webpush.sendNotification(s.sub, msg, { TTL: 4 * 3600, urgency: 'high' }); out.push({ name: t.name, ok: true }) }
+        try { await webpush.sendNotification(s.sub, JSON.stringify(m), { TTL: 4 * 3600, urgency: 'high' }); out.push({ name, what, ok: true }) }
         catch (e) {
           const c = (e as { statusCode?: number }).statusCode
           if (c === 404 || c === 410) await admin.from('push_subs').delete().eq('endpoint', s.endpoint)
-          out.push({ name: t.name, ok: false, code: c })
+          out.push({ name, what, ok: false, code: c })
         }
       }
-      if (!(subs || []).length) out.push({ name: t.name, ok: false, why: 'notifications pas activées' })
+      if (!(subs || []).length) out.push({ name, what, ok: false, why: 'notifications pas activées' })
+    }
+    for (const t of (list || []) as { id: string; name: string }[]) {
+      await send(t.id, t.name, 'heures', { title: '⏰ Heures de la journée', body: `Bonjour ${t.name}, merci de nous envoyer les heures de la journée.`, url: APP + '?go=heures', tag: 'heures' })
+    }
+    // rapports oubliés : interventions du programme (7 derniers jours) sans rapport envoyé
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date())
+    const { data: rl } = await admin.rpc('rappel_rapports_liste', { k })
+    for (const t of (rl || []) as { id: string; name: string; jobs: { date: string; rs: string }[] }[]) {
+      const lst = t.jobs.map((j) => `${j.rs}${j.date === today ? '' : ` (${j.date.slice(8, 10)}/${j.date.slice(5, 7)})`}`)
+      const n = lst.length
+      const body = `Bonjour ${t.name}, ${n > 1 ? `${n} rapports n'ont pas été envoyés` : "un rapport n'a pas été envoyé"} : ${lst.slice(0, 5).join(', ')}${n > 5 ? '…' : ''}. Merci de les envoyer.`.replace('Merci de les envoyer', n > 1 ? 'Merci de les envoyer' : "Merci de l'envoyer")
+      await send(t.id, t.name, 'rapports', { title: '📝 Rapport oublié', body, url: APP + '?go=prog', tag: 'rapports' })
     }
     return json({ ok: true, sent: out })
   }
