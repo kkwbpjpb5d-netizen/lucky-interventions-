@@ -570,3 +570,7 @@ create policy "pj_files_delete" on storage.objects for delete to authenticated
 
 -- Plusieurs techniciens sur le même programme
 alter table public.jobs add column if not exists equipe jsonb not null default '[]'::jsonb;
+
+-- Type de rapport prévu et date du SMS envoyé au client
+alter table public.jobs add column if not exists kind text not null default '';
+alter table public.jobs add column if not exists sms_at timestamptz;
