@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0350';
+const APPV='20261207.0400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -481,7 +481,7 @@ async function openJob(id,btn,scan,kind){
   const ex=BN.find(b=>b.job_id===id);if(ex){await go('bon',ex.id);if(scan)scanSheet();return}
   await busy(btn,async()=>{
     const c=client(j.client_id)||{};
-    const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;
+    const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;if(j.entrepot){if(d.liv&&!d.liv.metroDe)d.liv.metroDe=j.entrepot;if(d.cli&&!d.cli.entrepot)d.cli.entrepot=j.entrepot}
     const id=await newBon({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d});
     await go('bon',id);if(scan)scanSheet();
   });
@@ -1487,15 +1487,30 @@ function pfTot(D){
   const tva=r2(taxes.reduce((s,t)=>s+t.amount,0));const ttc=r2(ht+tva);const ac=r2(D.acompte);
   return {lines,ht,taxes,tva,ttc,acompte:ac,net:r2(ttc-ac)};
 }
+// dossiers de préfacturation : LRMS (par entrepôt Métro), SAV Métro, SAV Lucky
+const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky']];
+const PFENTS=['Colmar','Mulhouse','Strasbourg','Belfort','Chalon','Dijon','Bourg-en-Bresse'];
+let PFD='lrms',PFE='';
+function pfEnt(b){const j=b.job_id&&JB.find(x=>x.id===b.job_id);const c=client(b.client_id);
+  const h=fold([b.liv&&b.liv.metroDe,b.cli&&b.cli.entrepot,j&&j.entrepot,c&&c.entrepot].filter(Boolean).join(' | '));
+  return PFENTS.find(e=>h.includes(fold(e.split('-')[0])))||'';}
+const pfTodo=b=>{const p=PF[b.id];return !p||p._new||p.status!=='exportee'};
 function vPfs(){
   if(!isB())return '<p>Réservé au bureau.</p>';
-  const list=BN.filter(b=>PFK.includes(b.kind)&&b.status!=='brouillon').sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const all=BN.filter(b=>PFK.includes(b.kind)&&b.status!=='brouillon');
+  const inDir=all.filter(b=>b.kind===PFD);
+  const list=inDir.filter(b=>PFD!=='lrms'||!PFE||(PFE==='?'?!pfEnt(b):pfEnt(b)===PFE)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const cnt=l=>{const n=l.filter(pfTodo).length;return `${l.length} rapport${l.length>1?'s':''}${n?` · <b>${n} à facturer</b>`:''}`};
+  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${cnt(x)}</small></button>`}).join('')}</div>
+   ${PFD==='lrms'?`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Tous les entrepôts <small>${inDir.length}</small></button>${PFENTS.map(e=>{const x=inDir.filter(b=>pfEnt(b)===e);return `<button type="button" data-pfe="${e}" aria-pressed="${PFE===e}">Métro ${e} <small>${x.length}${x.filter(pfTodo).length?' · '+x.filter(pfTodo).length+' à fact.':''}</small></button>`}).join('')}${(()=>{const x=inDir.filter(b=>!pfEnt(b));return x.length?`<button type="button" data-pfe="?" aria-pressed="${PFE==='?'}" class="pfq">⚠️ Entrepôt à préciser <small>${x.length}</small></button>`:''})()}</div>`:''}`;
+  let lastM='';const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
   const soc=SOC();
-  return `<div class="head"><div><h1>Préfacturation</h1><p>Rapports SAV Lucky, LRMS et Métro envoyés : vérifiez chaque préfacture, puis exportez-la vers votre logiciel ou votre plateforme de facturation électronique.</p></div>
+  return `<div class="head"><div><h1>Préfacturation</h1><p>Chaque rapport envoyé est rangé tout seul dans son dossier, par date. Touchez un rapport pour vérifier et compléter les prix, puis exportez.</p></div>
   <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
   ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>Type</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
-  ${list.map(b=>{const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `<tr class="click" data-pf="${b.id}"><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Type">${esc(kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="7" class="free">Aucun rapport SAV Lucky, LRMS ou Métro envoyé pour l\'instant.</td></tr>'}
+  ${dirs}
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
+  ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="7">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click" data-pf="${b.id}"><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="7" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
   </tbody></table></div>`;
 }
 function pfDoc(b){if(!PF[b.id])PF[b.id]={bon_id:b.id,data:pfNew(b),status:'brouillon',_new:true};return PF[b.id].data}
@@ -2318,6 +2333,8 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})});await go('bon',id);if(scan)scanSheet()})}
+  if(d.pfd){PFD=d.pfd;PFE='';return render()}
+  if(d.pfe!==undefined){PFE=d.pfe;return render()}
   if(d.pf)return go('pf',d.pf);
   if(d.rg)return busy(t,()=>rGo(iso(today()),d.rg));
   if(d.rnav){const n=+d.rnav;return busy(t,()=>rGo(n?iso(rShift(rPer(RS.g,RS.ref),n).from):iso(today())))}
