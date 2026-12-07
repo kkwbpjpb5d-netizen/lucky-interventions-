@@ -591,6 +591,7 @@ create policy push_subs_ins on public.push_subs for insert to authenticated with
 create policy push_subs_upd on public.push_subs for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy push_subs_del on public.push_subs for delete to authenticated using (user_id = (select auth.uid()));
 create index if not exists push_subs_user on public.push_subs(user_id);
+grant select, insert, update, delete on public.push_subs to authenticated, service_role;
 create table if not exists private.vapid (id int primary key default 1 check (id = 1), pub text not null, priv text not null);
 revoke all on private.vapid from public, anon, authenticated;
 create or replace function public.vapid_pub() returns text language sql stable security definer set search_path = '' as $$ select pub from private.vapid where id = 1 $$;
