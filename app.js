@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261206.0220';
+const APPV='20261207.0100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -273,7 +273,7 @@ function vLogin(msg){
    <label class="f" style="margin-top:10px">Mot de passe<input id="lp" type="password" autocomplete="current-password" required></label>
    <p id="lerr" style="color:var(--red);min-height:1.4em;margin:8px 0">${esc(msg||'')}</p>
    <button class="btn-k" type="submit" style="width:100%">Se connecter</button>
-   <p class="note" style="margin:12px 0 0">Mot de passe oublié : demandez au bureau de le changer dans Supabase.</p></form>`;
+   <p class="note" style="margin:12px 0 0">Mot de passe oublié : demandez au bureau (Réglages → Équipe → 🔑 Mot de passe).</p></form>`;
   if(!SUPABASE_KEY)$('lerr').textContent="Configuration incomplète (config.js).";
   (last?$('lp'):$('le')).focus();
   $('lf').onsubmit=async e=>{e.preventDefault();const em=$('le').value.trim().toLowerCase();try{localStorage.setItem('lucky-email',em)}catch(x){}
@@ -1169,8 +1169,8 @@ function vReglages(){
   <div class="sheetf"><div class="side">ÉQUIPE</div><div class="sec"><h3 style="margin-bottom:8px">Budget mensuel carte entreprise</h3><p class="note" style="margin-top:0">Chaque technicien voit son budget et ce qu'il a déjà dépensé. Laissez vide pour ne pas fixer de budget.</p>
   <div class="grid">${techs().map(p=>`<label class="f">${esc(p.name)} (€ par mois)<input data-budget="${p.id}" value="${esc(p.budget??'')}" inputmode="decimal" placeholder="Pas de budget"></label>`).join('')||'<p class="note">Aucun technicien pour l\'instant.</p>'}</div>
   <h3 style="margin:22px 0 8px">Comptes de l'équipe</h3><p class="note" style="margin-top:0">Le prénom affiché dans l'application, et le rôle : un technicien ne voit que ses propres interventions, bons et dépenses ; le bureau voit tout.</p>
-  <div class="team">${[...PROF].sort((x,y)=>x.name.localeCompare(y.name,'fr')).map(p=>`<div class="tm"><input data-pname="${p.id}" value="${esc(p.name)}" aria-label="Prénom" maxlength="40"><select data-prole="${p.id}" ${p.id===ME.id?'disabled title="Vous ne pouvez pas changer votre propre rôle"':''} aria-label="Rôle"><option value="tech" ${p.role==='tech'?'selected':''}>Technicien</option><option value="bureau" ${p.role==='bureau'?'selected':''}>Bureau</option></select></div>`).join('')}</div>
-  <p class="note">Pour ajouter quelqu'un : Supabase → Authentication → Users → Add user, avec son adresse mail et un mot de passe, en cochant « Auto Confirm User ». Il apparaît ici à sa création ; corrigez son prénom si besoin.</p></div></div>`;
+  <div class="team">${[...PROF].sort((x,y)=>x.name.localeCompare(y.name,'fr')).map(p=>`<div class="tm"><input data-pname="${p.id}" value="${esc(p.name)}" aria-label="Prénom" maxlength="40"><select data-prole="${p.id}" ${p.id===ME.id?'disabled title="Vous ne pouvez pas changer votre propre rôle"':''} aria-label="Rôle"><option value="tech" ${p.role==='tech'?'selected':''}>Technicien</option><option value="bureau" ${p.role==='bureau'?'selected':''}>Bureau</option></select><button type="button" data-pwd="${p.id}" title="Changer le mot de passe de ${esc(p.name)}">🔑 Mot de passe</button></div>`).join('')}</div>
+  <p class="note">Mot de passe oublié : appuyez sur « 🔑 Mot de passe » à côté de la personne et choisissez-en un nouveau.</p><p class="note">Pour ajouter quelqu'un : Supabase → Authentication → Users → Add user, avec son adresse mail et un mot de passe, en cochant « Auto Confirm User ». Il apparaît ici à sa création ; corrigez son prénom si besoin.</p></div></div>`;
 }
 
 /* ========= Créer un programme (bureau) ========= */
@@ -2157,6 +2157,9 @@ document.addEventListener('click',e=>{
   if(d.htech){HS.tech=d.htech;HS.mode='moi';return render()}
   if(d.hsel){const [tt,...n]=d.hsel.split('|');HS.tech=tt;HS.p=n.join('|');HS.mode=HS.p?'interim':'moi';render();return document.querySelector('.hopt')?.scrollIntoView({block:'start'})}
   if(d.hnav){const n=+d.hnav;HS.ref=n?iso(addD(parse(HS.ref),n)):iso(today());return busy(t,async()=>{await loadH();render()})}
+  if(d.pwd){const p=PROF.find(x=>x.id===d.pwd);const pw=prompt(`Nouveau mot de passe pour ${p?p.name:'ce compte'} (8 caractères minimum).\nNotez-le bien et donnez-le à la personne.`);if(pw==null)return;
+    if(pw.trim().length<8)return toast('Le mot de passe doit faire au moins 8 caractères.');
+    return busy(t,async()=>{const {data,error}=await sb.functions.invoke('compte',{body:{user_id:d.pwd,password:pw.trim()}});let m=data?.error;if(error&&!m){try{m=(await error.context.json()).error}catch(x){m=errMsg(error)}}if(m)throw new Error(m);toast(`Mot de passe de ${data.name} changé ✓`)})}
   if(d.rwho){RS.who=d.rwho;return render()}
   if(d.rtab){RS.tab[d.rtab]=!RS.tab[d.rtab];return render()}
   if(d.chdel){CH.lignes.splice(+d.chdel,1);return render()}

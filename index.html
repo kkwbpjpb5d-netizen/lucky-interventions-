@@ -269,7 +269,7 @@ h2 small{font:400 14px Inter,sans-serif;margin-left:6px}
 @media(max-width:700px){.bot button{font-size:12px;padding:0 2px}}
 
 .team{display:grid;gap:8px;max-width:520px}
-.tm{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px}
+.tm{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:8px}.tm button{white-space:nowrap}@media (max-width:520px){.tm{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px solid var(--rule)}.tm input{grid-column:1/-1}}
 #cum{min-height:240px}
 #cum svg{position:absolute;inset:0}
 #cum text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--paper);stroke-width:4px}
@@ -593,8 +593,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612060220"></script>
-<script src="supabase.js?v=202612060220"></script>
-<script src="app.js?v=202612060220"></script>
+<script src="config.js?v=202612070100"></script>
+<script src="supabase.js?v=202612070100"></script>
+<script src="app.js?v=202612070100"></script>
 </body>
 </html>
