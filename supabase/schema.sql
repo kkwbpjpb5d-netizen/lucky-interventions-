@@ -552,3 +552,18 @@ drop policy if exists charges_bureau_upd on public.charges;
 create policy charges_bureau_sel on public.charges for select to authenticated using ((select private.is_bureau()));
 create policy charges_bureau_ins on public.charges for insert to authenticated with check ((select private.is_bureau()));
 create policy charges_bureau_upd on public.charges for update to authenticated using ((select private.is_bureau())) with check ((select private.is_bureau()));
+
+-- ---------- Pièces jointes des interventions (bordereaux) ----------
+alter table public.jobs add column if not exists pj jsonb not null default '[]'::jsonb;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('pj', 'pj', false, 20971520, array['application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif'])
+on conflict (id) do nothing;
+drop policy if exists "pj_files_select" on storage.objects;
+create policy "pj_files_select" on storage.objects for select to authenticated
+  using (bucket_id = 'pj' and ((select private.is_bureau()) or exists (select 1 from public.jobs j where j.id::text = (storage.foldername(name))[1] and j.tech_id = (select auth.uid()))));
+drop policy if exists "pj_files_insert" on storage.objects;
+create policy "pj_files_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'pj' and (select private.is_bureau()));
+drop policy if exists "pj_files_delete" on storage.objects;
+create policy "pj_files_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'pj' and (select private.is_bureau()));

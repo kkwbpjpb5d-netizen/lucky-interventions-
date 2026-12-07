@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0230';
+const APPV='20261207.0240';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -312,12 +312,25 @@ const modeSeg=(which,cur)=>`<div class="seg" role="group" aria-label="Affichage"
 const shiftBtns=(which,canPrev,canNext,showToday)=>`<div class="dshift"><button type="button" data-dshift="-7" data-which="${which}" aria-label="Semaine précédente" ${canPrev?'':'disabled'}>← 7 jours</button>${showToday?`<button type="button" data-dshift="0" data-which="${which}">Aujourd'hui</button>`:''}<button type="button" data-dshift="7" data-which="${which}" aria-label="Semaine suivante" ${canNext?'':'disabled'}>7 jours →</button></div>`;
 /* ========= Programme ========= */
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
+// pièces jointes d'une intervention (bordereau Métro, bon de commande…) : ajoutées par le bureau, ouvertes par le technicien
+const pjList=j=>(j.pj||[]).length?`<div class="pjs">${j.pj.map(f=>`<button type="button" data-pjo="${esc(f.path)}">${/pdf/i.test(f.type||f.name)?'📄':'🖼️'} ${esc(f.name)}</button>`).join('')}</div>`:'';
+async function pjUpload(jobId,files){const up=[];
+  for(const f of files){const ex=(f.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||(/pdf/.test(f.type)?'pdf':'jpg');
+    const path=jobId+'/'+rid()+'.'+ex;const {error}=await sb.storage.from('pj').upload(path,f,{contentType:f.type||undefined});
+    if(error){toast('Envoi impossible : '+f.name+' ('+error.message+')');continue}up.push({path,name:f.name.slice(0,80),type:f.type||'',size:f.size})}
+  return up}
+const PLF=new WeakMap(); // fichiers joints aux lignes de « Créer un programme » (gardés en mémoire jusqu'à l'envoi)
+const pjAccept=(list,files)=>{for(const f of files){if(f.size>20*1024*1024){toast(f.name+' : trop lourd (20 Mo maximum)');continue}list.push(f)}};
+function pjOpen(path){const w=window.open('','_blank');
+  sb.storage.from('pj').createSignedUrl(path,3600).then(({data,error})=>{if(error||!data){if(w)w.close();toast(OFF?'Pas de réseau : la pièce jointe ne peut pas s\'ouvrir.':'Pièce jointe introuvable.');return}
+    if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
 function jobCard(j){
   const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
   return `<div class="job st-${st}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
+  ${pjList(j)}
   ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
@@ -385,9 +398,14 @@ function jobForm(j){
    <label class="f">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
    <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
    <label class="f" style="grid-column:1/-1">Défaut signalé par le client<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
+   <div class="f" style="grid-column:1/-1"><span class="pjt">Pièces jointes pour le technicien (bordereau, bon de commande…)</span><div id="jpj" class="pjed"></div><label class="btnl pjadd">📎 Joindre un fichier (PDF ou photo)<input type="file" id="jpf" accept="application/pdf,image/*" multiple hidden></label></div>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${j.id?`<button type="button" class="btn-r" data-djob="${j.id}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>
   </form>`);
   const jq=$('jq'),jres=$('jres');
+  const keep=[...(j.pj||[])],gone=[],add=[];
+  const pjR=()=>{$('jpj').innerHTML=[...keep.map((f,i)=>`<span>📎 ${esc(f.name)} <button type="button" data-pjk="${i}" aria-label="Retirer">✕</button></span>`),...add.map((f,i)=>`<span>📎 ${esc(f.name)} <i>(à enregistrer)</i> <button type="button" data-pja="${i}" aria-label="Retirer">✕</button></span>`)].join('')};pjR();
+  $('jpj').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();if(b.dataset.pjk!==undefined)gone.push(...keep.splice(+b.dataset.pjk,1));else add.splice(+b.dataset.pja,1);pjR()};
+  $('jpf').onchange=e=>{pjAccept(add,e.target.files);e.target.value='';pjR()};
   const showNew=on=>{$('jnw').style.display=on?'flex':'none';if(on&&!$('jnr').value)$('jnr').value=jq.value.trim()};
   jq.oninput=()=>{$('jc').value='';$('jsel').textContent='';const r=cliFind(jq.value);
     jres.innerHTML=jq.value.trim()?r.map(c=>`<button type="button" data-jpick="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')+'<button type="button" data-jpick="__new"><b>+ Nouveau client</b><span>Créer une fiche pour « '+esc(jq.value.trim())+' »</span></button>':'';showNew(false)};
@@ -401,6 +419,9 @@ function jobForm(j){
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
     const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim()};
     const saved=j.id?await must(sb.from('jobs').update(row).eq('id',j.id).select().single()):await must(sb.from('jobs').insert(row).select().single());
+    if(add.length||gone.length){const up=await pjUpload(saved.id,add);
+      const pj=[...keep,...up];const s2=await must(sb.from('jobs').update({pj}).eq('id',saved.id).select().single());Object.assign(saved,s2);
+      if(gone.length)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
     JB=JB.filter(x=>x.id!==saved.id).concat(saved);
     day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+tname(saved.tech_id):''));
   })};
@@ -1283,7 +1304,7 @@ function vPlan(){
    <label class="f">À partir du<input type="date" id="plstart" value="${esc(P.start)}"></label>
    <label class="f">Nombre de jours<select id="pldays">${[1,2,3,4,5,6,7,10,14].map(n=>`<option ${n===P.days?'selected':''}>${n}</option>`).join('')}</select></label>
   </div>
-  <p class="note">Dans la case client, tapez le <b>n° client</b> ou le nom, puis touchez la bonne fiche. Les lignes laissées vides sont ignorées. Votre brouillon reste enregistré sur cet appareil tant qu'il n'est pas envoyé.</p>
+  <p class="note">Dans la case client, tapez le <b>n° client</b> ou le nom, puis touchez la bonne fiche. Les lignes laissées vides sont ignorées. Votre brouillon reste enregistré sur cet appareil tant qu'il n'est pas envoyé (sauf les pièces jointes : joignez-les juste avant d'envoyer).</p>
   ${ds.map(dt=>{const rows=plRows(dt);const ex=JB.filter(j=>j.date===dt&&j.tech_id===P.tech).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
    return `<section class="plday"><h3>${cap(longF.format(parse(dt)))}</h3>
    ${ex.length?`<p class="note plex">Déjà prévu : ${ex.map(j=>`${esc(j.time||'')} ${esc(client(j.client_id)?.rs||'?')}`).join(' · ')}</p>`:''}
@@ -1293,7 +1314,8 @@ function vPlan(){
      <select data-pl="${k}|type" aria-label="Type">${['Devis','Garantie','Hors garantie'].map(x=>`<option ${x===r.type?'selected':''}>${x}</option>`).join('')}</select>
      <input data-pl="${k}|defaut" value="${esc(r.defaut)}" placeholder="Défaut / travaux à faire" aria-label="Défaut">
      <input data-pl="${k}|entrepot" value="${esc(r.entrepot)}" placeholder="Entrepôt (ex. Métro Mulhouse)" list="entlist" aria-label="Entrepôt">
-     <button type="button" class="plx" data-pldel="${k}" aria-label="Supprimer la ligne">✕</button></div>`}).join('')}</div>
+     <button type="button" class="plx" data-pldel="${k}" aria-label="Supprimer la ligne">✕</button>
+     <div class="plpj">${(PLF.get(r)||[]).map((f,j)=>`<span>📎 ${esc(f.name)} <button type="button" data-plfx="${k}|${j}" aria-label="Retirer">✕</button></span>`).join('')}<label class="pjadd sm">📎 ${(PLF.get(r)||[]).length?'Autre pièce jointe':'Pièce jointe (bordereau…)'}<input type="file" data-plf="${k}" accept="application/pdf,image/*" multiple hidden></label></div></div>`}).join('')}</div>
    <div class="row"><button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button><button type="button" class="btn-y" data-plmap="${dt}">🗺️ Tournée sur la carte</button></div></section>`}).join('')}
   <datalist id="entlist">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
   <div class="plsend">
@@ -1325,7 +1347,10 @@ async function plSend(btn){
     let res=await sb.from('jobs').insert(rows).select();
     if(res.error&&/entrepot/.test(res.error.message||'')){res=await sb.from('jobs').insert(rows.map(({entrepot,...x})=>x)).select();if(!res.error)res.data.forEach((j,i)=>j.entrepot=rows[i].entrepot)}
     if(res.error)throw res.error;
-    const saved=res.data;JB=JB.concat(saved);
+    const saved=res.data;
+    for(const [i,it] of items.entries()){const fs=PLF.get(it.r);const j=saved[i];if(!fs||!fs.length||!j)continue;
+      const pj=await pjUpload(j.id,fs);if(!pj.length)continue;const u=await sb.from('jobs').update({pj}).eq('id',j.id).select().single();if(!u.error)Object.assign(j,u.data)}
+    JB=JB.concat(saved);
     for(const dt of plDates())delete P.rows[dt];plSave();
     plResult(saved,P.notify,P.ents);
   });
@@ -2204,6 +2229,7 @@ document.addEventListener('click',e=>{
   if(d.ft!==undefined){ftech=d.ft;return render()}
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
   if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
+  if(d.pjo)return pjOpen(d.pjo);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
   if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk));
@@ -2252,6 +2278,7 @@ document.addEventListener('click',e=>{
   if(d.pltech){const P=plLoad();P.tech=d.pltech;plSave();return render()}
   if(d.plpick){const [dt,i,cid]=d.plpick.split('|');const r=plRows(dt)[+i];const c=client(cid);r.client_id=cid;r.cq='';if(c&&!r.entrepot)r.entrepot=c.entrepot||'';plSave();render();return}
   if(d.pladd){const rows=plRows(d.pladd);const last=rows.at(-1)?.time||'08:00';const [h,mi]=last.split(':').map(Number);rows.push({time:pad(Math.min(23,(h||8)+2))+':'+pad(mi||0),cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''});plSave();return render()}
+  if(d.plfx){const [dt,i,j]=d.plfx.split('|');const r=plRows(dt)[+i];const l=PLF.get(r);if(l)l.splice(+j,1);return render()}
   if(d.pldel){const [dt,i]=d.pldel.split('|');plRows(dt).splice(+i,1);plSave();return render()}
   if(d.plmail)return plMail(d.plmail,d.ids.split(','),d.ent);
   if(d.svdl)return busy(t,async()=>{const {data,error}=await sb.rpc('sauvegarde_get',{sid:+d.svdl});if(error)throw error;if(!data)throw new Error('Sauvegarde introuvable');const dt=String(data._date||'').slice(0,10);dl(`Sauvegarde_Lucky_${dt}.json`,JSON.stringify(data),'application/json');toast('Sauvegarde téléchargée')});
@@ -2366,6 +2393,7 @@ m.addEventListener('change',e=>{
   const t=e.target,d=t.dataset;
   if(t.id==='ft'||t.id==='ftf'){ftech=t.value;return render()}
   if(t.id==='chm'){CHM=t.value;return render()}
+  if(d.plf){const [dt,i]=d.plf.split('|');const r=plRows(dt)[+i];if(!PLF.has(r))PLF.set(r,[]);pjAccept(PLF.get(r),t.files);t.value='';return render()}
   if('flr' in d){const b=bon(cur);if(!b)return;b.fluide.recharge=t.checked;touchBon();return render()}
   if(t.id==='hname'){HS.p=t.value.trim();return render()}
   if(t.id==='dgo'&&t.value){day=t.value<HMIN()?HMIN():t.value;return render()}
