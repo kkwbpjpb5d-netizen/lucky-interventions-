@@ -445,19 +445,26 @@ ${note ? `<p style="font-size:13px;color:#555;margin:14px 0 0">${esc(note)}</p>`
 
 // copie automatique de tous les mails (Réglages → Mail), lue au début de chaque appel
 let ALLCC: string[] = ['exploitation@lucky-installations.fr']
-async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '', cc: string[] = []) {
+let MODE_SECOURS = false
+async function sendMail(to: string, subject: string, html: string, attachments: { filename: string; content: string }[], replyTo = '', cc: string[] = [], secours = false, seul = false): Promise<string> {
   const key = Deno.env.get('RESEND_API_KEY')
   if (!key) throw new Error("La clé d'envoi (RESEND_API_KEY) n'est pas configurée dans Supabase.")
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
   const toList = to.split(/[;,]/).map((s) => s.trim().toLowerCase()).filter(Boolean)
-  cc = [...new Set([...cc.map((e) => e.toLowerCase()), ...ALLCC])].filter((e) => !toList.includes(e))
+  cc = [...new Set([...cc.map((e) => e.toLowerCase()), ...(seul ? [] : ALLCC)])].filter((e) => !toList.includes(e))
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, to: to.split(/[;,]/).map((s) => s.trim()).filter(Boolean), subject, html, attachments, ...(cc.length ? { cc } : {}), ...(replyTo ? { reply_to: replyTo.split(/[;,]/)[0].trim() } : {}) }),
   })
   const out = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error("Le service d'envoi a refusé le mail : " + (out?.message || r.status))
+  if (!r.ok) {
+    // Domaine pas encore validé : le service n'accepte que l'adresse du compte. Pour les mails du bureau,
+    // on envoie alors une seule copie à cette adresse, sans les copies, pour ne rien perdre.
+    const own = /only send testing emails to your own email address \(([^)\s]+@[^)\s]+)\)/i.exec(String(out?.message || ''))
+    if (secours && own) return await sendMail(own[1], '[Copie bureau] ' + subject, html, attachments, '', [], false, true).then((id) => (MODE_SECOURS = true, id))
+    throw new Error("Le service d'envoi a refusé le mail : " + (out?.message || r.status))
+  }
   return out?.id as string
 }
 
@@ -470,6 +477,7 @@ export default {
         const body = await r.json().catch(() => ({}))
         const { data: S, error: se } = await sb.from('settings').select('*').eq('id', 1).maybeSingle()
         if (se) throw se
+        MODE_SECOURS = false
         ALLCC = String(S?.copie_globale ?? 'exploitation@lucky-installations.fr').split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e))
         const to = String(S?.email || '').trim()
         if (!to) return json({ error: "Aucune adresse mail n'est réglée pour le bureau (Réglages)." }, 400)
@@ -556,13 +564,15 @@ export default {
           const off = new Set((Array.isArray(d.ccOff) ? d.ccOff : []).map((e: string) => String(e).toLowerCase()))
           const toL = new Set(split(to).map((e) => e.toLowerCase()))
           const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
-          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files, '', cc)
+          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files, '', cc, true)
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
-          await ctx.supabaseAdmin.from('bons').update({ mailed_at: at }).eq('id', row.id)
+          // en mode secours, le bon reste « pas encore envoyé » : on le renverra à tout le monde une fois le domaine validé
+          if (!MODE_SECOURS) await ctx.supabaseAdmin.from('bons').update({ mailed_at: at }).eq('id', row.id)
           // Le rapport en PDF part aussi au client final (une seule fois), sauf si c'est désactivé pour ce type ou pour ce rapport.
           let clientTo = '', clientErr = ''
-          const autoOn = !(S?.envoi_client && S.envoi_client[K] === false) && !d.noClient
+          // en mode secours, rien ne part chez le client : il le recevra quand le mail sera renvoyé une fois le domaine validé
+          const autoOn = !MODE_SECOURS && !(S?.envoi_client && S.envoi_client[K] === false) && !d.noClient
           if (autoOn && !row.client_mailed_at && row.client_id) {
             const { data: cr } = await sb.from('clients').select('email,rs').eq('id', row.client_id).maybeSingle()
             const ce = split(cr?.email)[0] || ''
@@ -581,7 +591,7 @@ export default {
               } catch (x) { clientErr = (x as Error).message }
             }
           }
-          return json({ ok: true, id, to, cc, mailed_at: at, client_to: clientTo, client_error: clientErr })
+          return json({ ok: true, id, to: MODE_SECOURS ? 'copie de secours' : to, cc: MODE_SECOURS ? [] : cc, mailed_at: MODE_SECOURS ? null : at, client_to: clientTo, client_error: clientErr, secours: MODE_SECOURS })
         }
 
         if (body.ticket_id) {
@@ -612,7 +622,7 @@ export default {
             ['Photo du compteur', fuel ? (uc ? 'jointe' : 'MANQUANTE') : ''],
             ['Bon lié', bonN ? 'N° ' + bonN : ''],
           ], (u ? 'La photo du ticket est jointe.' : 'Aucune photo de ticket.') + (uc ? ' La photo du compteur kilométrique est jointe.' : ''))
-          const id = await sendMail(to, `Dépense · ${tech} · ${eur(num(t.montant))} · ${t.category || 'Carburant'} · ${fd(t.date)}`, html, files)
+          const id = await sendMail(to, `Dépense · ${tech} · ${eur(num(t.montant))} · ${t.category || 'Carburant'} · ${fd(t.date)}`, html, files, '', [], true)
           const at = new Date().toISOString()
           await ctx.supabaseAdmin.from('tickets').update({ mailed_at: at }).eq('id', t.id)
           return json({ ok: true, id, to, mailed_at: at })
@@ -759,7 +769,7 @@ export default {
           const who = tname(ctx.userClaims?.id) || ctx.userClaims?.email || ''
           const html = mailHtml("Mail d'essai", [['Demandé par', who], ['Adresse de réception', to]],
             "Si vous lisez ce message, l'envoi automatique des bons et des tickets fonctionne.")
-          const id = await sendMail(to, "Lucky Installations · mail d'essai", html, [])
+          const id = await sendMail(to, "Lucky Installations · mail d'essai", html, [], '', [], true)
           return json({ ok: true, id, to })
         }
         return json({ error: 'Rien à envoyer' }, 400)

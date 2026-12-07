@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0330';
+const APPV='20261207.0340';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -214,7 +214,7 @@ async function qFlush(){
         if(o.t==='newbon'){const r=await must(sb.from('bons').upsert(o.row,{onConflict:'id'}).select().single());const b=BN.find(x=>x.id===r.id);if(b){b.num=r.num;b.updated_at=r.updated_at}}
         else if(o.t==='bon')await must(sb.from('bons').update(o.row).eq('id',o.id));
         else if(o.t==='status'){await must(sb.from('bons').update(o.row).eq('id',o.id));
-          if(o.mail&&!o.mailed){const r=await mailIt({bon_id:o.id});o.mailed=1;const b=BN.find(x=>x.id===o.id);if(b){b.mailed_at=r.mailed_at;if(r.client_to)b.client_mailed_at=new Date().toISOString()}toast('Rapport envoyé au bureau'+(r.to?' ('+r.to+')':''))}}
+          if(o.mail&&!o.mailed){const r=await mailIt({bon_id:o.id});o.mailed=1;const b=BN.find(x=>x.id===o.id);if(b){b.mailed_at=r.mailed_at;if(r.client_to)b.client_mailed_at=new Date().toISOString()}toast(r.secours?'Rapport transmis au bureau':'Rapport envoyé au bureau'+(r.to?' ('+r.to+')':''))}}
         else if(o.t==='photo'){const up=await sb.storage.from('photos').upload(o.row.path,o.blob,{contentType:'image/jpeg'});
           if(up.error&&!/exist|duplicate/i.test(up.error.message))throw up.error;
           const row=await must(sb.from('photos').insert(o.row).select().single());const i=PH.findIndex(p=>p.path===row.path);if(i>=0)PH[i]=row}
@@ -778,6 +778,7 @@ async function mailBon(b){
   if(OQ.some(o=>o.t==='status'&&o.id===b.id&&o.mail)){if(el())el().innerHTML='<p class="mailok">📴 Pas de réseau ici : le rapport est gardé sur ce téléphone. Il partira tout seul au bureau, avec le mail, dès que le réseau revient. Vous pouvez continuer.</p>';return true}
   if(el())el().innerHTML='<span class="note">Envoi du mail en cours…</span>';
   try{const r=await mailIt({bon_id:b.id});b.mailed_at=r.mailed_at;
+    if(r.secours){if(el())el().innerHTML='<p class="mailok">✓ Rapport enregistré et transmis au bureau. (Les mails aux copies et au client partiront quand la boîte mail sera branchée : rien à refaire de votre côté.)</p>';return true}
     if(el())el().innerHTML=`<p class="mailok">✉ Mail envoyé à ${esc(r.to)}${r.cc&&r.cc.length?' (copie : '+esc(r.cc.join(', '))+')':''} avec le PDF, les photos et les tickets.${r.client_to?' Le rapport en PDF est aussi parti au client ('+esc(r.client_to)+').':''}${r.client_error?' Le mail au client n\'est pas parti : '+esc(r.client_error):''}</p>`;if(r.client_to)b.client_mailed_at=new Date().toISOString();else toast('Mail envoyé à '+r.to);
     if(V==='bon')render();return true}
   catch(e){if(el())el().innerHTML=`<p class="mailko">Le mail n'est pas parti : ${esc(e.message)}. Le bon est bien enregistré, vous pourrez renvoyer le mail depuis le bon.</p>`;else toast("Mail non envoyé : "+e.message);return false}
