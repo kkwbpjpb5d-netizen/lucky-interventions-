@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0220';
+const APPV='20261207.0230';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -35,7 +35,7 @@ const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkEr
 
 /* ========= État ========= */
 let TKP=[],cumRO=null;
-let ME=null,PROF=[],S={email:'',z1:39,z2:49,z3:59,taux:55,km:.6,tva:20},CL=[],JB=[],BN=[],TK=[],PH=[];
+let ME=null,PROF=[],S={email:'',z1:39,z2:49,z3:59,taux:55,km:.6,tva:20},CL=[],JB=[],BN=[],TK=[],PH=[],CFX=new Set();
 let V='prog',cur=null,day=iso(today()),month=iso(today()).slice(0,7),q='',ftech='';
 const URLS={};
 const isB=()=>ME&&ME.role==='bureau';
@@ -84,6 +84,7 @@ async function loadAll(){
     must(sb.from('bons').select('*').order('num',{ascending:false}).limit(1000))
   ]);
   PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
+  {const r=await sb.from('photos').select('bon_id').eq('kind','cerfa');if(!r.error)CFX=new Set(r.data.map(x=>x.bon_id))}
   ME=PROF.find(p=>p.id===ME.id)||ME;
   await loadCat();await loadPF();await loadFac();
   HTD=null;  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);
@@ -144,10 +145,10 @@ const IDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexed
 const toRow=b=>({id:b.id,num:b.num,job_id:b.job_id||null,client_id:b.client_id||null,tech_id:b.tech_id||null,status:b.status,total_ttc:b.total_ttc,updated_at:b.updated_at,sent_at:b.sent_at,mailed_at:b.mailed_at,client_mailed_at:b.client_mailed_at,data:bonData(b)});
 let snapT=null;
 function snapSave(){if(!ME||!ME.id||!ME.name)return;clearTimeout(snapT);snapT=setTimeout(()=>{
-  IDB.set('snap-'+ME.id,{at:new Date().toISOString(),ME,PROF,S,CL,JB,BN:BN.map(toRow),CAT,PRIX:isB()?PRIX:{}});
+  IDB.set('snap-'+ME.id,{at:new Date().toISOString(),ME,PROF,S,CL,JB,BN:BN.map(toRow),CFX:[...CFX],CAT,PRIX:isB()?PRIX:{}});
   try{localStorage.setItem('lucky-last-uid',ME.id)}catch(e){}},300)}
 async function snapLoad(uid){const s=uid&&await IDB.get('snap-'+uid);if(!s)return false;
-  ME=s.ME;PROF=s.PROF||[];S=s.S||S;CL=s.CL||[];JB=s.JB||[];BN=(s.BN||[]).map(fromRow);CAT=s.CAT||[];PRIX=s.PRIX||{};OFFAT=s.at;
+  ME=s.ME;PROF=s.PROF||[];S=s.S||S;CL=s.CL||[];JB=s.JB||[];BN=(s.BN||[]).map(fromRow);CFX=new Set(s.CFX||[]);CAT=s.CAT||[];PRIX=s.PRIX||{};OFFAT=s.at;
   await qLoad();qApply();return true}
 let OFFAT='';
 async function qLoad(){if(!ME)return;const q=await IDB.get('q-'+ME.id);OQ=Array.isArray(q)?q:[];OQU=ME.id}
@@ -408,7 +409,8 @@ const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',p
 const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR'};
 function quickReports(){
   if(isB())return '';
-  return `<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`;
+  const lk=cerfaLock();
+  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`;
   return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV)</button></section>`;
 }
 function kindPick(job,mode='scan'){
@@ -572,7 +574,11 @@ function gasDetect(b){
   return ok?null:{types};
 }
 const cerfas=b=>PH.filter(p=>p.bon_id===b.id&&p.kind==='cerfa');
-const cerfaMiss=b=>!!gasInfo(b)&&!cerfas(b).length;
+const cerfaMiss=b=>!!gasInfo(b)&&!cerfas(b).length&&!CFX.has(b.id);
+// technicien : tant qu'un de ses bons attend son CERFA, il ne peut pas passer à un autre client
+const cerfaLock=keep=>!ME||isB()?null:BN.find(b=>b.tech_id===ME.id&&b.id!==keep&&cerfaMiss(b))||null;
+function cerfaStop(keep){const b=cerfaLock(keep);if(!b)return false;const g=gasInfo(b);
+  open(`<h2>⛔ CERFA à remplir d'abord</h2><p>Le rapport${b.num?' N° '+nb(b.num):''} chez <b>${esc(b.cli.rs||'le client')}</b>${b.date?' du '+fd(b.date):''} a une <b>recharge de gaz</b>${g&&g.types.length?' ('+esc(g.types.join(', '))+')':''}, mais la fiche <b>CERFA</b> n'est pas scannée.</p><p><b>Tant que le CERFA n'est pas scanné, tu ne peux pas passer à un autre client.</b></p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Fermer</button><button type="button" class="btn-k" data-cerfago="${b.id}">📷 Scanner le CERFA maintenant</button></div>`);return true}
 function cerfaBox(b,lk){
   if(!['metro','lucky'].includes(b.kind))return '';
   const F=b.fluide||{},g=gasInfo(b),cs=cerfas(b),dis=lk?'disabled':'';
@@ -591,7 +597,7 @@ function cerfaBox(b,lk){
     <div class="row" style="margin-top:8px;gap:8px">${F.gaz==='Autre'?`<input data-b="fluide.autre" value="${esc(F.autre||'')}" placeholder="Nom du fluide (ex. R422D)" style="max-width:220px" ${dis}>`:''}<label class="flkg">Quantité <input data-b="fluide.kg" value="${esc(F.kg||'')}" inputmode="decimal" placeholder="0,0" style="width:80px" ${dis}> kg</label></div>`:''}
    ${st}
    ${cs.length?`<div class="photos">${cs.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page du CERFA" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}</div>`:''}
-   ${!lk&&(need||cs.length)?`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`:''}</div></div>`;
+   ${(!lk&&(need||cs.length))||(lk&&cerfaMiss(b))?`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`:''}</div></div>`;
 }
 function vBon(){
   const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
@@ -939,7 +945,7 @@ function scanSheet(kind='scan'){
   $('sadd').onclick=ev=>{if(!scanSrc){toast("Prenez d'abord la page en photo.");return}
     busy(ev.currentTarget,async()=>{const blob=await blobOf($('scv'),.8);const path=(b.client_id||'sans-client')+'/'+rid()+'.jpg';
       const row=await phUp(path,blob,{client_id:b.client_id||null,bon_id:b.id,path,kind});
-      URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);
+      URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);if(kind==='cerfa'){CFX.add(b.id);snapSave()}
       scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
 }
@@ -2191,12 +2197,14 @@ document.addEventListener('click',e=>{
     if(iso(x)<HMIN())x=parse(HMIN());if(!isP&&x>today())x=today();
     if(isP){day=iso(x);return render()}const ch=iso(x).slice(0,7)!==month;eqDay=iso(x);if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
   if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
+  if((d.job||d.jobscan)&&cerfaStop((BN.find(b=>b.job_id===(d.job||d.jobscan))||{}).id))return;
+  if(d.cerfago){close();return go('bon',d.cerfago).then(()=>scanSheet('cerfa'))}
   if(d.job)return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):kindPick(d.job,'fill');
   if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
   if(d.ft!==undefined){ftech=d.ft;return render()}
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
   if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
-  if(d.bon){close();return go('bon',d.bon)}
+  if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
   if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
@@ -2204,11 +2212,12 @@ document.addEventListener('click',e=>{
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
   if(d.dtk)return busy(t,async()=>{const tk=TK.find(x=>x.id===d.dtk)||BT.find(x=>x.id===d.dtk);await must(sb.from('tickets').delete().eq('id',d.dtk));if(tk&&(tk.path||cptOf(tk)))await sb.storage.from('tickets').remove([tk.path,cptOf(tk)].filter(Boolean));close();await refreshTickets();render();toast('Ticket supprimé')});
   if(d.zoom)return zoom(purl('photos',d.zoom));
-  if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);if(p&&p.local){const i=OQ.findIndex(o=>o.t==='photo'&&o.row.path===p.path);if(i>=0){OQ.splice(i,1);qSave()}PH=PH.filter(x=>x!==p);return render()}await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);render()});
+  if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);if(p&&p.local){const i=OQ.findIndex(o=>o.t==='photo'&&o.row.path===p.path);if(i>=0){OQ.splice(i,1);qSave()}PH=PH.filter(x=>x!==p);if(p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);return render()}await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);if(p&&p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
   if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
   if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
+  if(d.newkind&&cerfaStop())return;
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})});await go('bon',id);if(scan)scanSheet()})}
@@ -2298,6 +2307,7 @@ document.addEventListener('click',e=>{
   if(a==='send'){close();return send(t)}
   if(a==='traite')return setStatus(bon(cur),'traite',t);
   if(a==='reopen')return setStatus(bon(cur),'envoye',t);
+  if((a==='newbon'||a==='newscan')&&cerfaStop())return;
   if(a==='newbon')return kindPick(null,'fill');
   if(a==='delbon')return open(`<h2>Supprimer le bon N° ${nb(bon(cur).num)} ?</h2><p>Le bon sera supprimé définitivement. Les photos restent dans la fiche du client.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delbon2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delbon2')return busy(t,async()=>{await must(sb.from('bons').delete().eq('id',cur));BN=BN.filter(x=>x.id!==cur);close();go('bons');toast('Bon supprimé')});
