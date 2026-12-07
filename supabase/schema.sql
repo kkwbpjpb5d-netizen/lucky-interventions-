@@ -575,3 +575,46 @@ alter table public.jobs add column if not exists equipe jsonb not null default '
 alter table public.jobs add column if not exists kind text not null default '';
 alter table public.jobs add column if not exists sms_at timestamptz;
 alter table public.tickets add column if not exists kmc integer;
+
+-- Notifications sur le téléphone : rappel des heures à 19h30 (heure de Paris), tous les jours travaillés.
+-- Les clés de notification (VAPID) sont créées par la fonction « rappel » et gardées dans la base (jamais écrites ici).
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  sub jsonb not null,
+  ua text,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+create policy push_subs_sel on public.push_subs for select to authenticated using (user_id = (select auth.uid()) or (select private.is_bureau()));
+create policy push_subs_ins on public.push_subs for insert to authenticated with check (user_id = (select auth.uid()));
+create policy push_subs_upd on public.push_subs for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy push_subs_del on public.push_subs for delete to authenticated using (user_id = (select auth.uid()));
+create index if not exists push_subs_user on public.push_subs(user_id);
+create table if not exists private.vapid (id int primary key default 1 check (id = 1), pub text not null, priv text not null);
+revoke all on private.vapid from public, anon, authenticated;
+create or replace function public.vapid_pub() returns text language sql stable security definer set search_path = '' as $$ select pub from private.vapid where id = 1 $$;
+revoke all on function public.vapid_pub() from public, anon;
+grant execute on function public.vapid_pub() to authenticated;
+create or replace function public.vapid_get(k text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  return (select jsonb_build_object('pub', pub, 'priv', priv) from private.vapid where id = 1);
+end $$;
+create or replace function public.vapid_set(k text, p text, s text) returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return false; end if;
+  insert into private.vapid (id, pub, priv) values (1, p, s) on conflict (id) do nothing;
+  return true;
+end $$;
+revoke all on function public.vapid_get(text), public.vapid_set(text, text, text) from public, anon, authenticated;
+grant execute on function public.vapid_get(text), public.vapid_set(text, text, text) to service_role;
+create or replace function private.rappel_push_lancer(force boolean default false) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if not force and to_char(now() at time zone 'Europe/Paris', 'HH24') <> '19' then return; end if;
+  perform net.http_post(url := 'https://kxmvwsskcajjcvylyyes.supabase.co/functions/v1/rappel',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-rappel', (select cle from private.rappel_cle where id = 1)),
+    body := jsonb_build_object('mode', case when force then 'init' else 'push' end));
+end $$;
+revoke all on function private.rappel_push_lancer(boolean) from public, anon, authenticated;
+select cron.schedule('rappel-heures-notif', '30 17,18 * * *', 'select private.rappel_push_lancer()');

@@ -31,3 +31,19 @@ self.addEventListener('fetch', (e) => {
     } finally { clearTimeout(t) }
   })())
 })
+
+// Notifications (rappel des heures à 19h30) : affichées même appli fermée
+self.addEventListener('push', (e) => {
+  let d = {}
+  try { d = e.data ? e.data.json() : {} } catch (x) { d = { body: e.data && e.data.text() } }
+  e.waitUntil(self.registration.showNotification(d.title || 'Lucky', { body: d.body || '', tag: d.tag || 'lucky', renotify: true, icon: 'icon2-192.png', badge: 'icon2-192.png', data: { url: d.url || './' } }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  const url = (e.notification.data && e.notification.data.url) || './'
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const c of all) { if ('focus' in c) { c.postMessage({ go: new URL(url, self.location).searchParams.get('go') || '' }); return c.focus() } }
+    return self.clients.openWindow(url)
+  })())
+})

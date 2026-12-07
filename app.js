@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0420';
+const APPV='20261207.0430';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -254,7 +254,7 @@ function chrome(){
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span>${isB()?`<button type="button" class="gear" data-go="reglages" aria-label="Réglages" title="Réglages">⚙</button>`:''}<button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
-  V=v;cur=id??null;
+  V=v;cur=id??null;if(v==='reglages')PUSHW=null;
   try{
     if(v==='frais')await loadTickets();
     if(v==='equipe'){month=eqDay.slice(0,7);await loadTickets()}
@@ -270,7 +270,7 @@ async function go(v,id){
 }
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const {v}=await r.json();
-    if(v&&v!==APPV&&V!=='bon'&&new URLSearchParams(location.search).get('v')!==v){location.replace(location.pathname+'?v='+encodeURIComponent(v))}}catch(e){}
+    if(v&&v!==APPV&&V!=='bon'&&new URLSearchParams(location.search).get('v')!==v){location.replace(location.pathname+'?v='+encodeURIComponent(v)+(new URLSearchParams(location.search).get('go')?'&go='+encodeURIComponent(new URLSearchParams(location.search).get('go')):''))}}catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
 setTimeout(checkUpdate,1500);
@@ -321,6 +321,8 @@ async function start(session){
   try{await loadAll()}catch(e){if(isNet(e)&&await offStart(session.user.id))return;$('main').innerHTML=`<p style="color:var(--red)">${esc(errMsg(e))}</p><button type="button" data-act="refresh">Réessayer</button>`;return}
   if(!ME.name){$('main').innerHTML='<p>Ce compte n\'a pas de profil. Le bureau doit vérifier sa création dans Supabase.</p><button type="button" data-act="logout">Sortir</button>';return}
   if(isB()){eqDay=iso(today());return go('equipe')}
+  PUSHON=null;if(PUSH_OK()&&Notification.permission==='granted')pushSub(false).then(ok=>{if(ok&&V==='prog')render()}).catch(()=>{});
+  const gq=new URLSearchParams(location.search).get('go');if(gq){history.replaceState(null,'',location.pathname);if(gq==='heures')return go('heures')}
   render();
 }
 
@@ -339,6 +341,35 @@ function calMonth(ref,cell,which){
 }
 const modeSeg=(which,cur)=>`<div class="seg" role="group" aria-label="Affichage"><button type="button" data-cmode="jour" data-which="${which}" aria-pressed="${cur==='jour'}">Jour</button><button type="button" data-cmode="mois" data-which="${which}" aria-pressed="${cur==='mois'}">Mois</button></div>`;
 const shiftBtns=(which,canPrev,canNext,showToday)=>`<div class="dshift"><button type="button" data-dshift="-7" data-which="${which}" aria-label="Semaine précédente" ${canPrev?'':'disabled'}>← 7 jours</button>${showToday?`<button type="button" data-dshift="0" data-which="${which}">Aujourd'hui</button>`:''}<button type="button" data-dshift="7" data-which="${which}" aria-label="Semaine suivante" ${canNext?'':'disabled'}>7 jours →</button></div>`;
+/* ========= Notifications sur le téléphone (rappel des heures à 19h30) ========= */
+const PUSH_OK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&location.protocol==='https:';
+const IOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)&&!navigator.standalone;
+let PUSHON=null; // true : ce téléphone recevra les rappels
+const b64k=s=>{const p='='.repeat((4-s.length%4)%4);const r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+async function pushSub(ask){
+  if(!PUSH_OK()||!ME||isB())return false;
+  if(ask&&Notification.permission==='default'&&await Notification.requestPermission()!=='granted')return false;
+  if(Notification.permission!=='granted')return false;
+  const reg=await navigator.serviceWorker.ready;
+  const {data:key,error}=await sb.rpc('vapid_pub');if(error||!key)throw new Error('Notifications pas encore prêtes, réessayez plus tard');
+  let sub=await reg.pushManager.getSubscription();
+  if(sub&&sub.options&&sub.options.applicationServerKey){const a=new Uint8Array(sub.options.applicationServerKey),b=b64k(key);if(a.length!==b.length||a.some((x,i)=>x!==b[i])){await sub.unsubscribe();sub=null}}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64k(key)});
+  const {error:e2}=await sb.from('push_subs').upsert({endpoint:sub.endpoint,user_id:ME.id,sub:sub.toJSON(),ua:navigator.userAgent.slice(0,200)},{onConflict:'endpoint'});
+  if(e2)throw e2;
+  PUSHON=true;return true;
+}
+function pushBanner(){
+  if(isB()||!ME||PUSHON||OFF)return '';
+  let dis='';try{dis=localStorage.getItem('lucky-push-no')||''}catch(e){}
+  if(dis===iso(today()))return '';
+  const x=`<button type="button" class="pushx" data-act="pushno" aria-label="Plus tard">✕</button>`;
+  if(IOS()&&!PUSH_OK())return `<div class="pushb">🔔 <span><b>Rappel des heures sur l'iPhone</b> : ajoutez d'abord l'appli à l'écran d'accueil (bouton Partager ⬆️, puis « Sur l'écran d'accueil »), et ouvrez-la depuis l'icône.</span>${x}</div>`;
+  if(!PUSH_OK())return '';
+  if(Notification.permission==='denied')return `<div class="pushb">🔕 <span><b>Notifications bloquées</b> : autorisez les notifications pour cette appli dans les réglages du téléphone, pour recevoir le rappel des heures.</span>${x}</div>`;
+  return `<div class="pushb">🔔 <span><b>Activez les notifications</b> : vous recevrez un rappel à 19h30 si vos heures du jour ne sont pas envoyées.</span><button type="button" class="primary" data-act="pushon">Activer</button>${x}</div>`;
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(ME&&e.data&&e.data.go==='heures')go('heures')});
 /* ========= Programme ========= */
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
 // pièces jointes d'une intervention (bordereau Métro, bon de commande…) : ajoutées par le bureau, ouvertes par le technicien
@@ -403,7 +434,7 @@ function vProg(){
   ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
   if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
-  return head+hRemind()+`${quickReports()}
+  return head+hRemind()+pushBanner()+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
@@ -1270,6 +1301,12 @@ let SVG=null;
 function svgLoad(){SVG={wait:1};sb.rpc('sauvegardes_liste').then(({data,error})=>{SVG=error?{err:error.message}:(data||[]);if(V==='reglages')render()})}
 function svgList(){if(!SVG){svgLoad();return '<p class="note">Chargement…</p>'}if(SVG.wait)return '<p class="note">Chargement…</p>';if(SVG.err)return `<p class="mailko">Sauvegardes indisponibles : ${esc(SVG.err)}</p>`;if(!SVG.length)return '<p class="note">Aucune sauvegarde pour l\'instant.</p>';
   return `<div class="svl">${SVG.map(x=>{const dt=new Date(x.created_at);return `<div class="svr"><span><b>${dt.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</b> à ${dt.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} · ${x.auto?'automatique':'manuelle'} · ${Math.max(1,Math.round(x.taille/1024))} Ko</span><button type="button" data-svdl="${x.id}">⬇ Télécharger</button></div>`}).join('')}</div>`}
+let PUSHW=null;
+function pushWho(){
+  if(PUSHW===null){PUSHW=[];sb.from('push_subs').select('user_id').then(({data})=>{PUSHW=[...new Set((data||[]).map(x=>x.user_id))];if(V==='reglages')render()});return ''}
+  const T=techs();const on=T.filter(x=>PUSHW.includes(x.id)),off=T.filter(x=>!PUSHW.includes(x.id));
+  return `<p class="note" style="margin:10px 0 0">🔔 Notifications activées : <b>${on.length?on.map(x=>esc(x.name)).join(', '):'personne pour l\'instant'}</b>${off.length?`<br>Pas encore activées : ${off.map(x=>esc(x.name)).join(', ')} (ils doivent ouvrir l'appli et toucher « Activer »)`:''}</p>`;
+}
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
@@ -1281,7 +1318,7 @@ function vReglages(){
   <div class="sheetf"><div class="side">PENNYLANE</div><div class="sec"><p style="margin:0 0 8px">Le bouton « 📤 Envoyer à Pennylane » d'une facture du mois la crée dans Pennylane <b>en brouillon</b>, avec le client et toutes les lignes ; vous la vérifiez et la finalisez dans Pennylane.</p>
    <p class="note" style="margin:0 0 10px">Pour l'activer : dans Pennylane, Paramètres → Connectivité → Développeurs, générez un jeton d'API avec les droits « clients » et « factures clients » (lecture et écriture). Puis dans Supabase → Edge Functions → Secrets, ajoutez un secret nommé <b>PENNYLANE_API_KEY</b> avec ce jeton. Ne l'envoyez jamais par message.</p>
    <button type="button" data-act="pltest">Tester la connexion</button><div id="plst"></div></div></div>
-  <div class="sheetf"><div class="side">HEURES</div><div class="sec"><label class="cbl"><input type="checkbox" data-rappel="1" ${S.rappel_heures===false?'':'checked'}> <span><b>Rappel des heures à 16h</b> : du lundi au vendredi, chaque technicien qui a travaillé dans la journée et n'a pas rempli ses heures (arrivée et fin) reçoit un mail, et un rappel s'affiche dans son application.</span></label></div></div>
+  <div class="sheetf"><div class="side">HEURES</div><div class="sec"><label class="cbl"><input type="checkbox" data-rappel="1" ${S.rappel_heures===false?'':'checked'}> <span><b>Rappel des heures</b> : chaque technicien qui a travaillé dans la journée et n'a pas rempli ses heures (arrivée et fin) reçoit un mail à 16h (du lundi au vendredi), puis <b>une notification sur son téléphone à 19h30</b> : « Bonjour …, merci de nous envoyer les heures de la journée. »</span></label>${pushWho()}</div></div>
   <div class="sheetf"><div class="side">ENTREPÔTS</div><div class="sec"><p style="margin:0 0 10px">Les entrepôts qui reçoivent le programme par mail (ex. Métro Mulhouse, Métro Colmar). Le nom doit correspondre à celui tapé dans « Créer un programme ».</p>
    ${ENTS().map((e,i)=>`<div class="entr"><input data-entf="${i}|nom" value="${esc(e.nom)}" placeholder="Nom (ex. Métro Mulhouse)" aria-label="Nom de l'entrepôt"><input type="email" data-entf="${i}|email" value="${esc(e.email)}" placeholder="adresse@mail.fr (plusieurs : séparez par des virgules)" aria-label="Email de l'entrepôt"><button type="button" data-entdel="${i}" aria-label="Supprimer">✕</button></div>`).join('')}
    <button type="button" data-entadd="1">+ Ajouter un entrepôt</button></div></div>
@@ -2155,7 +2192,7 @@ function vHeures(){
   return `<div class="head"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Tapez vos heures de la journée, par exemple 8h30 à 12h et 13h30 à 17h.'}</p></div>
    ${isB()?'<div class="row"><button type="button" data-act="hcsv">⬇ Export du mois (CSV)</button></div>':''}</div>
   ${HL==='sql'?'<p class="mailko">Le bureau doit d\'abord lancer le fichier SQL « heures » dans Supabase.</p>':HL?`<p class="mailko">${esc(HL)}</p>`:''}
-  ${recap}${bur}${opt}
+  ${isB()?'':pushBanner()}${recap}${bur}${opt}
   <div class="rnav hnav"><button type="button" data-hnav="-7" aria-label="Semaine précédente">←</button><b>Semaine du ${shF.format(R.w)} au ${shF.format(addD(R.w,6))}</b><button type="button" data-hnav="7" aria-label="Semaine suivante">→</button>${days.includes(td)?'':'<button type="button" data-hnav="0">Cette semaine</button>'}<span class="sv" id="sv"></span></div>
   <div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>
   ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
@@ -2476,6 +2513,8 @@ document.addEventListener('click',e=>{
     Object.entries(CH.reel||{}).forEach(([m,R])=>{const o={salaires:{},lignes:{}};Object.entries(R.salaires||{}).forEach(([k,v])=>{if(has(v)&&tids.has(k))o.salaires[k]=num(v)});Object.entries(R.lignes||{}).forEach(([k,v])=>{if(has(v)&&ids.has(k))o.lignes[k]=num(v)});if(Object.keys(o.salaires).length||Object.keys(o.lignes).length)reel[m]=o});
     const data={salaires:sal,lignes:lig,reel};
     await must(sb.from('charges').upsert({id:1,data,updated_at:new Date().toISOString()}));CH=data;CHX=null;render();toast('Charges enregistrées')});
+  if(a==='pushon')return busy(t,async()=>{try{const ok=await pushSub(true);if(ok){render();toast('🔔 Notifications activées');const reg=await navigator.serviceWorker.ready;reg.showNotification('🔔 Notifications activées',{body:'Vous recevrez ici le rappel des heures à 19h30.',icon:'icon2-192.png'}).catch(()=>{})}else{render();toast('Notifications refusées sur ce téléphone')}}catch(e){toast(errMsg(e))}});
+  if(a==='pushno'){try{localStorage.setItem('lucky-push-no',iso(today()))}catch(e){}return render()}
   if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
