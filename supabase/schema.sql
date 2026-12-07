@@ -567,3 +567,6 @@ create policy "pj_files_insert" on storage.objects for insert to authenticated
 drop policy if exists "pj_files_delete" on storage.objects;
 create policy "pj_files_delete" on storage.objects for delete to authenticated
   using (bucket_id = 'pj' and (select private.is_bureau()));
+
+-- Plusieurs techniciens sur le même programme
+alter table public.jobs add column if not exists equipe jsonb not null default '[]'::jsonb;

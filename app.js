@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0240';
+const APPV='20261207.0250';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -330,6 +330,7 @@ function jobCard(j){
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
+  ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
   ${pjList(j)}
   ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
@@ -394,6 +395,7 @@ function jobForm(j){
    <div class="f" style="grid-column:1/-1"><label class="f" for="jq">Client (tapez le nom, la ville ou le téléphone)</label><input type="hidden" id="jc" value="${esc(j.client_id||'')}"><input type="search" id="jq" autocomplete="off" placeholder="🔎 Rechercher dans les fiches clients" value="${esc(client(j.client_id)?.rs||'')}"><div id="jres" class="cres"></div><p class="note" id="jsel" style="margin:4px 0 0">${client(j.client_id)?'Fiche : '+esc([client(j.client_id).rs,client(j.client_id).ville].filter(Boolean).join(' · ')):''}</p></div>
    <label class="f" id="jnw" style="grid-column:1/-1;display:none">Raison sociale du nouveau client<input id="jnr" maxlength="80"></label>
    <label class="f">Technicien<select id="jt"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===j.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+   ${j.id?'':`<div class="f"><span class="pjt">Aussi pour (même programme)</span><div class="row" style="gap:4px 12px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jalso="${t.id}"> ${esc(t.name)}</label>`).join('')}</div></div>`}
    <label class="f">Jour<input id="jd" type="date" value="${esc(j.date)}" required></label>
    <label class="f">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
    <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
@@ -418,12 +420,17 @@ function jobForm(j){
       const c=await must(sb.from('clients').insert({rs}).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));cid=c.id}
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
     const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim()};
+    const also=j.id?[]:[...document.querySelectorAll('[data-jalso]:checked')].map(x=>x.dataset.jalso).filter(id=>id!==row.tech_id);
+    if(also.length&&!row.tech_id){toast("Choisissez d'abord le technicien principal");return}
+    if(also.length)row.equipe=[row.tech_id,...also];
     const saved=j.id?await must(sb.from('jobs').update(row).eq('id',j.id).select().single()):await must(sb.from('jobs').insert(row).select().single());
+    const sib=also.length?await must(sb.from('jobs').insert(also.map(tid=>({...row,tech_id:tid}))).select()):[];
+    for(const x of sib){if(add.length){const pj=await pjUpload(x.id,add);if(pj.length)Object.assign(x,await must(sb.from('jobs').update({pj}).eq('id',x.id).select().single()))}JB=JB.filter(y=>y.id!==x.id).concat(x)}
     if(add.length||gone.length){const up=await pjUpload(saved.id,add);
       const pj=[...keep,...up];const s2=await must(sb.from('jobs').update({pj}).eq('id',saved.id).select().single());Object.assign(saved,s2);
       if(gone.length)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
     JB=JB.filter(x=>x.id!==saved.id).concat(saved);
-    day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+tname(saved.tech_id):''));
+    day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+((saved.equipe||[]).length>1?saved.equipe.map(tname).join(' + '):tname(saved.tech_id)):''));
   })};
 }
 const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
@@ -1267,6 +1274,9 @@ const PLT=['08:00','10:00','13:30','15:30'];
 let PL=null;
 function plLoad(){if(PL)return PL;try{PL=JSON.parse(localStorage.getItem('lucky-plan')||'null')}catch(e){}
   if(!PL||!PL.rows){const t=today(),dw=(t.getDay()+6)%7;PL={tech:'',start:iso(addD(t,dw===0?0:7-dw)),days:5,rows:{},notify:true,ents:true}}return PL}
+// plusieurs gars sur le même programme : P.techs (le premier = P.tech)
+const plTechs=()=>{const P=plLoad();if(!Array.isArray(P.techs))P.techs=P.tech?[P.tech]:[];P.techs=P.techs.filter(id=>techs().some(t=>t.id===id));P.tech=P.techs[0]||'';return P.techs};
+const plWho=()=>plTechs().map(tname).join(' + ');
 function plSave(){try{localStorage.setItem('lucky-plan',JSON.stringify(PL))}catch(e){}}
 function plDates(){const P=plLoad();const out=[];for(let i=0;i<P.days;i++)out.push(iso(addD(parse(P.start),i)));return out}
 function plRows(dt){const P=plLoad();if(!P.rows[dt])P.rows[dt]=PLT.map(time=>({time,cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''}));return P.rows[dt]}
@@ -1300,7 +1310,7 @@ function vPlan(){
   const filled=ds.reduce((s,d)=>s+plRows(d).filter(r=>r.client_id||r.cq.trim()).length,0);
   return `<div class="head"><div><h1>Créer un programme</h1><p>Remplissez la semaine d'un technicien en une fois, puis envoyez : il la voit tout de suite dans « Mon programme ».</p></div></div>
   <div class="plbar">
-   <div class="f"><span class="flab">Programme de</span><div class="plt">${T.map(t=>`<button type="button" data-pltech="${t.id}" aria-pressed="${P.tech===t.id}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')||'<span class="note">Aucun technicien</span>'}</div></div>
+   <div class="f"><span class="flab">Programme de</span><div class="plt">${(plTechs(),'')}${T.map(t=>`<button type="button" data-pltech="${t.id}" aria-pressed="${P.techs.includes(t.id)}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')||'<span class="note">Aucun technicien</span>'}</div><span class="note" style="margin-top:4px">Ils tournent ensemble ? Touchez 2 ou 3 gars : chacun aura le même programme.</span></div>
    <label class="f">À partir du<input type="date" id="plstart" value="${esc(P.start)}"></label>
    <label class="f">Nombre de jours<select id="pldays">${[1,2,3,4,5,6,7,10,14].map(n=>`<option ${n===P.days?'selected':''}>${n}</option>`).join('')}</select></label>
   </div>
@@ -1321,7 +1331,7 @@ function vPlan(){
   <div class="plsend">
    <label class="cbl"><input type="checkbox" id="plnotify" ${P.notify?'checked':''}> Prévenir automatiquement chaque client par email (quand son email est connu)</label>
    <label class="cbl"><input type="checkbox" id="plents" ${P.ents?'checked':''}> Envoyer le programme à chaque entrepôt concerné (adresses dans Réglages → Entrepôts)</label>
-   <button type="button" class="btn-y big" data-act="plsend" ${P.tech&&filled?'':'disabled'}>Envoyer le programme${P.tech?' de '+esc(tname(P.tech)):''} (${filled} intervention${filled>1?'s':''})</button>
+   <button type="button" class="btn-y big" data-act="plsend" ${P.tech&&filled?'':'disabled'}>Envoyer le programme${P.tech?' de '+esc(plWho()):''} (${filled} intervention${filled>1?'s':''})</button>
    ${P.tech?'':'<p class="note">Choisissez d\'abord le technicien en haut.</p>'}
   </div>`;
 }
@@ -1336,31 +1346,31 @@ const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/
 const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
 const cliMsg=j=>{const c=client(j.client_id)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
 async function plSend(btn){
-  const P=plLoad();if(!P.tech)return toast('Choisissez le technicien');
+  const P=plLoad();const TT=plTechs();if(!P.tech)return toast('Choisissez le technicien');
   const items=[];const bad=[];
   for(const dt of plDates())plRows(dt).forEach((r,i)=>{if(!r.client_id&&!r.cq.trim())return;if(!r.client_id&&/^\d+$/.test(r.cq.trim()))bad.push(fd(dt)+' '+r.time+' (n° '+r.cq.trim()+')');items.push({dt,r})});
   if(bad.length)return toast('Client introuvable : '+bad.join(', ')+'. Choisissez la fiche dans la liste.');
   await busy(btn,async()=>{
     for(const it of items)if(!it.r.client_id){const c=await must(sb.from('clients').insert({rs:it.r.cq.trim()}).select().single());CL.push(c);it.r.client_id=c.id}
     CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));
-    const rows=items.map(({dt,r})=>({client_id:r.client_id,tech_id:P.tech,date:dt,time:r.time,type:r.type,defaut:r.defaut.trim(),entrepot:(r.entrepot||client(r.client_id)?.entrepot||'').trim()}));
+    const rows=TT.flatMap(tid=>items.map(({dt,r})=>({client_id:r.client_id,tech_id:tid,date:dt,time:r.time,type:r.type,defaut:r.defaut.trim(),entrepot:(r.entrepot||client(r.client_id)?.entrepot||'').trim(),...(TT.length>1?{equipe:TT}:{})})));
     let res=await sb.from('jobs').insert(rows).select();
     if(res.error&&/entrepot/.test(res.error.message||'')){res=await sb.from('jobs').insert(rows.map(({entrepot,...x})=>x)).select();if(!res.error)res.data.forEach((j,i)=>j.entrepot=rows[i].entrepot)}
     if(res.error)throw res.error;
     const saved=res.data;
-    for(const [i,it] of items.entries()){const fs=PLF.get(it.r);const j=saved[i];if(!fs||!fs.length||!j)continue;
+    for(const [n,j] of saved.entries()){const fs=PLF.get(items[n%items.length].r);if(!fs||!fs.length||!j)continue;
       const pj=await pjUpload(j.id,fs);if(!pj.length)continue;const u=await sb.from('jobs').update({pj}).eq('id',j.id).select().single();if(!u.error)Object.assign(j,u.data)}
     JB=JB.concat(saved);
     for(const dt of plDates())delete P.rows[dt];plSave();
-    plResult(saved,P.notify,P.ents);
+    plResult(saved.slice(0,items.length),P.notify,P.ents);
   });
 }
 function plResult(jobs,notify,ents){
-  const tech=tname(jobs[0]?.tech_id);const ds=jobs.map(j=>j.date).sort();
+  const tech=(jobs[0]?.equipe||[]).length>1?jobs[0].equipe.map(tname).join(' + '):tname(jobs[0]?.tech_id);const ds=jobs.map(j=>j.date).sort();
   const groups={};jobs.forEach(j=>{const e=(j.entrepot||'').trim();if(e)(groups[e]=groups[e]||[]).push(j)});
   const entTxt=(e,js)=>`Bonjour,\n\nVoici le programme ${CO.name} pour ${e} :\n\n${js.map(jobLine).join('\n')}\n\nCordialement,\n${CO.name}\n${CO.tel}`;
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>✅ Programme de ${esc(tech)} envoyé</h2>
-  <p>${jobs.length} intervention${jobs.length>1?'s':''} du ${fd(ds[0])} au ${fd(ds.at(-1))}. ${esc(tech)} les voit maintenant dans « Mon programme », et vous dans le Programme.</p>
+  <p>${jobs.length} intervention${jobs.length>1?'s':''} du ${fd(ds[0])} au ${fd(ds.at(-1))}. ${esc(tech)} ${/\+/.test(tech)?'les voient':'les voit'} maintenant dans « Mon programme », et vous dans le Programme.</p>
   <h3>Entrepôts</h3>${Object.keys(groups).length?Object.entries(groups).map(([e,js])=>{const em=entMail(e);return `<div class="plres"><div><b>${esc(e)}</b> · ${js.length} intervention${js.length>1?'s':''}<br><span class="note">${em?esc(em):'Adresse à ajouter dans Réglages → Entrepôts'}</span></div><div class="row">${em?`<button type="button" class="btn-k" data-plmail="ent" data-ent="${esc(e)}" data-ids="${js.map(j=>j.id).join(',')}">✉️ Envoyer</button><a class="btnl" href="mailto:${esc(em)}?subject=${encodeURIComponent('Programme '+CO.name+' – '+e)}&body=${encodeURIComponent(entTxt(e,js))}">Ouvrir dans Mail</a>`:''}</div><div class="plst" data-st="ent-${esc(e)}"></div></div>`}).join(''):'<p class="note">Aucun entrepôt indiqué sur ces interventions.</p>'}
   <h3>Clients</h3>${jobs.map(j=>{const c=client(j.client_id)||{};return `<div class="plres"><div><b>${esc(c.rs||'')}</b> · ${esc(fd(j.date))} ${esc(j.time||'')}<br><span class="note">${esc([c.tel,c.email].filter(Boolean).join(' · ')||'Ni téléphone ni email dans la fiche')}</span></div><div class="row">${c.email?`<button type="button" data-plmail="cli" data-ids="${j.id}">✉️ Email</button>`:''}${c.tel?`<a class="btnl" href="${esc(smsHref(c.tel,cliMsg(j)))}">💬 SMS</a>`:''}</div><div class="plst" data-st="cli-${j.id}"></div></div>`}).join('')}`,true);
   if(notify){const ids=jobs.filter(j=>client(j.client_id)?.email).map(j=>j.id);if(ids.length)plMail('cli',ids)}
@@ -1375,7 +1385,7 @@ async function plMail(mode,ids,ent){
   catch(e){keys.forEach(k=>{const el=st(k);if(el)el.innerHTML=`<span class="mailko">${esc(e.message)}</span>`})}
 }
 
-function plBtn(){const b=document.querySelector('[data-act=plsend]');if(!b)return;const P=plLoad();const n=plDates().reduce((s,d)=>s+plRows(d).filter(r=>r.client_id||r.cq.trim()).length,0);b.disabled=!(P.tech&&n);b.textContent=`Envoyer le programme${P.tech?' de '+tname(P.tech):''} (${n} intervention${n>1?'s':''})`}
+function plBtn(){const b=document.querySelector('[data-act=plsend]');if(!b)return;const P=plLoad();const n=plDates().reduce((s,d)=>s+plRows(d).filter(r=>r.client_id||r.cq.trim()).length,0);plTechs();b.disabled=!(P.tech&&n);b.textContent=`Envoyer le programme${P.tech?' de '+plWho():''} (${n} intervention${n>1?'s':''})`}
 
 /* ========= Préfacturation (bureau) ========= */
 // Les préfactures sont dans une table lisible UNIQUEMENT par le bureau : les techniciens ne voient jamais les prix.
@@ -2275,7 +2285,7 @@ document.addEventListener('click',e=>{
   if(d.pfdel!==undefined){const b=bon(cur);pfDoc(b).lines.splice(+d.pfdel,1);pfSave(b);return render()}
   if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
   if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
-  if(d.pltech){const P=plLoad();P.tech=d.pltech;plSave();return render()}
+  if(d.pltech){const P=plLoad();const L=plTechs();const i=L.indexOf(d.pltech);if(i>=0)L.splice(i,1);else L.push(d.pltech);P.tech=L[0]||'';plSave();return render()}
   if(d.plpick){const [dt,i,cid]=d.plpick.split('|');const r=plRows(dt)[+i];const c=client(cid);r.client_id=cid;r.cq='';if(c&&!r.entrepot)r.entrepot=c.entrepot||'';plSave();render();return}
   if(d.pladd){const rows=plRows(d.pladd);const last=rows.at(-1)?.time||'08:00';const [h,mi]=last.split(':').map(Number);rows.push({time:pad(Math.min(23,(h||8)+2))+':'+pad(mi||0),cq:'',client_id:'',type:'Hors garantie',defaut:'',entrepot:''});plSave();return render()}
   if(d.plfx){const [dt,i,j]=d.plfx.split('|');const r=plRows(dt)[+i];const l=PLF.get(r);if(l)l.splice(+j,1);return render()}
