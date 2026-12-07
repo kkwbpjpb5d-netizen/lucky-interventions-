@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0320';
+const APPV='20261207.0330';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -359,7 +359,7 @@ function jobCard(j){
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
   ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
-  ${pjList(j)}${isB()&&j.sms_at?`<p class="note" style="margin:2px 0">📱 Client prévenu par SMS le ${fd(j.sms_at.slice(0,10))}</p>`:''}
+  ${pjList(j)}
   ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a><a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME&&!isB()?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
@@ -399,7 +399,7 @@ function vProg(){
     body=`<div style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>`;
   }
   const head=`<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':'')}</p></div>
-  ${isB()?`<div class="row">${modeSeg('prog',progMode)}${progMode!=='mois'&&js.length?'<button type="button" data-act="smsday">📱 Prévenir les clients</button>':''}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
+  ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
   if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
   return head+hRemind()+`${quickReports()}
@@ -1360,7 +1360,6 @@ function vPlan(){
    <div class="row"><button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button><button type="button" class="btn-y" data-plmap="${dt}">🗺️ Tournée sur la carte</button></div></section>`}).join('')}
   <datalist id="entlist">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
   <div class="plsend">
-   <label class="cbl"><input type="checkbox" id="plsms" ${P.sms?'checked':''}> 📱 Prévenir les clients par SMS (portable de la fiche)</label>
    <label class="cbl"><input type="checkbox" id="plnotify" ${P.notify?'checked':''}> Prévenir automatiquement chaque client par email (quand son email est connu)</label>
    <label class="cbl"><input type="checkbox" id="plents" ${P.ents?'checked':''}> Envoyer le programme à chaque entrepôt concerné (adresses dans Réglages → Entrepôts)</label>
    <button type="button" class="btn-y big" data-act="plsend" ${P.tech&&filled?'':'disabled'}>Envoyer le programme${P.tech?' de '+esc(plWho()):''} (${filled} intervention${filled>1?'s':''})</button>
@@ -1374,35 +1373,9 @@ function plSug(k){
   const list=byCode.length?byCode:cliFind(v,6);
   box.innerHTML=list.map(c=>`<button type="button" data-plpick="${k}|${c.id}">${plCli(c)}<small>${esc([c.adresse,c.cp].filter(Boolean).join(' '))}</small></button>`).join('')+(/^\d+$/.test(v)&&!list.length?'<span class="note">Aucun client avec ce numéro</span>':(!list.length?`<span class="note">Nouveau client : sa fiche sera créée à l'envoi${cliPrev(v)?'<br>✓ '+esc(cliPrev(v)):''}</span>`:''));
 }
-/* ===== SMS aux clients (Brevo, via la fonction « sms ») ===== */
+/* ===== type de rapport prévu pour une intervention ===== */
 const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service']];
 const jobKind=j=>j.kind||(/m[eé]tro/i.test(j.entrepot||'')?'metro':'lucky');
-const mobileOf=tel=>{const m=String(tel||'').replace(/[^\d+]/g,' ').replace(/\s+/g,'').match(/(?:\+33|0033|0)([67]\d{8})/);return m?'0'+m[1]:''};
-let PLSAVED=[];
-async function smsQuick(jobs,box){
-  try{const {data,error}=await sb.functions.invoke('sms',{body:{job_ids:jobs.map(j=>j.id)}});
-    const err=error?((await error.context?.json?.().catch(()=>null))?.error||error.message):data?.error;if(err)throw new Error(err);
-    box.innerHTML=(data.results||[]).map(r=>{if(r.ok)JB.filter(j=>r.job_ids.includes(j.id)).forEach(j=>j.sms_at=r.at);return `<div class="plres"><div><b>${esc(r.client)}</b></div><div>${r.ok?'<span class="mailok">✓ SMS envoyé</span>':`<span class="mailko">${esc(r.error)}</span>`}</div></div>`}).join('')}
-  catch(e){box.innerHTML=`<p class="mailko">${esc(e.message)}</p><button type="button" data-act="plsms">📱 Réessayer</button>`}
-}
-function smsAsk(jobs){
-  const g=new Map();jobs.forEach(j=>{const k=j.client_id+'|'+j.date;g.set(k,[...(g.get(k)||[]),j])});
-  const L=[...g.values()].map(v=>{const j=v.sort((a,b)=>(a.time||'').localeCompare(b.time||''))[0];const c=client(j.client_id)||{};return {j,ids:v.map(x=>x.id),c,mob:mobileOf(c.tel),done:v.some(x=>x.sms_at)}});
-  const ok=L.filter(x=>x.mob);
-  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>📱 Prévenir les clients par SMS</h2>
-  <p class="note" style="margin-top:0">Chaque client reçoit un SMS avec le jour et l'heure de passage (texte adapté : Métro, SAV Lucky, livraison LRMS ou mise en service).</p>
-  <div class="smsl">${L.map((x,i)=>`<label class="cbl"><input type="checkbox" data-smsi="${i}" ${x.mob&&!x.done?'checked':''} ${x.mob?'':'disabled'}> <span><b>${esc(x.c.rs||'?')}</b> · ${esc(fd(x.j.date))} ${esc(x.j.time||'')} · ${esc(JKN.find(k=>k[0]===jobKind(x.j))[1])}<br><span class="note">${x.mob?esc(x.mob)+(x.done?' · <b>déjà prévenu</b>':''):'⚠️ Pas de portable dans la fiche'}</span></span><span class="smsst" data-smst="${i}"></span></label>`).join('')}</div>
-  <div class="row" style="justify-content:flex-end;margin-top:10px"><button type="button" class="btn-k" id="smsgo" ${ok.length?'':'disabled'}>Envoyer les SMS</button></div>`);
-  $('smsgo').onclick=ev=>busy(ev.currentTarget,async()=>{
-    const pick=[...document.querySelectorAll('[data-smsi]:checked')].map(x=>L[+x.dataset.smsi]);if(!pick.length)return toast('Cochez au moins un client');
-    const {data,error}=await sb.functions.invoke('sms',{body:{job_ids:pick.flatMap(x=>x.ids)}});
-    let err=error?((await error.context?.json?.().catch(()=>null))?.error||error.message):data?.error;if(err)return toast(err);
-    let n=0;for(const r of data.results||[]){const i=L.findIndex(x=>x.ids.includes(r.job_ids[0]));const el=document.querySelector(`[data-smst="${i}"]`);
-      if(r.ok){n++;JB.filter(j=>r.job_ids.includes(j.id)).forEach(j=>j.sms_at=r.at)}
-      if(el)el.innerHTML=r.ok?'<span class="mailok">✓ envoyé</span>':`<span class="mailko">${esc(r.error)}</span>`}
-    toast(n+' SMS envoyé'+(n>1?'s':''));render();
-  });
-}
 const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/g,'');return `sms:${n}${/iPhone|iPad|Mac/.test(navigator.userAgent)?'&':'?'}body=${encodeURIComponent(txt)}`};
 const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
 const cliMsg=j=>{const c=client(j.client_id)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
@@ -1424,9 +1397,7 @@ async function plSend(btn){
     JB=JB.concat(saved);
     for(const dt of plDates())delete P.rows[dt];plSave();
     plResult(saved.slice(0,items.length),P.notify,P.ents);
-    PLSAVED=saved;const box=$('plsmsres');
-    if(box)box.innerHTML=P.sms?'<p class="note">Envoi des SMS…</p>':'<button type="button" data-act="plsms">📱 Prévenir ces clients par SMS</button>';
-    if(P.sms&&box)smsQuick(saved,box);
+
   });
 }
 function plResult(jobs,notify,ents){
@@ -1436,7 +1407,6 @@ function plResult(jobs,notify,ents){
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>✅ Programme de ${esc(tech)} envoyé</h2>
   <p>${jobs.length} intervention${jobs.length>1?'s':''} du ${fd(ds[0])} au ${fd(ds.at(-1))}. ${esc(tech)} ${/\+/.test(tech)?'les voient':'les voit'} maintenant dans « Mon programme », et vous dans le Programme.</p>
   <h3>Entrepôts</h3>${Object.keys(groups).length?Object.entries(groups).map(([e,js])=>{const em=entMail(e);return `<div class="plres"><div><b>${esc(e)}</b> · ${js.length} intervention${js.length>1?'s':''}<br><span class="note">${em?esc(em):'Adresse à ajouter dans Réglages → Entrepôts'}</span></div><div class="row">${em?`<button type="button" class="btn-k" data-plmail="ent" data-ent="${esc(e)}" data-ids="${js.map(j=>j.id).join(',')}">✉️ Envoyer</button><a class="btnl" href="mailto:${esc(em)}?subject=${encodeURIComponent('Programme '+CO.name+' – '+e)}&body=${encodeURIComponent(entTxt(e,js))}">Ouvrir dans Mail</a>`:''}</div><div class="plst" data-st="ent-${esc(e)}"></div></div>`}).join(''):'<p class="note">Aucun entrepôt indiqué sur ces interventions.</p>'}
-  <h3>SMS aux clients</h3><div id="plsmsres"></div>
   <h3>Clients</h3>${jobs.map(j=>{const c=client(j.client_id)||{};return `<div class="plres"><div><b>${esc(c.rs||'')}</b> · ${esc(fd(j.date))} ${esc(j.time||'')}<br><span class="note">${esc([c.tel,c.email].filter(Boolean).join(' · ')||'Ni téléphone ni email dans la fiche')}</span></div><div class="row">${c.email?`<button type="button" data-plmail="cli" data-ids="${j.id}">✉️ Email</button>`:''}${c.tel?`<a class="btnl" href="${esc(smsHref(c.tel,cliMsg(j)))}">💬 SMS</a>`:''}</div><div class="plst" data-st="cli-${j.id}"></div></div>`}).join('')}`,true);
   if(notify){const ids=jobs.filter(j=>client(j.client_id)?.email).map(j=>j.id);if(ids.length)plMail('cli',ids)}
   if(ents)Object.entries(groups).forEach(([e,js])=>{if(entMail(e))plMail('ent',js.map(j=>j.id),e)});
@@ -2410,8 +2380,6 @@ document.addEventListener('click',e=>{
   if(a==='traite')return setStatus(bon(cur),'traite',t);
   if(a==='reopen')return setStatus(bon(cur),'envoye',t);
   if((a==='newbon'||a==='newscan')&&cerfaStop())return;
-  if(a==='plsms')return smsAsk(PLSAVED);
-  if(a==='smsday'){const pf=ftech?(j=>j.tech_id===ftech):(()=>true);return smsAsk(JB.filter(j=>j.date===day&&pf(j)))}
   if(a==='newbon')return kindPick(null,'fill');
   if(a==='delbon')return open(`<h2>Supprimer le bon N° ${nb(bon(cur).num)} ?</h2><p>Le bon sera supprimé définitivement. Les photos restent dans la fiche du client.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delbon2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delbon2')return busy(t,async()=>{await must(sb.from('bons').delete().eq('id',cur));BN=BN.filter(x=>x.id!==cur);close();go('bons');toast('Bon supprimé')});
@@ -2484,7 +2452,6 @@ m.addEventListener('change',e=>{
   if(t.id==='pfst'){const b=bon(cur);pfSave(b,t.value);return render()}
   if(t.id==='plstart'&&t.value){plLoad().start=t.value;plSave();return render()}
   if(t.id==='pldays'){plLoad().days=+t.value;plSave();return render()}
-  if(t.id==='plsms'){plLoad().sms=t.checked;plSave();return}
   if(t.id==='plnotify'||t.id==='plents'){plLoad()[t.id==='plnotify'?'notify':'ents']=t.checked;plSave();return}
   if(d.actChange==='pickclient'){const b=bon(cur);const c=client(t.value);if(c){b.client_id=c.id;b.cli=pick(c);touchBon();render()}return}
   if(d.prole){const pr=PROF.find(x=>x.id===d.prole);if(pr.id===ME.id)return;return busy(null,async()=>{await must(sb.from('profiles').update({role:t.value}).eq('id',pr.id));pr.role=t.value;render();toast(pr.name+' : '+(t.value==='bureau'?'bureau':'technicien'))})}
