@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0250';
+const APPV='20261207.0300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -42,6 +42,34 @@ const isB=()=>ME&&ME.role==='bureau';
 const client=id=>CL.find(c=>c.id===id);
 const fold=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const cliHay=c=>fold([c.rs,c.ville,c.cp,c.adresse,c.contact,c.tel,c.tel&&c.tel.replace(/\s/g,''),c.email,c.code].join(' '));
+// analyse d'un client collé en un bloc (bordereau Métro, mail…) : nom / contact (n° carte) adresse CP ville Tél.
+function cliParse(txt){
+  let s=String(txt||'').replace(/\s+/g,' ').trim();if(!s)return null;const o={};
+  const em=s.match(/[^\s@,;:()]+@[^\s@,;:()]+\.[a-z]{2,}/i);if(em){o.email=em[0];s=s.replace(em[0],' ')}
+  const tl=s.match(/(?:t[ée]l(?:[ée]phone)?\.?|portable|mobile|gsm)?\s*:?\s*((?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4})(?!\d)/i);
+  if(tl){o.tel=tl[1].replace(/^\+33\s?/,'0').replace(/\D/g,'').replace(/(\d{2})(?=\d)/g,'$1 ');s=s.replace(tl[0],' ')}
+  const ca=s.match(/\(\s*(\d{9,14})\s*\)/);if(ca){o.carte=ca[1];s=s.replace(ca[0],' ')}
+  s=s.replace(/\s+/g,' ').replace(/[\s,;:-]+$/,'').trim();
+  const cv=s.match(/(?:^|[\s,])(\d{5})\s+([A-Za-zÀ-ÿ'’][A-Za-zÀ-ÿ'’ -]*?)\s*$/);
+  if(!cv)return Object.keys(o).length?Object.assign({rs:s},o):null;
+  o.cp=cv[1];o.ville=cv[2].trim();s=s.slice(0,cv.index).replace(/[\s,]+$/,'').trim();
+  const ST='rue|r\\.|passage|avenue|av\\.?|bd|boulevard|place|pl\\.|chemin|ch\\.|route|rte|faubourg|fbg|impasse|imp\\.?|all[ée]e|quai|cours|square|zone|za|zi|zac|lieu[- ]dit|lotissement|lot\\.|parc|centre|cc|cit[ée]|domaine|mont[ée]e|sentier|voie|esplanade|promenade|r[ée]sidence|hameau';
+  const re=new RegExp(`(?:^|\\s)((?:\\d{1,4}\\s?(?:bis|ter|[a-c])?,?\\s+)?(?:${ST})(?=\\s|$))`,'ig');let m,at=-1;
+  while((m=re.exec(s))){const i=m.index+(m[0].length-m[1].length);if(i>0){at=i;break}}
+  if(at<0){const n=s.match(/\s(\d{1,4}\s?(?:bis|ter)?\s+[A-Za-zÀ-ÿ])/);if(n)at=n.index+1}
+  let name=at>0?s.slice(0,at).trim():s;if(at>0)o.adresse=s.slice(at).trim();
+  name=name.replace(/[\s,;:-]+$/,'');const sl=name.split(/\s+\/\s+/);
+  o.rs=sl[0].trim();if(sl.length>1)o.contact=sl.slice(1).join(' / ').trim();
+  return o;
+}
+// nouveau client tapé ou collé : on range les infos dans la fiche, et on réutilise la fiche si elle existe déjà (même n° de carte ou même nom)
+async function newCli(text){
+  const o=cliParse(text)||{rs:String(text||'').trim()};o.rs=(o.rs||String(text).trim()).slice(0,120);
+  const ex=CL.find(c=>(o.carte&&c.carte===o.carte)||fold(c.rs).trim()===fold(o.rs).trim());
+  if(ex){const fill={};for(const k of ['contact','carte','adresse','cp','ville','tel','email'])if(o[k]&&!ex[k])fill[k]=o[k];
+    if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',ex.id).select().single();if(!u.error)Object.assign(ex,u.data)}return ex}
+  const c=await must(sb.from('clients').insert(o).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));return c}
+const cliPrev=t=>{const o=cliParse(t);return o&&(o.ville||o.tel||o.carte)?[o.rs,o.contact,o.adresse,[o.cp,o.ville].filter(Boolean).join(' '),o.tel?'☎ '+o.tel:'',o.carte?'carte '+o.carte:''].filter(Boolean).join(' · '):''};
 function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w.length)return [];const r=[];for(const c of CL){const h=cliHay(c);if(w.every(x=>h.includes(x))){r.push(c);if(r.length>=n)break}}return r}
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
@@ -332,7 +360,7 @@ function jobCard(j){
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
   ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
   ${pjList(j)}
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a><a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME&&!isB()?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
@@ -393,7 +421,7 @@ function jobForm(j){
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${j.id?'Modifier':'Nouvelle'} intervention</h2>
   <form id="jf" class="grid">
    <div class="f" style="grid-column:1/-1"><label class="f" for="jq">Client (tapez le nom, la ville ou le téléphone)</label><input type="hidden" id="jc" value="${esc(j.client_id||'')}"><input type="search" id="jq" autocomplete="off" placeholder="🔎 Rechercher dans les fiches clients" value="${esc(client(j.client_id)?.rs||'')}"><div id="jres" class="cres"></div><p class="note" id="jsel" style="margin:4px 0 0">${client(j.client_id)?'Fiche : '+esc([client(j.client_id).rs,client(j.client_id).ville].filter(Boolean).join(' · ')):''}</p></div>
-   <label class="f" id="jnw" style="grid-column:1/-1;display:none">Raison sociale du nouveau client<input id="jnr" maxlength="80"></label>
+   <label class="f" id="jnw" style="grid-column:1/-1;display:none">Nouveau client : nom, ou collez toutes les infos du bordereau (adresse, téléphone…)<input id="jnr" maxlength="400"><span class="note" id="jnp"></span></label>
    <label class="f">Technicien<select id="jt"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===j.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
    ${j.id?'':`<div class="f"><span class="pjt">Aussi pour (même programme)</span><div class="row" style="gap:4px 12px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jalso="${t.id}"> ${esc(t.name)}</label>`).join('')}</div></div>`}
    <label class="f">Jour<input id="jd" type="date" value="${esc(j.date)}" required></label>
@@ -408,7 +436,8 @@ function jobForm(j){
   const pjR=()=>{$('jpj').innerHTML=[...keep.map((f,i)=>`<span>📎 ${esc(f.name)} <button type="button" data-pjk="${i}" aria-label="Retirer">✕</button></span>`),...add.map((f,i)=>`<span>📎 ${esc(f.name)} <i>(à enregistrer)</i> <button type="button" data-pja="${i}" aria-label="Retirer">✕</button></span>`)].join('')};pjR();
   $('jpj').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();if(b.dataset.pjk!==undefined)gone.push(...keep.splice(+b.dataset.pjk,1));else add.splice(+b.dataset.pja,1);pjR()};
   $('jpf').onchange=e=>{pjAccept(add,e.target.files);e.target.value='';pjR()};
-  const showNew=on=>{$('jnw').style.display=on?'flex':'none';if(on&&!$('jnr').value)$('jnr').value=jq.value.trim()};
+  const jnp=()=>{const t=cliPrev($('jnr').value);$('jnp').textContent=t?'✓ Fiche créée avec : '+t:''};$('jnr').oninput=jnp;
+  const showNew=on=>{$('jnw').style.display=on?'flex':'none';if(on&&!$('jnr').value)$('jnr').value=jq.value.trim();jnp()};
   jq.oninput=()=>{$('jc').value='';$('jsel').textContent='';const r=cliFind(jq.value);
     jres.innerHTML=jq.value.trim()?r.map(c=>`<button type="button" data-jpick="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')+'<button type="button" data-jpick="__new"><b>+ Nouveau client</b><span>Créer une fiche pour « '+esc(jq.value.trim())+' »</span></button>':'';showNew(false)};
   jres.onclick=e=>{const bt=e.target.closest('[data-jpick]');if(!bt)return;const id=bt.dataset.jpick;jres.innerHTML='';
@@ -417,7 +446,7 @@ function jobForm(j){
   $('jf').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{
     let cid=$('jc').value;
     if(cid==='__new'){const rs=$('jnr').value.trim();if(!rs){$('jnr').focus();return}
-      const c=await must(sb.from('clients').insert({rs}).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));cid=c.id}
+      const c=await newCli(rs);cid=c.id}
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
     const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim()};
     const also=j.id?[]:[...document.querySelectorAll('[data-jalso]:checked')].map(x=>x.dataset.jalso).filter(id=>id!==row.tech_id);
@@ -1340,7 +1369,7 @@ function plSug(k){
   const v=r.cq.trim();if(!v){box.innerHTML='';return}
   const byCode=CL.filter(c=>c.code&&c.code===v.replace(/\s/g,''));
   const list=byCode.length?byCode:cliFind(v,6);
-  box.innerHTML=list.map(c=>`<button type="button" data-plpick="${k}|${c.id}">${plCli(c)}<small>${esc([c.adresse,c.cp].filter(Boolean).join(' '))}</small></button>`).join('')+(/^\d+$/.test(v)&&!list.length?'<span class="note">Aucun client avec ce numéro</span>':(!list.length?'<span class="note">Nouveau client : sa fiche sera créée à l\'envoi</span>':''));
+  box.innerHTML=list.map(c=>`<button type="button" data-plpick="${k}|${c.id}">${plCli(c)}<small>${esc([c.adresse,c.cp].filter(Boolean).join(' '))}</small></button>`).join('')+(/^\d+$/.test(v)&&!list.length?'<span class="note">Aucun client avec ce numéro</span>':(!list.length?`<span class="note">Nouveau client : sa fiche sera créée à l'envoi${cliPrev(v)?'<br>✓ '+esc(cliPrev(v)):''}</span>`:''));
 }
 const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/g,'');return `sms:${n}${/iPhone|iPad|Mac/.test(navigator.userAgent)?'&':'?'}body=${encodeURIComponent(txt)}`};
 const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
@@ -1351,7 +1380,7 @@ async function plSend(btn){
   for(const dt of plDates())plRows(dt).forEach((r,i)=>{if(!r.client_id&&!r.cq.trim())return;if(!r.client_id&&/^\d+$/.test(r.cq.trim()))bad.push(fd(dt)+' '+r.time+' (n° '+r.cq.trim()+')');items.push({dt,r})});
   if(bad.length)return toast('Client introuvable : '+bad.join(', ')+'. Choisissez la fiche dans la liste.');
   await busy(btn,async()=>{
-    for(const it of items)if(!it.r.client_id){const c=await must(sb.from('clients').insert({rs:it.r.cq.trim()}).select().single());CL.push(c);it.r.client_id=c.id}
+    for(const it of items)if(!it.r.client_id){const c=await newCli(it.r.cq.trim());it.r.client_id=c.id}
     CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));
     const rows=TT.flatMap(tid=>items.map(({dt,r})=>({client_id:r.client_id,tech_id:tid,date:dt,time:r.time,type:r.type,defaut:r.defaut.trim(),entrepot:(r.entrepot||client(r.client_id)?.entrepot||'').trim(),...(TT.length>1?{equipe:TT}:{})})));
     let res=await sb.from('jobs').insert(rows).select();
