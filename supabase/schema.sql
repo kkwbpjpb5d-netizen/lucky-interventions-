@@ -642,3 +642,8 @@ begin
 end $$;
 revoke all on function public.rappel_rapports_liste(text) from public, anon, authenticated;
 grant execute on function public.rappel_rapports_liste(text) to service_role;
+
+-- Notification « programme envoyé » (fonction « notif », réservée au bureau)
+create or replace function public.vapid_admin() returns jsonb language sql stable security definer set search_path = '' as $$ select jsonb_build_object('pub', pub, 'priv', priv) from private.vapid where id = 1 $$;
+revoke all on function public.vapid_admin() from public, anon, authenticated;
+grant execute on function public.vapid_admin() to service_role;

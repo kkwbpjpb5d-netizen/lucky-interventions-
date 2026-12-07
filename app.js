@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0440';
+const APPV='20261207.0450';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -501,6 +501,7 @@ function jobForm(j){
       const pj=[...keep,...up];const s2=await must(sb.from('jobs').update({pj}).eq('id',saved.id).select().single());Object.assign(saved,s2);
       if(gone.length)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
     JB=JB.filter(x=>x.id!==saved.id).concat(saved);
+    if(!j.id&&saved.tech_id)notifTech([saved.id,...sib.map(x=>x.id)],'one');
     day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+((saved.equipe||[]).length>1?saved.equipe.map(tname).join(' + '):tname(saved.tech_id)):''));
   })};
 }
@@ -1454,6 +1455,10 @@ function jobMsgForm(id){
 const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/g,'');return `sms:${n}${/iPhone|iPad|Mac/.test(navigator.userAgent)?'&':'?'}body=${encodeURIComponent(txt)}`};
 const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
 const cliMsg=j=>{const c=client(j.client_id)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
+// notification sur le téléphone du technicien (programme envoyé, intervention ajoutée)
+function notifTech(ids,mode){if(!ids.length||OFF)return;sb.functions.invoke('notif',{body:{job_ids:ids,mode}}).then(({data})=>{const L=(data&&data.sent)||[];if(!L.length)return;
+  const ok=L.filter(x=>x.ok).map(x=>x.name),ko=L.filter(x=>!x.ok).map(x=>x.name);
+  toast([ok.length?'🔔 Notification envoyée à '+ok.join(', '):'',ko.length?ko.join(', ')+" n'a pas encore autorisé les notifications":''].filter(Boolean).join(' · '))}).catch(()=>{})}
 async function plSend(btn){
   const P=plLoad();const TT=plTechs();if(!P.tech)return toast('Choisissez le technicien');
   const items=[];const bad=[];
@@ -1472,6 +1477,7 @@ async function plSend(btn){
     JB=JB.concat(saved);
     for(const dt of plDates())delete P.rows[dt];plSave();
     plResult(saved.slice(0,items.length),P.notify,P.ents);
+    notifTech(saved.map(j=>j.id),'prog');
 
   });
 }
