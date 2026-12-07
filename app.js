@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0400';
+const APPV='20261207.0410';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -264,6 +264,7 @@ async function go(v,id){
     if(v==='compta'){render();await loadR()}
     if(v==='heures')await loadH();
     if(v==='facs'||v==='fac')await loadFac();
+    if(v==='pfs'||v==='pf')await loadPFT();
   }catch(e){if(isNet(e))setOff(true);else toast(errMsg(e))}
   render();window.scrollTo(0,0);
 }
@@ -1488,7 +1489,19 @@ function pfTot(D){
   return {lines,ht,taxes,tva,ttc,acompte:ac,net:r2(ttc-ac)};
 }
 // dossiers de préfacturation : LRMS (par entrepôt Métro), SAV Métro, SAV Lucky
-const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky']];
+const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky'],['tickets','🧾','Tickets']];
+// tickets des 6 derniers mois pour la préfacturation (triés par technicien et par mois)
+let PFT=[];
+async function loadPFT(){if(!isB())return;const r=await sb.from('tickets').select('*').gte('date',iso(addD(today(),-185))).order('date',{ascending:false});if(!r.error){PFT=r.data;await signUrls('tickets',PFT.map(t=>t.path).filter(Boolean))}}
+function vPfTickets(){
+  const T=techs();const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
+  const L=PFT.filter(t=>!PFE||t.tech_id===PFE);
+  const chips=`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Toute l'équipe <small>${PFT.length}</small></button>${T.map(p=>{const x=PFT.filter(t=>t.tech_id===p.id);return `<button type="button" data-pfe="${p.id}" aria-pressed="${PFE===p.id}">${esc(p.name)} <small>${x.length}${x.length?' · '+eur(x.reduce((s,t)=>s+num(t.montant),0)):''}</small></button>`}).join('')}</div>`;
+  const by={};L.forEach(t=>{const m=(t.date||'').slice(0,7);(by[m]=by[m]||[]).push(t)});
+  return chips+`<div class="scroll"><table class="tbl stack"><thead><tr><th>Date</th><th>Technicien</th><th>Type</th><th>Station / magasin</th><th>Rapport lié</th><th class="num">Montant TTC</th></tr></thead><tbody>
+  ${Object.entries(by).map(([m,l])=>`<tr class="pfm"><td colspan="5">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td><td class="num">${eur(l.reduce((s,t)=>s+num(t.montant),0))}</td></tr>${l.map(t=>{const b=t.bon_id&&BN.find(x=>x.id===t.bon_id);return `<tr class="click" data-tk="${t.id}"><td data-l="Date">${fd(t.date)}</td><td data-l="Technicien">${esc(tname(t.tech_id)||'—')}</td><td data-l="Type">${esc(t.category||'Carburant')}</td><td data-l="Station">${esc(t.station||'')}</td><td data-l="Rapport">${b?`<button type="button" class="lnk" data-pf="${b.id}">N° ${nb(b.num)} ${esc(b.cli.rs||'')}</button>`:'<span class="note">—</span>'}</td><td data-l="Montant" class="num">${eur(num(t.montant))}</td></tr>`}).join('')}`).join('')||'<tr><td colspan="6" class="free">Aucun ticket sur les 6 derniers mois.</td></tr>'}
+  </tbody></table></div><p class="note">Touchez un ticket pour le voir ou le corriger. Un ticket lié à un rapport (pièce achetée pour un client) peut être ajouté à sa préfacture.</p>`;
+}
 const PFENTS=['Colmar','Mulhouse','Strasbourg','Belfort','Chalon','Dijon','Bourg-en-Bresse'];
 let PFD='lrms',PFE='';
 function pfEnt(b){const j=b.job_id&&JB.find(x=>x.id===b.job_id);const c=client(b.client_id);
@@ -1501,7 +1514,7 @@ function vPfs(){
   const inDir=all.filter(b=>b.kind===PFD);
   const list=inDir.filter(b=>PFD!=='lrms'||!PFE||(PFE==='?'?!pfEnt(b):pfEnt(b)===PFE)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const cnt=l=>{const n=l.filter(pfTodo).length;return `${l.length} rapport${l.length>1?'s':''}${n?` · <b>${n} à facturer</b>`:''}`};
-  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${cnt(x)}</small></button>`}).join('')}</div>
+  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);const mm=iso(today()).slice(0,7),tm=PFT.filter(t=>(t.date||'').startsWith(mm));return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${k==='tickets'?`${PFT.length} ticket${PFT.length>1?'s':''} · ce mois : <b>${eur(tm.reduce((s,t)=>s+num(t.montant),0))}</b>`:cnt(x)}</small></button>`}).join('')}</div>
    ${PFD==='lrms'?`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Tous les entrepôts <small>${inDir.length}</small></button>${PFENTS.map(e=>{const x=inDir.filter(b=>pfEnt(b)===e);return `<button type="button" data-pfe="${e}" aria-pressed="${PFE===e}">Métro ${e} <small>${x.length}${x.filter(pfTodo).length?' · '+x.filter(pfTodo).length+' à fact.':''}</small></button>`}).join('')}${(()=>{const x=inDir.filter(b=>!pfEnt(b));return x.length?`<button type="button" data-pfe="?" aria-pressed="${PFE==='?'}" class="pfq">⚠️ Entrepôt à préciser <small>${x.length}</small></button>`:''})()}</div>`:''}`;
   let lastM='';const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
   const soc=SOC();
@@ -1509,9 +1522,9 @@ function vPfs(){
   <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
   ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
   ${dirs}
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
+  ${PFD==='tickets'?vPfTickets():`<div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
   ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="7">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click" data-pf="${b.id}"><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="7" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
-  </tbody></table></div>`;
+  </tbody></table></div>`}`;
 }
 function pfDoc(b){if(!PF[b.id])PF[b.id]={bon_id:b.id,data:pfNew(b),status:'brouillon',_new:true};return PF[b.id].data}
 function vPf(){
@@ -1531,6 +1544,7 @@ function vPf(){
    ${T.lines.map((l,i)=>`<tr><td><input data-pfl="${i}.ref" value="${esc(l.ref)}" aria-label="Référence"></td><td><input data-pfl="${i}.des" value="${esc(l.des)}" aria-label="Désignation"></td><td><input data-pfl="${i}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-pfl="${i}.unit" aria-label="Unité">${UNITS.map(([k,lb])=>`<option value="${k}" ${l.unit===k?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-pfl="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n${num(l.pu)?'':' warn'}" aria-label="Prix unitaire HT"></td><td><input data-pfl="${i}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-pflt="${i}">${eur(l.tot)}</td><td><button type="button" data-pfdel="${i}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:8px"><button type="button" data-act="pfadd">+ Ligne</button><button type="button" data-act="pfcat" class="btn-k">+ Depuis le catalogue</button><button type="button" data-act="pfregen">↺ Recalculer depuis le rapport</button></div>
+   ${(()=>{const tl=PFT.filter(t=>t.bon_id===b.id);return tl.length?`<div class="pftk"><b>🧾 Tickets liés à ce rapport</b>${tl.map(t=>{const done=D.lines.some(l=>l.tk===t.id);return `<div class="row" style="justify-content:space-between;gap:8px"><span>${fd(t.date)} · ${esc(t.category||'Carburant')}${t.station?' · '+esc(t.station):''} · <b>${eur(num(t.montant))} TTC</b></span>${done?'<span class="mailok" style="margin:0">✓ ajouté</span>':`<button type="button" data-pftk="${t.id}">+ Ajouter à la facture</button>`}</div>`}).join('')}</div>`:''})()}
    <div class="tot" id="pftot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention / description (apparaît sur la facture)<textarea data-pfh="note" rows="3">${esc(D.note)}</textarea></label>
    <label class="f" style="max-width:220px">Acompte déjà reçu (€ TTC)<input data-pfh="acompte" value="${esc(D.acompte||'')}" inputmode="decimal"></label></div></div>
@@ -2318,7 +2332,7 @@ document.addEventListener('click',e=>{
   if(d.jmsg)return jobMsgForm(d.jmsg);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
-  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk));
+  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
@@ -2333,6 +2347,7 @@ document.addEventListener('click',e=>{
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
     return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})});await go('bon',id);if(scan)scanSheet()})}
+  if(d.pftk){const b=bon(cur);const t=PFT.find(x=>x.id===d.pftk);if(!b||!t)return;const tv=num(S.tva)||20;pfDoc(b).lines.push({ref:'FRAIS',des:`${t.category||'Achat'}${t.station?' – '+t.station:''} (ticket du ${fd(t.date)})`,q:1,unit:'U',pu:r2(num(t.montant)/(1+tv/100)),tva:tv,tk:t.id});pfSave(b);toast('Ticket ajouté (montant converti en HT)');return render()}
   if(d.pfd){PFD=d.pfd;PFE='';return render()}
   if(d.pfe!==undefined){PFE=d.pfe;return render()}
   if(d.pf)return go('pf',d.pf);
