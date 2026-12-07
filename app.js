@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0340';
+const APPV='20261207.0350';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -360,7 +360,7 @@ function jobCard(j){
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
   ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
   ${pjList(j)}
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a><a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME&&!isB()?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>${isB()?`<button type="button" data-jmsg="${j.id}">💬 Message</button>`:`<a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`}`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
 }
@@ -1377,6 +1377,30 @@ function plSug(k){
 /* ===== type de rapport prévu pour une intervention ===== */
 const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service']];
 const jobKind=j=>j.kind||(/m[eé]tro/i.test(j.entrepot||'')?'metro':'lucky');
+// messages pré-écrits du bureau : demande de confirmation du rendez-vous, adaptée au type de rapport
+function jobMsg(j,k){
+  const t=today(),d=parse(j.date),dd=Math.round((d-t)/864e5);
+  const quand=(dd===0?"aujourd'hui":dd===1?'demain, '+longF.format(d):'le '+longF.format(d))+(j.time?' vers '+j.time.slice(0,5).replace(':','h').replace(/^0/,''):'');
+  const qui={lrms:'Bonjour, ici Lucky Installations, partenaire Métro, pour la livraison de votre produit.',
+    metro:'Bonjour, ici Lucky Installations, technicien SAV Métro, pour l\'intervention sur votre appareil.',
+    pv:'Bonjour, ici Lucky Installations, SAV Métro, pour la mise en service de vos appareils.',
+    lucky:'Bonjour, ici le SAV Lucky Installations, pour l\'intervention sur votre appareil.'}[k]||'';
+  const quoi=k==='lrms'?`Nous pouvons vous livrer ${quand}.`:`Nous pouvons passer chez vous ${quand}.`;
+  return `${qui}\n${quoi}\nMerci de bien vouloir nous confirmer ce rendez-vous en répondant à ce message.\nSans votre confirmation, le rendez-vous ne pourra pas être maintenu et la prestation ne sera pas réalisée.\nLucky Installations - 03 89 45 72 23`;
+}
+function jobMsgForm(id){
+  const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};let k=jobKind(j);
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>💬 Message au client</h2>
+  <p class="note" style="margin-top:0"><b>${esc(c.rs||'')}</b> · ${esc(c.tel||'pas de téléphone')}</p>
+  <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
+  <textarea id="jmt" rows="9" style="width:100%;margin-top:10px;font-size:16px">${esc(jobMsg(j,k))}</textarea>
+  <p class="note">Vous pouvez modifier le texte avant d'envoyer. Le SMS part depuis votre téléphone (gratuit).</p>
+  <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" id="jmc">📋 Copier (WhatsApp…)</button><a class="btnl btn-k" id="jms" href="#">💬 Ouvrir dans SMS</a></div>`);
+  const upd=()=>{$('jms').href=smsHref(c.tel,$('jmt').value)};upd();$('jmt').oninput=upd;
+  $('jmk').onclick=e=>{const b=e.target.closest('[data-jmk]');if(!b)return;e.stopPropagation();k=b.dataset.jmk;$('jmk').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));$('jmt').value=jobMsg(j,k);upd()};
+  $('jmc').onclick=async()=>{try{await navigator.clipboard.writeText($('jmt').value);toast('Message copié')}catch(e){$('jmt').select();toast('Sélectionnez le texte et copiez-le')}};
+  if(!c.tel)$('jms').classList.add('off');
+}
 const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/g,'');return `sms:${n}${/iPhone|iPad|Mac/.test(navigator.userAgent)?'&':'?'}body=${encodeURIComponent(txt)}`};
 const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
 const cliMsg=j=>{const c=client(j.client_id)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
@@ -2276,6 +2300,7 @@ document.addEventListener('click',e=>{
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
   if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
   if(d.pjo)return pjOpen(d.pjo);
+  if(d.jmsg)return jobMsgForm(d.jmsg);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
   if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk));
