@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0210';
+const APPV='20261207.0220';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -431,14 +431,27 @@ async function openJob(id,btn,scan,kind){
 // tarifs : Métro et Lucky ont chacun leurs forfaits, taux horaire et prix au km
 const TKIND=k=>k==='metro'?'metro':'lucky';
 function tf(kind,key){const T=S.tarifs&&S.tarifs[TKIND(kind)];const v=T&&T[key];return v!==undefined&&v!==null&&v!==''?num(v):num(S[key])}
+// recharge de fluide cochée : R290 / R600a au forfait ; autres fluides au prix d'1 kg jusqu'à 1 kg, au-delà au prorata du poids
+const GZ_NOT=/(plancha|four|friteuse|grillade|fourneau|plaque|bruleur|brûleur)/i;
+function flQ(b){
+  const F=b.fluide||{};if(!['metro','lucky'].includes(b.kind)||!F.recharge||!F.gaz)return null;
+  // déjà facturée par une ligne « recharge » du catalogue : pas de doublon
+  if((b.lignes||[]).some(l=>{const t=[l.ref,l.des,(CAT.find(c=>c.code===l.code)||{}).designation].filter(Boolean).join(' ');return GZ_ACT.test(fold(t))&&GZ_FL.test(t)&&!GZ_NOT.test(t)}))return null;
+  const n=flName(F);
+  if(FL_OK(n))return {ref:'FLUIDE',des:`Recharge de fluide ${n} (forfait)`,q:1,unit:'forfait',pu:tf(b.kind,'fl_a3')};
+  let kg=num(F.kg);if(kg>50)kg=kg/1000;// tapé en grammes
+  const q=Math.round(Math.max(1,kg)*1000)/1000;
+  return {ref:'FLUIDE',des:`Recharge de fluide ${n}${kg?' – '+String(Math.round(kg*1000)/1000).replace('.',',')+' kg':''}${q>1?' (au prorata)':' (jusqu\'à 1 kg)'}`,q,unit:'kg',pu:tf(b.kind,'fl')};
+}
 function calc(b,withCat=true){
   const pieces=b.lignes.reduce((s,l)=>s+num(l.q)*(l.code&&!withCat?0:lpu(l)),0);
   const diag=b.diag?tf(b.kind,b.diag.toLowerCase()):0;
   const km=b.horsZone?num(b.km)*tf(b.kind,'km'):0;
   const taux=num(b.taux)||tf(b.kind,'taux');
   const mo=num(b.temps)*taux;
-  const prest=diag+km+mo,ht=pieces+prest,tva=ht*num(S.tva)/100,ttc=ht+tva;
-  return {pieces,diag,km,mo,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
+  const F=flQ(b),fl=F?F.q*F.pu:0;
+  const prest=diag+km+mo+fl,ht=pieces+prest,tva=ht*num(S.tva)/100,ttc=ht+tva;
+  return {pieces,diag,km,mo,fl,taux,prest,ht,tva,ttc,reste:ttc-num(b.acompte)};
 }
 const F=(label,path,val,o={})=>`<label class="f" ${o.w?'style="grid-column:1/-1"':''}>${label}${o.area?`<textarea data-b="${path}" maxlength="1000">${esc(val)}</textarea>${micB(path)}`:`<input data-b="${path}" value="${esc(val)}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="200">`}</label>`;
 /* ========= Saisie directement sur le formulaire papier ========= */
@@ -484,6 +497,7 @@ function paperFact(b){
     <tr><td><b>FORFAIT DIAGNOSTIC :</b> ${['Z1','Z2','Z3'].map(z=>CB('diag',z,b.diag,z)).join('')} <small class="note">(${['z1','z2','z3'].map(z=>eur(tf(b.kind,z))).join(' / ')})</small></td><td class="st">S/Total :</td><td class="n" data-tv="diag">${eur(c.diag)}</td></tr>
     <tr><td><label class="cbx"><input type="checkbox" data-b="horsZone" ${b.horsZone?'checked':''}><i></i>Hors zone</label> <span class="inl2">+ KM : <input class="ln sm" data-b="km" value="${esc(b.km)}" inputmode="decimal" aria-label="Kilomètres"> × TAUX : ${eur(tf(b.kind,'km'))}</span></td><td class="st">S/Total :</td><td class="n" data-tv="km">${eur(c.km)}</td></tr>
     <tr><td><b>MAIN D'ŒUVRE</b> <span class="inl2">TEMPS : <input class="ln sm" data-b="temps" value="${esc(b.temps)}" inputmode="decimal" placeholder="h" aria-label="Temps en heures"> × TAUX HORAIRE : <input class="ln sm" data-b="taux" value="${esc(b.taux)}" inputmode="decimal" placeholder="${esc(tf(b.kind,'taux'))}" aria-label="Taux horaire"></span></td><td class="st">S/Total :</td><td class="n" data-tv="mo">${eur(c.mo)}</td></tr>
+    ${flQ(b)?(F=>`<tr><td><b>RECHARGE DE FLUIDE</b> <span class="inl2" data-fld>${esc(flLab(F))}</span></td><td class="st">S/Total :</td><td class="n" data-tv="fl">${eur(c.fl)}</td></tr>`)(flQ(b)):''}
     <tr><td colspan="2"><b>TOTAL PRESTATIONS H.T.</b></td><td class="n" data-tv="prest">${eur(c.prest)}</td></tr>
    </tbody></table>
    <p class="note" id="catnote" style="margin:6px 0 0"></p>
@@ -551,7 +565,7 @@ function gasInfo(b){
 }
 function gasDetect(b){
   const txt=[...(b.lignes||[]).map(l=>[l.ref,l.des,(CAT.find(c=>c.code===l.code)||{}).designation].filter(Boolean).join(' ')),...String(b.mat?.travaux||'').split(/[\n.;]/)];
-  const hits=txt.filter(t=>GZ_ACT.test(fold(t))&&GZ_FL.test(t)&&!/(plancha|four|friteuse|grillade|fourneau|plaque|bruleur|brûleur)/i.test(t)&&!/\b(pas|sans|aucune?|ni)\b.{0,20}(re)?charge/i.test(fold(t)));
+  const hits=txt.filter(t=>GZ_ACT.test(fold(t))&&GZ_FL.test(t)&&!GZ_NOT.test(t)&&!/\b(pas|sans|aucune?|ni)\b.{0,20}(re)?charge/i.test(fold(t)));
   if(!hits.length)return null;
   const types=[...new Set(hits.flatMap(t=>[...t.matchAll(GZ_TYPE)].map(m=>'R'+m[1]+(m[2]||'').toUpperCase())))];
   const ok=types.length&&types.every(t=>/^R(290|600A?)$/.test(t));
@@ -605,8 +619,10 @@ function vBon(){
    ${BT.length?`<p style="margin:8px 0 0">Total des dépenses : <b>${eur(tkSum(BT))}</b></p>`:''}</div></div>
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
 }
+const flLab=F=>F.des.replace(/^Recharge de fluide /,'')+(F.unit==='kg'&&F.q>1?' : '+String(F.q).replace('.',',')+' kg × '+eur(F.pu):'');
 function updTot(){
   const b=bon(cur);if(!b||!isFact(b))return;const c=calc(b);
+  const fe=document.querySelector('[data-fld]'),FQ=flQ(b);if(fe&&FQ)fe.textContent=flLab(FQ);
   document.querySelectorAll('[data-tv]').forEach(e=>{e.textContent=eur(c[e.dataset.tv]||0)});
   b.lignes.forEach((l,i)=>{const t=document.querySelector(`[data-lt="${i}"]`);if(t)t.textContent=l.code&&!isB()?'—':eur(num(l.q)*lpu(l))});
   const n=$('catnote');if(n)n.textContent=!isB()&&b.lignes.some(l=>l.code)?'Les articles du catalogue sont chiffrés par le bureau : ils ne sont pas comptés dans les totaux.':'';
@@ -710,6 +726,7 @@ async function send(btn){
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&(!b.fluide.gaz||(b.fluide.gaz==='Autre'&&!String(b.fluide.autre||'').trim()))){toast('Recharge de fluide : choisissez le fluide rechargé.');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
+  if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&b.fluide.gaz&&!FL_OK(flName(b.fluide))&&!num(b.fluide.kg)){toast('Recharge de fluide : indiquez la quantité en kg (elle sert à la facturation).');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
   if(cerfaMiss(b)){open(`<h2>⚠️ CERFA obligatoire</h2><p>Ce rapport comporte une <b>recharge de gaz</b>${gasInfo(b).types.length?' ('+esc(gasInfo(b).types.join(', '))+')':''}. Il faut scanner la <b>fiche d'intervention CERFA</b> (fluides frigorigènes) remplie avant d'envoyer le rapport.</p><p class="note">Seuls le R290 et le R600a n'ont pas besoin de CERFA.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Plus tard</button><button type="button" class="btn-k" data-act="scancerfa">📷 Scanner le CERFA</button></div>`);return}
   if(miss.length){toast('Il manque : '+miss.join(', ')+'.');return}
   // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
@@ -1205,7 +1222,7 @@ function vReglages(){
    <div class="grid" style="margin-top:10px">${[['penalites','Mention pénalités de retard','pmd'],['recouvrement','Mention indemnité de recouvrement (40 €)','pmt'],['escompte','Mention escompte','aab']].map(([k,l,m])=>`<label class="f">${l}<textarea data-soc="${k}" rows="2">${esc(pfMentions()[m])}</textarea></label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">TARIFS</div><div class="sec"><p style="margin:0 0 10px">Métro et Lucky ne sont pas facturés pareil : chaque bon prend les tarifs de son type (bon Métro → tarifs Métro, bon SAV Lucky → tarifs Lucky). Montants en € HT.</p>
    <div class="tgrid"><div></div><b>Métro</b><b>Lucky</b>
-   ${[['z1','Forfait diagnostic zone 1'],['z2','Forfait diagnostic zone 2'],['z3','Forfait diagnostic zone 3'],['taux',"Taux horaire main d'œuvre"],['km','Hors zone : prix au km']].map(([k,l])=>`<span>${l}</span>${['metro','lucky'].map(t=>`<input data-tarif="${t}|${k}" value="${esc(S.tarifs&&S.tarifs[t]&&S.tarifs[t][k]!=null?S.tarifs[t][k]:S[k])}" inputmode="decimal" aria-label="${l} ${t==='metro'?'Métro':'Lucky'}">`).join('')}`).join('')}
+   ${[['z1','Forfait diagnostic zone 1'],['z2','Forfait diagnostic zone 2'],['z3','Forfait diagnostic zone 3'],['taux',"Taux horaire main d'œuvre"],['km','Hors zone : prix au km'],['fl_a3','Recharge fluide R290 / R600a (forfait)'],['fl','Recharge autres fluides : jusqu\'à 1 kg (au-delà, au prorata du poids)']].map(([k,l])=>`<span>${l}</span>${['metro','lucky'].map(t=>`<input data-tarif="${t}|${k}" value="${esc(S.tarifs&&S.tarifs[t]&&S.tarifs[t][k]!=null?S.tarifs[t][k]:S[k])}" inputmode="decimal" aria-label="${l} ${t==='metro'?'Métro':'Lucky'}">`).join('')}`).join('')}
    </div>
    <div class="grid" style="margin-top:12px">${R('TVA (%)','tva','decimal')}</div></div></div>
   <div class="sheetf"><div class="side">SAUVEGARDES</div><div class="sec"><p style="margin:0 0 10px">Une copie complète des données (clients, bons, interventions, heures, factures, dépenses, catalogue…) est faite <b>automatiquement chaque dimanche</b> ; les 8 dernières sont gardées. Téléchargez-en une de temps en temps et rangez-la sur un ordinateur ou une clé USB. Les photos restent dans le stockage Supabase.</p>
@@ -1348,6 +1365,7 @@ function pfGen(b){
     b.lignes.forEach(l=>L.push({ref:l.code||l.ref||'',des:l.des||'',q:num(l.q),unit:l.code&&cat(l.code)&&/h/i.test(cat(l.code).unite)?'h':'U',pu:r2(lpu(l)),tva:l.code&&cat(l.code)?num(cat(l.code).tva):tv}));
     if(b.diag)L.push({ref:'DIAG-'+b.diag,des:'Forfait diagnostic '+b.diag.replace('Z','zone '),q:1,unit:'forfait',pu:tf(b.kind,b.diag.toLowerCase()),tva:tv});
     if(b.horsZone&&num(b.km))L.push({ref:'KM',des:'Déplacement hors zone',q:num(b.km),unit:'km',pu:tf(b.kind,'km'),tva:tv});
+    const FQ=flQ(b);if(FQ)L.push({...FQ,pu:r2(FQ.pu),tva:tv});
     if(num(b.temps))L.push({ref:'MO',des:"Main d'œuvre"+(b.mat.design?' – '+b.mat.design:''),q:num(b.temps),unit:'h',pu:num(b.taux)||tf(b.kind,'taux'),tva:tv});
   }
   return L;

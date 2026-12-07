@@ -62,14 +62,29 @@ function tf(S: Record<string, any>, kind: string, key: string) {
   const v = T?.[key]
   return v !== undefined && v !== null && v !== '' ? num(v) : num(S?.[key])
 }
+// recharge de fluide cochée : R290 / R600a au forfait ; autres fluides au prix d'1 kg jusqu'à 1 kg, au-delà au prorata
+const FL_OK = (g: string) => /^R(290|600A?)$/i.test(String(g || '').replace(/[\s-]/g, ''))
+const foldS = (x: unknown) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+function flQ(b: Bon, S: Record<string, any>) {
+  const F = b.fluide || {}
+  if (!['metro', 'lucky'].includes(b.kind) || !F.recharge || !F.gaz) return null
+  // déjà facturée par une ligne « recharge » : pas de doublon
+  if ((b.lignes || []).some((l: any) => { const t = [l.ref, l.des].filter(Boolean).join(' '); return /\b(re)?charges?\b|forfait|appoint|complement/i.test(foldS(t)) && /fluide|frigorig|\bgaz\b|\bR\s?-?\d{3}/i.test(t) && !/(plancha|four|friteuse|grillade|fourneau|plaque|bruleur|brûleur)/i.test(t) })) return null
+  const n = F.gaz === 'Autre' ? (String(F.autre || '').trim() || 'autre fluide') : String(F.gaz)
+  if (FL_OK(n)) return { n, kg: false, des: `Recharge de fluide ${n} (forfait)`, q: 1, pu: tf(S, b.kind, 'fl_a3') }
+  let kg = num(F.kg); if (kg > 50) kg = kg / 1000
+  const q = Math.round(Math.max(1, kg) * 1000) / 1000
+  return { n, kg: true, des: `Recharge de fluide ${n}${kg ? ' - ' + String(Math.round(kg * 1000) / 1000).replace('.', ',') + ' kg' : ''}${q > 1 ? ' (au prorata)' : " (jusqu'à 1 kg)"}`, q, pu: tf(S, b.kind, 'fl') }
+}
 function calc(b: Bon, S: Record<string, any>, P: Prix = {}) {
   const pieces = (b.lignes || []).reduce((s: number, l: any) => s + num(l.q) * lpu(l, P), 0)
   const diag = b.diag ? tf(S, b.kind, String(b.diag).toLowerCase()) : 0
   const km = b.horsZone ? num(b.km) * tf(S, b.kind, 'km') : 0
   const taux = num(b.taux) || tf(S, b.kind, 'taux')
   const mo = num(b.temps) * taux
-  const prest = diag + km + mo, ht = pieces + prest, tva = (ht * num(S.tva)) / 100, ttc = ht + tva
-  return { pieces, diag, km, mo, taux, prest, ht, tva, ttc }
+  const FQ = flQ(b, S), fl = FQ ? FQ.q * FQ.pu : 0
+  const prest = diag + km + mo + fl, ht = pieces + prest, tva = (ht * num(S.tva)) / 100, ttc = ht + tva
+  return { pieces, diag, km, mo, fl, taux, prest, ht, tva, ttc }
 }
 
 // ---------- le PDF du bon, sur le modèle du bon papier ----------
@@ -239,6 +254,8 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     tot('Forfait diagnostic ' + (b.diag || '—'), c.diag)
     tot('Hors zone' + (b.horsZone ? ' (' + num(b.km) + ' km)' : ''), c.km)
     tot("Main d'œuvre : " + String(num(b.temps)).replace('.', ',') + ' h × ' + eur(c.taux), c.mo)
+    const FQ = flQ(b, S)
+    if (FQ) tot(FQ.q > 1 ? `Recharge ${FQ.n} : ${String(FQ.q).replace('.', ',')} kg × ${eur(FQ.pu)}` : `Recharge ${FQ.n} (${FQ.kg ? "jusqu'à 1 kg" : 'forfait'})`, c.fl)
     tot('Total prestations HT', c.prest, true)
     y -= 4; hr(y + 8)
     tot('Total HT', c.ht)
