@@ -27,7 +27,7 @@ const num = (v: unknown) => {
   return isFinite(n) ? n : 0
 }
 const eurF = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
-const eur = (n: number) => eurF.format(n).replace(/[  ]/g, ' ')
+const eur = (n: number) => eurF.format(n).replace(/[\u202f\u00a0]/g, ' ')
 const nb = (n: unknown) => String(n ?? '').padStart(6, '0')
 const fd = (s: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : s || '')
 const esc = (s: unknown) =>
@@ -35,7 +35,7 @@ const esc = (s: unknown) =>
 // Les polices standard du PDF ne connaissent que l'alphabet latin (WinAnsi)
 const WIN = /[\x20-\x7e\xa0-\xff€ŒœŠšŸŽž‘’“”–—…•]/
 const clean = (s: unknown) =>
-  [...String(s ?? '').replace(/[  ]/g, ' ').replace(/\t/g, ' ')].map((c) => (c === '\n' || WIN.test(c) ? c : '?')).join('')
+  [...String(s ?? '').replace(/[\u202f\u2009]/g, ' ').replace(/\t/g, ' ')].map((c) => (c === '\n' || WIN.test(c) ? c : '?')).join('')
 const b64 = (buf: ArrayBuffer | Uint8Array) => {
   const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
   let s = ''
@@ -496,6 +496,51 @@ export default {
           return new Uint8Array(await data.arrayBuffer())
         }
 
+        if (body.pdf_id) {
+          // export du rapport en PDF (bureau) : le PDF du mail, suivi du CERFA et des photos, une par page
+          const { data: me } = await sb.from('profiles').select('role').eq('id', ctx.userClaims?.id).maybeSingle()
+          if (me?.role !== 'bureau') return json({ error: 'Réservé au bureau.' }, 403)
+          const { data: row, error } = await sb.from('bons').select('*').eq('id', body.pdf_id).maybeSingle()
+          if (error) throw error
+          if (!row) return json({ error: 'Rapport introuvable' }, 404)
+          const b: Bon = { kind: 'lucky', ...(row.data || {}), num: row.num, status: row.status }
+          const K = KFILE[b.kind] ? b.kind : 'lucky'
+          b.cli = b.cli || {}; b.mat = b.mat || {}; b.lignes = b.lignes || []
+          const { data: ph } = await sb.from('photos').select('*').eq('bon_id', row.id).order('created_at')
+          const scans: Uint8Array[] = [], extra: [string, Uint8Array][] = []
+          let tot = 0
+          for (const p of ph || []) {
+            const u = await dl('photos', p.path)
+            if (!u || !(isJpg(u) || isPng(u))) continue
+            if (tot + u.length > MAX_ATTACH) break
+            tot += u.length
+            if (p.kind === 'scan') scans.push(u); else extra.push([p.kind === 'cerfa' ? 'Fiche CERFA fluides frigorigènes' : 'Photo', u])
+          }
+          const codes = [...new Set([...(b.lignes || []), ...((b.liv || {}).produits || [])].map((l: any) => l?.code).filter(Boolean))]
+          const P: Prix = {}
+          if (codes.length) {
+            const { data: pr } = await ctx.supabaseAdmin.from('catalogue_prix').select('code,prix_ht').in('code', codes)
+            for (const x of pr || []) P[x.code] = x
+          }
+          const doc = await PDFDocument.load(await bonPdf(b, S, tname(row.tech_id), scans, P))
+          if (extra.length) {
+            const F = await doc.embedFont(StandardFonts.Helvetica)
+            const W = 595.28, H = 841.89, M = 36
+            extra.sort((a, z) => (a[0] === 'Photo' ? 1 : 0) - (z[0] === 'Photo' ? 1 : 0))
+            let n = 0
+            for (const [lab, u] of extra) {
+              try {
+                const img = isPng(u) ? await doc.embedPng(u) : await doc.embedJpg(u)
+                const pg = doc.addPage([W, H])
+                const s = Math.min((W - 2 * M) / img.width, (H - 2 * M - 24) / img.height)
+                pg.drawText(clean(`${lab === 'Photo' ? 'Photo ' + (++n) : lab} · N° ${nb(row.num)} · ${b.cli.rs || ''}`), { x: M, y: H - M - 6, size: 9, font: F, color: rgb(0.3, 0.3, 0.3) })
+                pg.drawImage(img, { x: (W - img.width * s) / 2, y: M + (H - 2 * M - 24 - img.height * s) / 2, width: img.width * s, height: img.height * s })
+              } catch { /* image illisible : ignorée */ }
+            }
+          }
+          const name = `${KFILE[K]}_${K === 'metro' && b.metro?.num ? String(b.metro.num).replace(/[^\w-]+/g, '') + '_' : ''}${nb(row.num)}_${String(b.cli.rs || 'client').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').slice(0, 40)}.pdf`
+          return json({ ok: true, filename: name, pdf: b64(await doc.save()) })
+        }
         if (body.bon_id) {
           const { data: row, error } = await sb.from('bons').select('*').eq('id', body.bon_id).maybeSingle()
           if (error) throw error
@@ -723,7 +768,7 @@ export default {
           const D: any = f.data || {}, B: any = D.buyer || {}
           if (D.pennylane?.id && !R.force) return json({ error: 'Cette facture est déjà dans Pennylane.', pennylane: D.pennylane }, 409)
           if (!String(B.rs || '').trim()) return json({ error: 'Le nom du client (bloc CLIENT) est vide.' }, 400)
-          const slug = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+          const slug = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
           const ext = 'lucky-' + (String(B.siret || '').replace(/\s/g, '') || slug(String(B.rs)))
           // client : retrouvé par sa référence, sinon créé
           let cid: number | null = null

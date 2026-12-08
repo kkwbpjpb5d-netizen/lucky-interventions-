@@ -705,7 +705,7 @@ function vBon(){
   const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa');
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
   return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
-  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
+  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()?'<button type="button" data-act="pdfexp">⬇ PDF</button>':''}${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
@@ -814,6 +814,21 @@ async function mailIt(body){
     if(m&&/testing emails|verify a domain/i.test(m))m="le service d'envoi (Resend) est encore en mode essai : il n'envoie qu'à l'adresse du compte. Il faut valider le domaine lucky-installations.fr dans Resend pour envoyer aux copies et aux clients";if(!m&&error.name==='FunctionsFetchError')m='Failed to fetch : pas de connexion internet';if(!m)m=(st===404||error.name==='FunctionsRelayError')?"l'envoi par mail n'est pas encore activé (voir le guide d'installation)":(error.message||'erreur inconnue');
     throw new Error(m)}
   return data;
+}
+// export du rapport en PDF propre (bureau) : partager (Mail, WhatsApp…) ou télécharger
+async function pdfExport(b,btn){
+  await busy(btn,async()=>{
+    toast('Préparation du PDF…');
+    const r=await mailIt({pdf_id:b.id});
+    const bin=atob(r.pdf);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const f=new File([u],r.filename,{type:'application/pdf'});const url=URL.createObjectURL(f);
+    const canShare=navigator.canShare&&navigator.canShare({files:[f]});
+    open(`<button class="x" type="button" data-act="close">Fermer</button><h2>📄 PDF prêt</h2>
+    <p class="note" style="margin-top:0">${esc(r.filename)} · ${Math.max(1,Math.round(u.length/1024))} Ko</p>
+    <p>Le rapport complet : la fiche, puis le CERFA et les photos.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${canShare?'<button type="button" class="btn-k" id="pxs">📤 Envoyer / partager (Mail…)</button>':''}<a class="btnl${canShare?'':' btn-k'}" id="pxd" href="${url}" download="${esc(r.filename)}">⬇ Télécharger</a><a class="btnl" href="${url}" target="_blank" rel="noopener">👁 Ouvrir</a></div>`);
+    if(canShare)$('pxs').onclick=async e=>{e.stopPropagation();try{await navigator.share({files:[f],title:r.filename})}catch(x){if(x.name!=='AbortError')toast('Partage impossible : utilisez « Télécharger »')}};
+  });
 }
 async function mailBon(b){
   const el=()=>$('mailst');
@@ -2536,6 +2551,7 @@ document.addEventListener('click',e=>{
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
   if(a==='preview')return preview();
+  if(a==='pdfexp'){const b=bon(cur);if(b)pdfExport(b,t);return}
   if(a==='send'){close();return send(t)}
   if(a==='traite')return setStatus(bon(cur),'traite',t);
   if(a==='reopen')return setStatus(bon(cur),'envoye',t);
