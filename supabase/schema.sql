@@ -648,3 +648,10 @@ grant execute on function public.rappel_rapports_liste(text) to service_role;
 create or replace function public.vapid_admin() returns jsonb language sql stable security definer set search_path = '' as $$ select jsonb_build_object('pub', pub, 'priv', priv) from private.vapid where id = 1 $$;
 revoke all on function public.vapid_admin() from public, anon, authenticated;
 grant execute on function public.vapid_admin() to service_role;
+
+-- Droits du serveur (fonctions « envoyer », « rappel », « notif ») : lecture et mise à jour des tables
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public grant usage, select on sequences to service_role;
