@@ -27,7 +27,7 @@ const num = (v: unknown) => {
   return isFinite(n) ? n : 0
 }
 const eurF = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' })
-const eur = (n: number) => eurF.format(n).replace(/[  ]/g, ' ')
+const eur = (n: number) => eurF.format(n).replace(/[\u202f\u00a0]/g, ' ')
 const nb = (n: unknown) => String(n ?? '').padStart(6, '0')
 const fd = (s: string) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : s || '')
 const esc = (s: unknown) =>
@@ -35,7 +35,7 @@ const esc = (s: unknown) =>
 // Les polices standard du PDF ne connaissent que l'alphabet latin (WinAnsi)
 const WIN = /[\x20-\x7e\xa0-\xff€ŒœŠšŸŽž‘’“”–—…•]/
 const clean = (s: unknown) =>
-  [...String(s ?? '').replace(/[  ]/g, ' ').replace(/\t/g, ' ')].map((c) => (c === '\n' || WIN.test(c) ? c : '?')).join('')
+  [...String(s ?? '').replace(/[\u202f\u2009]/g, ' ').replace(/\t/g, ' ')].map((c) => (c === '\n' || WIN.test(c) ? c : '?')).join('')
 const b64 = (buf: ArrayBuffer | Uint8Array) => {
   const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
   let s = ''
@@ -88,7 +88,8 @@ function calc(b: Bon, S: Record<string, any>, P: Prix = {}) {
 }
 
 // ---------- le PDF du bon, sur le modèle du bon papier ----------
-export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[], P: Prix = {}) {
+// sansPrix : version pour les copies et le client (aucun prix, aucun total)
+export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[], P: Prix = {}, sansPrix = false) {
   const pdf = await PDFDocument.create()
   pdf.setTitle(`${KLONG[b.kind || 'lucky'] || "Bon d'intervention"} N° ${nb(b.num)}`)
   pdf.setAuthor(CO.name)
@@ -228,19 +229,22 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     section('FACTURATION')
     const cols = [M, M + 80, M + 330, M + 375, M + 450]
     ensure(16)
-    ;['Référence', 'Désignation des pièces et prestations', 'Qté', 'Prix unit.', 'Total HT'].forEach((h, i) =>
-      i >= 2 ? right(i === 2 ? cols[3] - 10 : i === 3 ? cols[4] - 10 : W - M, y, h, 8, B, grey) : t(cols[i], y, h, 8, B, grey))
+    ;(sansPrix ? ['Référence', 'Désignation des pièces et prestations', 'Qté'] : ['Référence', 'Désignation des pièces et prestations', 'Qté', 'Prix unit.', 'Total HT']).forEach((h, i) =>
+      i >= 2 ? right(sansPrix ? W - M : i === 2 ? cols[3] - 10 : i === 3 ? cols[4] - 10 : W - M, y, h, 8, B, grey) : t(cols[i], y, h, 8, B, grey))
     y -= 4; hr(y); y -= 12
     const lignes = (b.lignes || []).filter((l: any) => l && (l.ref || l.des || num(l.q) || num(l.pu)))
     if (!lignes.length) { t(M, y, 'Aucune pièce', 9, R, grey); y -= 14 }
     for (const l of lignes) {
-      const d = wrap(l.des, 240, 9.5)
+      const d = wrap(l.des, sansPrix ? 360 : 240, 9.5)
       ensure(d.length * 12 + 4)
       t(cols[0], y, wrap(l.ref, 75, 9.5)[0], 9.5, R, pen)
       d.forEach((s, i) => t(cols[1], y - i * 12, s, 9.5, R, pen))
-      right(cols[3] - 10, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
-      right(cols[4] - 10, y, eur(lpu(l, P)), 9.5, R, pen)
-      right(W - M, y, eur(num(l.q) * lpu(l, P)), 9.5, R, pen)
+      if (sansPrix) right(W - M, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
+      else {
+        right(cols[3] - 10, y, String(num(l.q)).replace('.', ','), 9.5, R, pen)
+        right(cols[4] - 10, y, eur(lpu(l, P)), 9.5, R, pen)
+        right(W - M, y, eur(num(l.q) * lpu(l, P)), 9.5, R, pen)
+      }
       y -= d.length * 12 + 4
     }
     hr(y + 6)
@@ -250,6 +254,16 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
       t(M + 230, y, label, 9, bold ? B : R); right(W - M, y, eur(v), 9.5, bold ? B : R, pen); y -= 14
     }
     y -= 6
+    if (sansPrix) {
+      // prestations sans montant
+      const pr = (label: string) => { ensure(14); t(M + 230, y, label, 9, R); y -= 14 }
+      if (b.diag) pr('Forfait diagnostic ' + b.diag)
+      if (b.horsZone) pr('Hors zone (' + num(b.km) + ' km)')
+      if (num(b.temps)) pr("Main d'œuvre : " + String(num(b.temps)).replace('.', ',') + ' h')
+      const FQ0 = flQ(b, S)
+      if (FQ0) pr(FQ0.des)
+      y -= 6
+    } else {
     tot('Total pièces détachées HT', c.pieces)
     tot('Forfait diagnostic ' + (b.diag || '—'), c.diag)
     tot('Hors zone' + (b.horsZone ? ' (' + num(b.km) + ' km)' : ''), c.km)
@@ -263,9 +277,10 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     ensure(20)
     page.drawRectangle({ x: M + 222, y: y - 5, width: CW - 222, height: 18, color: rgb(0.98, 0.86, 0.25) })
     t(M + 230, y, 'Total à payer TTC', 11, B); right(W - M - 4, y, eur(c.ttc), 11, B); y -= 24
+    }
 
-    section('PAIEMENT ET HORAIRES')
-    pair('Mode de paiement :', b.paiement || '—', 'Acompte reçu :', num(b.acompte) ? eur(num(b.acompte)) : '—')
+    section(sansPrix ? 'HORAIRES' : 'PAIEMENT ET HORAIRES')
+    if (!sansPrix) pair('Mode de paiement :', b.paiement || '—', 'Acompte reçu :', num(b.acompte) ? eur(num(b.acompte)) : '—')
     pair("Date d'intervention :", fd(b.date), 'Technicien :', tech)
     pair("Heure d'arrivée :", b.arrivee, 'Heure de départ :', b.depart)
 
@@ -564,7 +579,31 @@ export default {
           const off = new Set((Array.isArray(d.ccOff) ? d.ccOff : []).map((e: string) => String(e).toLowerCase()))
           const toL = new Set(split(to).map((e) => e.toLowerCase()))
           const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
-          const id = await sendMail(to, `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`, html, files, '', cc, true)
+          const subj = `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`
+          // 1) l'exploitation : le rapport complet, avec les prix
+          const id = await sendMail(to, subj, html, files, '', [], true)
+          // 2) les copies (Métro, partenaires…) : un mail à part, SANS aucun prix
+          const fact2 = K === 'lucky' || K === 'metro'
+          const pdfNP = fact2 ? await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P, true) : pdfBytes
+          let ccErr = ''
+          if (cc.length && !MODE_SECOURS) {
+            const npFiles: { filename: string; content: string }[] = [{ filename: `${base}.pdf`, content: b64(pdfNP) }]
+            let npSize = pdfNP.length
+            for (const [p, u] of [...cerfa.map(([p, u], i) => [`${base}_CERFA_fluides${cerfa.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u] as [string, Uint8Array]), ...photos.map(([p, u], i) => [`${base}_photo_${i + 1}.${ext(p)}`, u] as [string, Uint8Array])]) {
+              if (npSize + u.length > MAX_ATTACH) continue
+              npSize += u.length; npFiles.push({ filename: p, content: b64(u) })
+            }
+            const npHtml = mailHtml(`${KLONG[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num : nb(row.num)}`, [
+              ['Technicien', tech],
+              ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
+              [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
+              ['Horaires', fact ? [b.arrivee, b.depart].filter(Boolean).join(' → ') : ''],
+              ...specific.filter(([k]) => !['Total TTC', 'Paiement', 'Valorisation catalogue', 'Paiement au livreur', 'Fourniture facturée'].includes(k))
+                .map(([k, v]) => [k, k === 'Produits' ? String(v || '').replace(/ — [^(]* HT/g, '') : v] as [string, string]),
+              ['Pièces jointes', ['le rapport en PDF', cerfa.length ? 'la fiche CERFA fluides' : '', photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : ''].filter(Boolean).join(', ')],
+            ])
+            try { await sendMail(cc.join(','), subj, npHtml, npFiles, to, [], false, true) } catch (x) { ccErr = (x as Error).message }
+          }
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
           // en mode secours, le bon reste « pas encore envoyé » : on le renverra à tout le monde une fois le domaine validé
@@ -585,13 +624,13 @@ export default {
                   ['Technicien', tech],
                   ['Document', `${KLONG[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num : nb(row.num)}`],
                 ], `Bonjour, vous trouverez ci-joint ${lab[K] || 'le rapport'} de notre passage. Pour toute question, répondez simplement à ce mail ou appelez le ${CO.tel}. Merci de votre confiance.`)
-                await sendMail(ce, `${CO.name} · ${short[K]} du ${fd(b.date)}`, chtml, [{ filename: `${base}.pdf`, content: b64(pdfBytes) }], to)
+                await sendMail(ce, `${CO.name} · ${short[K]} du ${fd(b.date)}`, chtml, [{ filename: `${base}.pdf`, content: b64(pdfNP) }], to, [], false, true)
                 clientTo = ce
                 await ctx.supabaseAdmin.from('bons').update({ client_mailed_at: new Date().toISOString() }).eq('id', row.id)
               } catch (x) { clientErr = (x as Error).message }
             }
           }
-          return json({ ok: true, id, to: MODE_SECOURS ? 'copie de secours' : to, cc: MODE_SECOURS ? [] : cc, mailed_at: MODE_SECOURS ? null : at, client_to: clientTo, client_error: clientErr, secours: MODE_SECOURS })
+          return json({ ok: true, id, to: MODE_SECOURS ? 'copie de secours' : to, cc: MODE_SECOURS ? [] : cc, mailed_at: MODE_SECOURS ? null : at, client_to: clientTo, client_error: [ccErr ? 'Copies : ' + ccErr : '', clientErr].filter(Boolean).join(' · '), secours: MODE_SECOURS })
         }
 
         if (body.ticket_id) {
@@ -723,7 +762,7 @@ export default {
           const D: any = f.data || {}, B: any = D.buyer || {}
           if (D.pennylane?.id && !R.force) return json({ error: 'Cette facture est déjà dans Pennylane.', pennylane: D.pennylane }, 409)
           if (!String(B.rs || '').trim()) return json({ error: 'Le nom du client (bloc CLIENT) est vide.' }, 400)
-          const slug = (x: string) => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+          const slug = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
           const ext = 'lucky-' + (String(B.siret || '').replace(/\s/g, '') || slug(String(B.rs)))
           // client : retrouvé par sa référence, sinon créé
           let cid: number | null = null
