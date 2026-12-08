@@ -705,9 +705,19 @@ export default {
               if (!em) { results.push({ key, ok: false, error: 'Pas d\'email dans la fiche client.' }); continue }
               const html = mailHtml('Confirmation de notre passage', [['Date', ld(j.date)], ['Heure', hh(j.time) ? 'vers ' + hh(j.time) : ''], ['Adresse', [c.adresse, [c.cp, c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')], ['Technicien', tname(j.tech_id)], ['Objet', [j.type, j.defaut].filter(Boolean).join(' – ')]],
                 `Bonjour, ${CO.name} vous confirme le passage de notre technicien. Pour toute question ou pour décaler le rendez-vous, répondez simplement à ce mail ou appelez le ${CO.tel}.`)
-              try { await sendMail(em, `${CO.name} – intervention prévue le ${ld(j.date)}${hh(j.time) ? ' vers ' + hh(j.time) : ''}`, html, [], to); results.push({ key, ok: true, to: em }) }
-              catch (x) { results.push({ key, ok: false, error: (x as Error).message }) }
+              // le client seul : pas de copie à l'exploitation pour chaque mail (un seul récapitulatif à la fin)
+              try { await sendMail(em, `${CO.name} – intervention prévue le ${ld(j.date)}${hh(j.time) ? ' vers ' + hh(j.time) : ''}`, html, [], to, [], false, true); results.push({ key, ok: true, to: em, j, c }) }
+              catch (x) { results.push({ key, ok: false, error: (x as Error).message, j, c }) }
             }
+            // un seul mail pour l'exploitation : la liste des clients prévenus
+            const done = results.filter((r) => r.j)
+            if (done.some((r) => r.ok)) {
+              const rowsHtml = done.map((r: any) => `<tr><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">${esc(ld(r.j.date))}<br>${esc(hh(r.j.time))}</td><td style="padding:6px;border-bottom:1px solid #eee"><b>${esc(r.c.rs || '')}</b><br>${esc(r.to || '')}</td><td style="padding:6px;border-bottom:1px solid #eee">${esc(tname(r.j.tech_id))}</td><td style="padding:6px;border-bottom:1px solid #eee">${r.ok ? '✅ prévenu' : '❌ ' + esc(r.error)}</td></tr>`).join('')
+              const nOk = done.filter((r) => r.ok).length
+              const html = `<!doctype html><html><body style="margin:0;background:#f4f4f2;font-family:Arial,sans-serif;color:#111"><div style="max-width:720px;margin:0 auto;padding:16px"><div style="background:#111;color:#fff;padding:12px 18px;border-radius:8px 8px 0 0;font-weight:bold">${esc(CO.name)}</div><div style="background:#fff;border:1px solid #ddd;border-top:0;padding:18px;border-radius:0 0 8px 8px"><h1 style="font-size:19px;margin:0 0 6px">Programme envoyé aux clients</h1><p style="margin:0 0 14px;color:#555">${nOk} client${nOk > 1 ? 's' : ''} prévenu${nOk > 1 ? 's' : ''} par mail.</p><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#eee"><th style="text-align:left;padding:6px">Date</th><th style="text-align:left;padding:6px">Client</th><th style="text-align:left;padding:6px">Technicien</th><th style="text-align:left;padding:6px">Envoi</th></tr>${rowsHtml}</table></div></div></body></html>`
+              try { await sendMail(to, `Programme envoyé · ${nOk} client${nOk > 1 ? 's' : ''} prévenu${nOk > 1 ? 's' : ''}`, html, []) } catch { /* le récapitulatif n'empêche pas l'envoi */ }
+            }
+            for (const r of results) { delete r.j; delete r.c }
           }
           return json({ ok: true, results })
         }
