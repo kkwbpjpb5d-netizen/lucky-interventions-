@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261208.0500';
+const APPV='20261208.0510';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1025,16 +1025,84 @@ function drawCum(){
   draw();cumRO=new ResizeObserver(draw);cumRO.observe(box);
 }
 let scanSrc=null,scanRot=0,scanOn=true;
-function drawScan(){const pv=$('spv');if(!pv||!scanSrc)return;const cv=toCanvas(scanSrc,1600,scanRot);if(scanOn)scanFx(cv);pv.innerHTML='';pv.appendChild(cv);cv.id='scv'}
+/* ---- scan : repérage automatique de la feuille / du ticket, découpe et redressement ---- */
+let scanQ=null,scanAuto=false; // 4 coins (haut-gauche, haut-droite, bas-droite, bas-gauche), en fraction de l'image pivotée
+function scanDetect(cv){
+  const S=Math.min(1,320/Math.max(cv.width,cv.height)),w=Math.max(8,Math.round(cv.width*S)),h=Math.max(8,Math.round(cv.height*S));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(cv,0,0,w,h);const p=g.getImageData(0,0,w,h).data;
+  const L=new Uint8Array(w*h),hist=new Array(256).fill(0);
+  for(let i=0,j=0;j<w*h;i+=4,j++){const l=(p[i]*.299+p[i+1]*.587+p[i+2]*.114)|0;L[j]=l;hist[l]++}
+  // seuil d'Otsu : sépare le papier (clair) du fond (sombre)
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,best=0,thr=128;
+  for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=w*h-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)**2;if(v>best){best=v;thr=i}}
+  // la plus grande zone claire d'un seul tenant
+  const lab=new Int32Array(w*h),st=new Int32Array(w*h);let bestN=0,bestId=0,id=0;
+  for(let k=0;k<w*h;k++){if(L[k]<=thr||lab[k])continue;id++;let n=0,sp=0;st[sp++]=k;lab[k]=id;
+    while(sp){const q=st[--sp];n++;const x=q%w,y=(q/w)|0;
+      if(x>0&&!lab[q-1]&&L[q-1]>thr){lab[q-1]=id;st[sp++]=q-1}if(x<w-1&&!lab[q+1]&&L[q+1]>thr){lab[q+1]=id;st[sp++]=q+1}
+      if(y>0&&!lab[q-w]&&L[q-w]>thr){lab[q-w]=id;st[sp++]=q-w}if(y<h-1&&!lab[q+w]&&L[q+w]>thr){lab[q+w]=id;st[sp++]=q+w}}
+    if(n>bestN){bestN=n;bestId=id}}
+  if(!bestId||bestN<w*h*.04||bestN>w*h*.96)return null;
+  // les 4 coins : points extrêmes de la zone
+  let tl=[0,0,1e9],tr=[0,0,-1e9],br=[0,0,-1e9],bl=[0,0,1e9];
+  for(let k=0;k<w*h;k++){if(lab[k]!==bestId)continue;const x=k%w,y=(k/w)|0;
+    if(x+y<tl[2])tl=[x,y,x+y];if(x+y>br[2])br=[x,y,x+y];if(x-y>tr[2])tr=[x,y,x-y];if(x-y<bl[2])bl=[x,y,x-y]}
+  const Q=[tl,tr,br,bl].map(([x,y])=>[(x+.5)/w,(y+.5)/h]);
+  // une petite marge pour ne rien couper
+  const cx=Q.reduce((a,q)=>a+q[0],0)/4,cy=Q.reduce((a,q)=>a+q[1],0)/4;
+  const R=Q.map(([x,y])=>[Math.min(1,Math.max(0,cx+(x-cx)*1.015)),Math.min(1,Math.max(0,cy+(y-cy)*1.015))]);
+  const ar=Math.abs(((R[0][0]*R[1][1]-R[1][0]*R[0][1])+(R[1][0]*R[2][1]-R[2][0]*R[1][1])+(R[2][0]*R[3][1]-R[3][0]*R[2][1])+(R[3][0]*R[0][1]-R[0][0]*R[3][1]))/2);
+  return ar>.04&&ar<.97?R:null;
+}
+// redresse le quadrilatère Q (en pixels) de cv en un rectangle
+function scanWarp(cv,Q){
+  const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let W=Math.max(d(Q[0],Q[1]),d(Q[3],Q[2])),H=Math.max(d(Q[0],Q[3]),d(Q[1],Q[2]));const k=Math.min(1,1600/Math.max(W,H));W=Math.max(2,Math.round(W*k));H=Math.max(2,Math.round(H*k));
+  // homographie : (u,v) du rectangle -> (x,y) de la photo
+  const P=[[0,0],[W,0],[W,H],[0,H]],A=[],B=[];
+  for(let i=0;i<4;i++){const [u,v]=P[i],[x,y]=Q[i];A.push([u,v,1,0,0,0,-u*x,-v*x]);B.push(x);A.push([0,0,0,u,v,1,-u*y,-v*y]);B.push(y)}
+  for(let i=0;i<8;i++){let m=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[B[i],B[m]]=[B[m],B[i]];
+    for(let r=0;r<8;r++){if(r===i)continue;const f=A[r][i]/A[i][i];for(let c=i;c<8;c++)A[r][c]-=f*A[i][c];B[r]-=f*B[i]}}
+  const h=B.map((b,i)=>b/A[i][i]);
+  const sp=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data,sw=cv.width,shh=cv.height;
+  const o=document.createElement('canvas');o.width=W;o.height=H;const og=o.getContext('2d');const od=og.createImageData(W,H),op=od.data;
+  for(let v=0;v<H;v++)for(let u=0;u<W;u++){const z=h[6]*u+h[7]*v+1,x=(h[0]*u+h[1]*v+h[2])/z,y=(h[3]*u+h[4]*v+h[5])/z;
+    const xi=Math.min(sw-1,Math.max(0,Math.round(x))),yi=Math.min(shh-1,Math.max(0,Math.round(y)));const s4=(yi*sw+xi)*4,o4=(v*W+u)*4;
+    op[o4]=sp[s4];op[o4+1]=sp[s4+1];op[o4+2]=sp[s4+2];op[o4+3]=255}
+  og.putImageData(od,0,0);return o;
+}
+function scanNote(){const n=$('scn');if(!n||!scanSrc)return;n.innerHTML=scanQ?(scanAuto?'✂️ Ticket / feuille repéré automatiquement : seul l\'intérieur du cadre est gardé.':'✂️ Cadre ajusté à la main.'):'⚠️ Pas repéré automatiquement : touchez « Ajuster le cadre » pour placer les 4 coins.'}
+function drawScan(){const pv=$('spv');if(!pv||!scanSrc)return;let cv=toCanvas(scanSrc,1600,scanRot);
+  if(scanQ)cv=scanWarp(cv,scanQ.map(([x,y])=>[x*cv.width,y*cv.height]));
+  if(scanOn)scanFx(cv);pv.innerHTML='';pv.appendChild(cv);cv.id='scv';scanNote()}
+function scanNew(){const cv=toCanvas(scanSrc,1600,scanRot);scanQ=scanDetect(cv);scanAuto=!!scanQ;drawScan()}
+// placer les 4 coins à la main
+function scanEdit(){
+  const pv=$('spv');if(!pv||!scanSrc)return;const cv=toCanvas(scanSrc,1200,scanRot);
+  let Q=(scanQ||[[.08,.08],[.92,.08],[.92,.92],[.08,.92]]).map(q=>q.slice());
+  pv.innerHTML=`<div class="scedit"><div class="scbox"></div><svg class="scsvg" viewBox="0 0 1 1" preserveAspectRatio="none"><polygon class="scpoly" points=""/></svg>${[0,1,2,3].map(i=>`<span class="sch" data-sch="${i}"></span>`).join('')}</div>`;
+  const box=pv.querySelector('.scedit');cv.className='scimg';box.querySelector('.scbox').appendChild(cv);
+  const upd=()=>{box.querySelector('.scpoly').setAttribute('points',Q.map(q=>q.join(',')).join(' '));box.querySelectorAll('.sch').forEach((e,i)=>{e.style.left=Q[i][0]*100+'%';e.style.top=Q[i][1]*100+'%'})};upd();
+  let drag=-1;
+  box.onpointerdown=e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;let m=0,md=9;Q.forEach((q,i)=>{const dd=Math.hypot(q[0]-x,q[1]-y);if(dd<md){md=dd;m=i}});drag=m;box.setPointerCapture(e.pointerId);e.preventDefault()};
+  box.onpointermove=e=>{if(drag<0)return;const r=cv.getBoundingClientRect();Q[drag]=[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];upd()};
+  box.onpointerup=box.onpointercancel=()=>{drag=-1};
+  $('scn').innerHTML='Faites glisser les 4 ronds jaunes sur les coins du ticket, puis « Valider le cadre ».';
+  const bar=document.createElement('div');bar.className='row';bar.style.cssText='gap:8px;margin-top:8px;justify-content:center';
+  bar.innerHTML='<button type="button" class="btn-y" id="scok">✓ Valider le cadre</button><button type="button" id="scno">Garder la photo entière</button>';pv.appendChild(bar);
+  $('scok').onclick=e=>{e.stopPropagation();scanQ=Q;scanAuto=false;drawScan()};
+  $('scno').onclick=e=>{e.stopPropagation();scanQ=null;scanAuto=false;drawScan();$('scn').innerHTML='Photo gardée entière.'};
+}
 const scanUI=(btn,gal)=>`<div class="row" style="gap:8px"><label class="btn-k" style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:4px;cursor:pointer">📷 ${btn}<input type="file" id="tf" accept="image/*" capture="environment" style="display:none"></label>${gal?`<label style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:4px;cursor:pointer;border:1px solid var(--rule)">🖼️ Depuis la galerie<input type="file" id="tfg" accept="image/*" style="display:none"></label>`:''}</div>
   <div class="scanprev" id="spv" style="margin:12px 0"><span class="note" style="padding:16px">Posez la feuille à plat, bien éclairée, et cadrez-la en entier.</span></div>
-  <div class="row" style="margin-bottom:12px"><span class="types"><label><input type="checkbox" id="sfx" checked>Effet scan (noir et blanc net)</label></span><button type="button" id="srot">Pivoter ↻</button></div>`;
+  <p class="note" id="scn" style="margin:-4px 0 8px"></p><div class="row" style="margin-bottom:12px;gap:8px"><span class="types"><label><input type="checkbox" id="sfx" checked>Effet scan (noir et blanc net)</label></span><button type="button" id="scrop">✂️ Ajuster le cadre</button><button type="button" id="srot">Pivoter ↻</button></div>`;
 function bindScan(){
-  scanSrc=null;scanRot=0;scanOn=true;
-  $('tf').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{scanSrc=await loadImg(f);drawScan()}catch(er){toast("Impossible de lire cette image.")}};
+  scanSrc=null;scanRot=0;scanOn=true;scanQ=null;scanAuto=false;
+  $('tf').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{scanSrc=await loadImg(f);scanNew()}catch(er){toast("Impossible de lire cette image.")}};
   if($('tfg'))$('tfg').onchange=ev=>$('tf').onchange(ev);
   $('sfx').onchange=ev=>{scanOn=ev.target.checked;drawScan()};
-  $('srot').onclick=()=>{scanRot=(scanRot+90)%360;drawScan()};
+  $('srot').onclick=()=>{if(!scanSrc)return;scanRot=(scanRot+90)%360;scanNew()};
+  $('scrop').onclick=()=>{if(!scanSrc){toast("Prenez d'abord la photo.");return}scanEdit()};
 }
 function scanSheet(kind='scan'){
   const b=bon(cur);if(!b)return;
@@ -1048,7 +1116,7 @@ function scanSheet(kind='scan'){
     busy(ev.currentTarget,async()=>{const blob=await blobOf($('scv'),.8);const path=(b.client_id||'sans-client')+'/'+rid()+'.jpg';
       const row=await phUp(path,blob,{client_id:b.client_id||null,bon_id:b.id,path,kind});
       URLS['photos/'+path]=URL.createObjectURL(blob);PH.push(row);if(kind==='cerfa'){CFX.add(b.id);snapSave()}
-      scanSrc=null;$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
+      scanSrc=null;scanQ=null;if($('scn'))$('scn').innerHTML='';$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante ou appuyez sur « Terminé ».</span>';$('scount').textContent=count()+' page(s) ajoutée(s)';toast('Page ajoutée')});
   };
 }
 // date, heure et nom incrustés dans la photo, au moment où elle est prise
