@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261207.0460';
+const APPV='20261208.0500';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -717,7 +717,7 @@ function vBon(){
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${ccBox(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
-   <label class="addph">+ Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label></div>
+   <label class="addph">📷<br>Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
   </fieldset>
   <div class="sheetf"><div class="side">DÉPENSES</div><div class="sec"><p class="note" style="margin-top:0">Tickets liés à cette intervention (pièces achetées, carburant, péage…). Ils apparaissent aussi dans les dépenses.</p>
@@ -878,7 +878,7 @@ function vClient(){
   <div class="row"><span class="sv" id="sv"></span>${isB()?`<button type="button" class="btn-y" data-act="jobforclient">+ Intervention</button>`:''}</div></div>
   <div class="sheetf"><div class="side">FICHE</div><div class="sec pen"><div class="grid">${G('Raison sociale','rs')}${G('Personne à contacter','contact')}${G('Adresse','adresse')}${G('Ville','ville')}${G('Code postal','cp',{im:'numeric'})}${G('Téléphone','tel',{type:'tel'})}${G('Entrepôt de rattachement','entrepot')}${G("N° carte d'achat",'carte')}${G('Email','email',{type:'email'})}${G('SIRET','siret')}${G('N° client (logiciel)','code')}${G('Notes','note')}</div>${c.tel||c.email?`<div class="row" style="margin-top:10px">${c.tel?c.tel.split('/').map(x=>`<a class="btn-k btnl" href="tel:${esc(x.replace(/\s/g,''))}">📞 ${esc(x.trim())}</a>`).join(''):''}${c.email?`<a class="btnl" href="mailto:${esc(c.email.split(',')[0].trim())}">✉️ Email</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">🚗 Waze</a>`:''}</div>`:''}<p class="note">Modifications enregistrées automatiquement.</p></div></div>
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer">✕</button>`:''}</figure>`).join('')}
-   <label class="addph">+ Photo chez le client<input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label></div></div></div>
+   <label class="addph">📷<br>Photo chez le client<input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="client"></label></div></div></div>
   <div class="sheetf"><div class="side">HISTORIQUE</div><div class="sec scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Appareil</th><th>Technicien</th><th>État</th><th class="num">TTC</th></tr></thead><tbody>
   ${bs.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Appareil">${esc(b.mat.design)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="TTC" class="num">${money(b)}</td></tr>`).join('')||`<tr><td colspan="6" class="free">${isB()?"Pas encore d'intervention.":'Pas de bon à votre nom pour ce client.'}</td></tr>`}
   </tbody></table></div></div>
@@ -1026,12 +1026,13 @@ function drawCum(){
 }
 let scanSrc=null,scanRot=0,scanOn=true;
 function drawScan(){const pv=$('spv');if(!pv||!scanSrc)return;const cv=toCanvas(scanSrc,1600,scanRot);if(scanOn)scanFx(cv);pv.innerHTML='';pv.appendChild(cv);cv.id='scv'}
-const scanUI=(btn)=>`<label class="btn-k" style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:4px;cursor:pointer">${btn}<input type="file" id="tf" accept="image/*" capture="environment" style="display:none"></label>
+const scanUI=(btn,gal)=>`<div class="row" style="gap:8px"><label class="btn-k" style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:4px;cursor:pointer">📷 ${btn}<input type="file" id="tf" accept="image/*" capture="environment" style="display:none"></label>${gal?`<label style="display:inline-flex;align-items:center;padding:0 16px;min-height:44px;border-radius:4px;cursor:pointer;border:1px solid var(--rule)">🖼️ Depuis la galerie<input type="file" id="tfg" accept="image/*" style="display:none"></label>`:''}</div>
   <div class="scanprev" id="spv" style="margin:12px 0"><span class="note" style="padding:16px">Posez la feuille à plat, bien éclairée, et cadrez-la en entier.</span></div>
   <div class="row" style="margin-bottom:12px"><span class="types"><label><input type="checkbox" id="sfx" checked>Effet scan (noir et blanc net)</label></span><button type="button" id="srot">Pivoter ↻</button></div>`;
 function bindScan(){
   scanSrc=null;scanRot=0;scanOn=true;
   $('tf').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{scanSrc=await loadImg(f);drawScan()}catch(er){toast("Impossible de lire cette image.")}};
+  if($('tfg'))$('tfg').onchange=ev=>$('tf').onchange(ev);
   $('sfx').onchange=ev=>{scanOn=ev.target.checked;drawScan()};
   $('srot').onclick=()=>{scanRot=(scanRot+90)%360;drawScan()};
 }
@@ -1040,7 +1041,7 @@ function scanSheet(kind='scan'){
   const count=()=>PH.filter(p=>p.bon_id===b.id&&p.kind===kind).length;
   open(`<h2>Scanner : ${kind==='cerfa'?'fiche CERFA fluides frigorigènes':KLONG[b.kind]}</h2><p class="note" style="margin:-6px 0 8px">Réf. N° ${nb(b.num)}</p>
   <p class="note" style="margin-top:0">Prenez chaque page en photo, puis « Ajouter cette page ». Recommencez pour la page suivante.</p>
-  ${scanUI('Prendre la page en photo')}
+  ${scanUI('Prendre la page en photo',1)}
   <div class="row" style="justify-content:space-between"><span id="scount" class="note">${count()} page(s) ajoutée(s)</span><span class="row"><button type="button" class="btn-y" id="sadd">Ajouter cette page</button><button type="button" class="btn-k" data-act="scandone">Terminé</button></span></div>`);
   bindScan();
   $('sadd').onclick=ev=>{if(!scanSrc){toast("Prenez d'abord la page en photo.");return}
