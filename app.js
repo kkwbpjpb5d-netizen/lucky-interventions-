@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1530';
+const APPV='20261209.1630';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1694,10 +1694,12 @@ function pfTot(D){
   return {lines,ht,taxes,tva,ttc,acompte:ac,net:r2(ttc-ac)};
 }
 // dossiers de préfacturation : LRMS (par entrepôt Métro), SAV Métro, SAV Lucky
-const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky'],['tickets','🧾','Tickets']];
+const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky'],['tickets','🧾','Tickets'],['bl','📦','BL']];
 // tickets des 6 derniers mois pour la préfacturation (triés par technicien et par mois)
-let PFT=[];
-async function loadPFT(){if(!isB())return;const r=await sb.from('tickets').select('*').gte('date',iso(addD(today(),-185))).order('date',{ascending:false});if(!r.error){PFT=r.data;await signUrls('tickets',PFT.map(t=>t.path).filter(Boolean))}}
+let PFT=[],PFB=[];
+async function loadPFT(){if(!isB())return;
+  {const r=await sb.from('bls').select('*').gte('date',iso(addD(today(),-185))).order('date',{ascending:false});if(!r.error){PFB=r.data;await signUrls('tickets',PFB.flatMap(l=>l.pages||[]))}}
+  const r=await sb.from('tickets').select('*').gte('date',iso(addD(today(),-185))).order('date',{ascending:false});if(!r.error){PFT=r.data;await signUrls('tickets',PFT.map(t=>t.path).filter(Boolean))}}
 function vPfTickets(){
   const T=techs();const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
   const L=PFT.filter(t=>!PFE||t.tech_id===PFE);
@@ -1706,6 +1708,16 @@ function vPfTickets(){
   return chips+`<div class="scroll"><table class="tbl stack"><thead><tr><th>Date</th><th>Technicien</th><th>Type</th><th>Station / magasin</th><th>Rapport lié</th><th class="num">Montant TTC</th></tr></thead><tbody>
   ${Object.entries(by).map(([m,l])=>`<tr class="pfm"><td colspan="5">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td><td class="num">${eur(l.reduce((s,t)=>s+num(t.montant),0))}</td></tr>${l.map(t=>{const b=t.bon_id&&BN.find(x=>x.id===t.bon_id);return `<tr class="click" data-tk="${t.id}"><td data-l="Date">${fd(t.date)}</td><td data-l="Technicien">${esc(tname(t.tech_id)||'—')}</td><td data-l="Type">${esc(t.category||'Carburant')}</td><td data-l="Station">${esc(t.station||'')}</td><td data-l="Rapport">${b?`<button type="button" class="lnk" data-pf="${b.id}">N° ${nb(b.num)} ${esc(b.cli.rs||'')}</button>`:'<span class="note">—</span>'}</td><td data-l="Montant" class="num">${eur(num(t.montant))}</td></tr>`}).join('')}`).join('')||'<tr><td colspan="6" class="free">Aucun ticket sur les 6 derniers mois.</td></tr>'}
   </tbody></table></div><p class="note">Touchez un ticket pour le voir ou le corriger. Un ticket lié à un rapport (pièce achetée pour un client) peut être ajouté à sa préfacture.</p>`;
+}
+// BL scannés par les techniciens (6 derniers mois), triés par mois
+function vPfBL(){
+  const T=techs();const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
+  const L=PFB.filter(l=>!PFE||l.tech_id===PFE);
+  const chips=`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Toute l'équipe <small>${PFB.length}</small></button>${T.map(p=>{const n=PFB.filter(l=>l.tech_id===p.id).length;return `<button type="button" data-pfe="${p.id}" aria-pressed="${PFE===p.id}">${esc(p.name)} <small>${n}</small></button>`}).join('')}</div>`;
+  const by={};L.forEach(l=>{const m=(l.date||'').slice(0,7);(by[m]=by[m]||[]).push(l)});
+  return chips+`<div class="scroll"><table class="tbl stack"><thead><tr><th>Date</th><th>Technicien</th><th>Fournisseur</th><th>N° du BL</th><th>Remarque</th><th class="num">Pages</th></tr></thead><tbody>
+  ${Object.entries(by).map(([m,l])=>`<tr class="pfm"><td colspan="5">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td><td class="num">${l.length} BL</td></tr>${l.map(x=>`<tr class="click" data-bl="${x.id}"><td data-l="Date">${fd(x.date)}</td><td data-l="Technicien">${esc(tname(x.tech_id)||'—')}</td><td data-l="Fournisseur">${esc(x.fournisseur||'—')}</td><td data-l="N° du BL">${esc(x.numero||'—')}</td><td data-l="Remarque">${esc(x.note||'')}</td><td class="num" data-l="Pages">${(x.pages||[]).length}</td></tr>`).join('')}`).join('')||'<tr><td colspan="6" class="note">Aucun BL sur les 6 derniers mois.</td></tr>'}
+  </tbody></table></div><p class="note">Touchez un BL pour voir ses pages.</p>`;
 }
 const PFENTS=['Colmar','Mulhouse','Strasbourg','Belfort','Chalon','Dijon','Bourg-en-Bresse'];
 let PFD='lrms',PFE='';
@@ -1719,7 +1731,7 @@ function vPfs(){
   const inDir=all.filter(b=>b.kind===PFD);
   const list=inDir.filter(b=>PFD!=='lrms'||!PFE||(PFE==='?'?!pfEnt(b):pfEnt(b)===PFE)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const cnt=l=>{const n=l.filter(pfTodo).length;return `${l.length} rapport${l.length>1?'s':''}${n?` · <b>${n} à facturer</b>`:''}`};
-  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);const mm=iso(today()).slice(0,7),tm=PFT.filter(t=>(t.date||'').startsWith(mm));return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${k==='tickets'?`${PFT.length} ticket${PFT.length>1?'s':''} · ce mois : <b>${eur(tm.reduce((s,t)=>s+num(t.montant),0))}</b>`:cnt(x)}</small></button>`}).join('')}</div>
+  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);const mm=iso(today()).slice(0,7),tm=PFT.filter(t=>(t.date||'').startsWith(mm));return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${k==='bl'?`${PFB.length} BL · ce mois : <b>${PFB.filter(l=>(l.date||'').startsWith(mm)).length}</b>`:k==='tickets'?`${PFT.length} ticket${PFT.length>1?'s':''} · ce mois : <b>${eur(tm.reduce((s,t)=>s+num(t.montant),0))}</b>`:cnt(x)}</small></button>`}).join('')}</div>
    ${PFD==='lrms'?`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Tous les entrepôts <small>${inDir.length}</small></button>${PFENTS.map(e=>{const x=inDir.filter(b=>pfEnt(b)===e);return `<button type="button" data-pfe="${e}" aria-pressed="${PFE===e}">Métro ${e} <small>${x.length}${x.filter(pfTodo).length?' · '+x.filter(pfTodo).length+' à fact.':''}</small></button>`}).join('')}${(()=>{const x=inDir.filter(b=>!pfEnt(b));return x.length?`<button type="button" data-pfe="?" aria-pressed="${PFE==='?'}" class="pfq">⚠️ Entrepôt à préciser <small>${x.length}</small></button>`:''})()}</div>`:''}`;
   let lastM='';const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
   const soc=SOC();
@@ -1727,7 +1739,7 @@ function vPfs(){
   <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
   ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
   ${dirs}
-  ${PFD==='tickets'?vPfTickets():`<div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
+  ${PFD==='bl'?vPfBL():PFD==='tickets'?vPfTickets():`<div class="scroll"><table class="tbl stack"><thead><tr><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
   ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="7">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click" data-pf="${b.id}"><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="7" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
   </tbody></table></div>`}`;
 }
@@ -2554,7 +2566,7 @@ document.addEventListener('click',e=>{
     if(d.rk&&RT){RT.kind=d.rk;localStorage.setItem('lucky-rk-'+RT.j.id,d.rk);RT.edited=false;return routeDraw()}
     if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
     return}}
-  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','bons','frais','bl'].includes(d.go)||!['prog','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
@@ -2582,8 +2594,8 @@ document.addEventListener('click',e=>{
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
   if(d.blm)return busy(t,async()=>{const r=await mailIt({bl_id:d.blm});toast('BL envoyé par mail à '+r.to);close();await loadBL();render()});
-  if(d.bl)return blForm(BLS.find(x=>x.id===d.bl));
-  if(d.dbl)return busy(t,async()=>{if(!confirm('Supprimer ce BL ?'))return;const l=BLS.find(x=>x.id===d.dbl);await must(sb.from('bls').delete().eq('id',d.dbl));if(l&&l.pages.length)await sb.storage.from('tickets').remove(l.pages);close();await loadBL();render();toast('BL supprimé')});
+  if(d.bl)return blForm(BLS.find(x=>x.id===d.bl)||PFB.find(x=>x.id===d.bl));
+  if(d.dbl)return busy(t,async()=>{if(!confirm('Supprimer ce BL ?'))return;const l=BLS.find(x=>x.id===d.dbl);await must(sb.from('bls').delete().eq('id',d.dbl));if(l&&l.pages.length)await sb.storage.from('tickets').remove(l.pages);close();await loadBL();if(V==='pfs')await loadPFT();render();toast('BL supprimé')});
   if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk)||(RD&&RD.fuel||[]).find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
