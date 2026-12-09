@@ -535,14 +535,15 @@ export default {
             const { data: pr } = await ctx.supabaseAdmin.from('catalogue_prix').select('code,prix_ht').in('code', codes)
             for (const x of pr || []) P[x.code] = x
           }
-          const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P)
+          // un seul mail, vu aussi par les copies : le PDF est sans prix (les prix se font en préfacturation)
+          const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P, true)
           add(`${base}.pdf`, pdfBytes)
           cerfa.forEach(([p, u], i) => add(`${base}_CERFA_fluides${cerfa.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u))
           photos.forEach(([p, u], i) => add(`${base}_photo_${i + 1}.${ext(p)}`, u))
           let tkTotal = 0
           for (const [i, t] of (tk || []).entries()) {
             tkTotal += num(t.montant)
-            const u = await dl('tickets', t.path)
+            const u = null as Uint8Array | null // les tickets partent seuls à l'exploitation, jamais aux copies
             if (u) add(`${base}_ticket_${i + 1}_${(t.category || 'depense').replace(/[^\wÀ-ÿ]+/g, '-')}.${ext(t.path)}`, u)
           }
           const c = calc(b, S, P)
@@ -550,8 +551,7 @@ export default {
           const fact = K === 'lucky' || K === 'metro', L = b.liv || {}, PV = b.pv || {}
           const yn = (v: string) => (v === 'oui' ? 'oui' : v === 'non' ? 'non' : '—')
           const specific: [string, string][] = K === 'lrms'
-            ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom}${p.code && P[p.code]?.prix_ht != null ? ' — ' + eur(num(P[p.code].prix_ht)) + ' HT' : ''} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
-               ['Valorisation catalogue', (() => { const l = (L.produits || []).filter((p: any) => p?.code && P[p.code]?.prix_ht != null); return l.length ? eur(l.reduce((s: number, p: any) => s + num(P[p.code].prix_ht), 0)) + ' HT (' + l.length + ' article' + (l.length > 1 ? 's' : '') + ')' : '' })()],
+            ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
                ['Commentaires technicien', L.comTech], ['Fourniture facturée', L.fourniture], ['Commentaires client', L.comClient],
                ['Client satisfait', yn(L.avis?.qual)], ['Dégâts à la livraison', yn(L.avis?.degats)], ['Paiement au livreur', L.paye ? (L.payeMode || 'oui') : '']]
             : K === 'pv'
@@ -559,7 +559,7 @@ export default {
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
                ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux], ['Recharge de fluide', flTxt(b)],
                ...(K === 'metro' ? [['Code panne', b.metro?.panne || '']] as [string, string][] : []),
-               ['Total TTC', scanOnly ? 'voir le bon papier scanné' : eur(c.ttc)], ['Paiement', b.paiement]]
+               ['Paiement', b.paiement]]
           const html = mailHtml(`${KLONG[K]} N° ${nb(row.num)}`, [
             ['Technicien', tech],
             ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
@@ -569,7 +569,7 @@ export default {
             ['Pièces jointes', [`le rapport en PDF${scans.length ? ' (avec ' + scans.length + ' page' + (scans.length > 1 ? 's' : '') + ' scannée' + (scans.length > 1 ? 's' : '') + ')' : ''}`,
               cerfa.length ? 'la fiche CERFA fluides (' + cerfa.length + ' page' + (cerfa.length > 1 ? 's' : '') + ')' : '',
               photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '',
-              tk?.length ? tk.length + ' ticket' + (tk.length > 1 ? 's' : '') + ' (' + eur(tkTotal) + ')' : ''].filter(Boolean).join(', ')],
+              ].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
           const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro' }
           // copies : celles réglées par le bureau pour ce type de rapport, moins celles décochées, plus celles ajoutées sur le bon
@@ -580,30 +580,9 @@ export default {
           const toL = new Set(split(to).map((e) => e.toLowerCase()))
           const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
           const subj = `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`
-          // 1) l'exploitation : le rapport complet, avec les prix
-          const id = await sendMail(to, subj, html, files, '', [], true)
-          // 2) les copies (Métro, partenaires…) : un mail à part, SANS aucun prix
-          const fact2 = K === 'lucky' || K === 'metro'
-          const pdfNP = fact2 ? await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P, true) : pdfBytes
-          let ccErr = ''
-          if (cc.length && !MODE_SECOURS) {
-            const npFiles: { filename: string; content: string }[] = [{ filename: `${base}.pdf`, content: b64(pdfNP) }]
-            let npSize = pdfNP.length
-            for (const [p, u] of [...cerfa.map(([p, u], i) => [`${base}_CERFA_fluides${cerfa.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u] as [string, Uint8Array]), ...photos.map(([p, u], i) => [`${base}_photo_${i + 1}.${ext(p)}`, u] as [string, Uint8Array])]) {
-              if (npSize + u.length > MAX_ATTACH) continue
-              npSize += u.length; npFiles.push({ filename: p, content: b64(u) })
-            }
-            const npHtml = mailHtml(`${KLONG[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num : nb(row.num)}`, [
-              ['Technicien', tech],
-              ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
-              [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
-              ['Horaires', fact ? [b.arrivee, b.depart].filter(Boolean).join(' → ') : ''],
-              ...specific.filter(([k]) => !['Total TTC', 'Paiement', 'Valorisation catalogue', 'Paiement au livreur', 'Fourniture facturée'].includes(k))
-                .map(([k, v]) => [k, k === 'Produits' ? String(v || '').replace(/ — [^(]* HT/g, '') : v] as [string, string]),
-              ['Pièces jointes', ['le rapport en PDF', cerfa.length ? 'la fiche CERFA fluides' : '', photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : ''].filter(Boolean).join(', ')],
-            ])
-            try { await sendMail(cc.join(','), subj, npHtml, npFiles, to, [], false, true) } catch (x) { ccErr = (x as Error).message }
-          }
+          // un seul mail : à l'exploitation, avec les adresses cochées en copie (visibles par tous)
+          const id = await sendMail(to, subj, html, files, '', cc, true)
+          const pdfNP = pdfBytes, ccErr = ''
           const at = new Date().toISOString()
           // L'accès au bon a été vérifié ci-dessus avec les droits de l'utilisateur ; on note seulement la date d'envoi.
           // en mode secours, le bon reste « pas encore envoyé » : on le renverra à tout le monde une fois le domaine validé
