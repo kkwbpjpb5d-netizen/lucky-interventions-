@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1400';
+const APPV='20261209.1530';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -716,10 +716,10 @@ function vBon(){
   ${lk?'':paperTools(b)}
   ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):paperFact(b)}
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-  ${ccBox(b)}
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">📷<br>Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="bon"></label></div>
    <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
+  ${ccBox(b)}
   </fieldset>
   <div class="sheetf"><div class="side">DÉPENSES</div><div class="sec"><p class="note" style="margin-top:0">Tickets liés à cette intervention (pièces achetées, carburant, péage…). Ils apparaissent aussi dans les dépenses.</p>
    <div class="tks">${BT.map(tkCard).join('')}${lk?'':'<button type="button" class="addph" data-act="bonticket" style="min-height:150px">+ Ajouter un ticket</button>'}</div>
@@ -1511,6 +1511,7 @@ const MAILRE=/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i;
 const mails=x=>String(x||'').split(/[;,\s]+/).map(e=>e.trim()).filter(e=>MAILRE.test(e));
 const ENVC=()=>S.envoi_client&&typeof S.envoi_client==='object'?S.envoi_client:{};
 const COPIES=()=>S.copies&&typeof S.copies==='object'?S.copies:{};
+let CCG=null; // entrepôt ouvert dans la liste des copies
 function ccBox(b){
   const pre=mails(COPIES()[b.kind]);const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
   return `<div class="sheetf"><div class="side">COPIE</div><div class="sec"><p style="margin:0 0 8px">Ce rapport part par mail à l'exploitation${S.email&&isB()?' ('+esc(S.email)+')':''}${pre.length||plus.length?', et en copie à :':'.'}</p>
@@ -1519,8 +1520,11 @@ function ccBox(b){
   ${can?(()=>{const have=new Set([...pre,...plus].map(x=>x.toLowerCase()));const sg=[];const seen=new Set();
     const addS=(e,l)=>{const k=e.toLowerCase();if(have.has(k)||seen.has(k))return;seen.add(k);sg.push([e,l])};
     ENTS().forEach(x=>mails(x.email).forEach(e=>addS(e,x.nom||'Entrepôt')));
-    KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'copie '+kname(k))));
-    return `${sg.length?`<p class="note" style="margin:8px 0 4px">Touchez un mail enregistré pour l'ajouter en copie :</p><div class="ccsug">${sg.map(([e,l])=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)} <small>${esc(l)}</small></button>`).join('')}</div>`:''}
+    KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'Autres copies')));
+    const G=[];sg.forEach(([e,l])=>{let g=G.find(x=>x[0]===l);if(!g)G.push(g=[l,[]]);g[1].push(e)});
+    const og=G.find(g=>g[0]===CCG);
+    return `${G.length?`<p class="note" style="margin:8px 0 4px">Ajouter quelqu'un en copie : touchez un entrepôt pour voir ses adresses.</p><div class="ccsug">${G.map(([l,es])=>`<button type="button" data-ccg="${esc(l)}" aria-pressed="${l===CCG}">${l===CCG?'▾':'▸'} ${esc(l)} <small>${es.length}</small></button>`).join('')}</div>
+    ${og?`<div class="ccsug" style="margin-top:8px;padding:8px;border:1px solid var(--rule);border-radius:6px">${og[1].map(e=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)}</button>`).join('')}</div>`:''}`:''}
     <div class="inl" style="margin-top:6px"><input type="email" id="ccnew" list="cclist" placeholder="Ou tapez un autre mail" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist>`})():''}
   ${(()=>{const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false;
     if(b.client_mailed_at)return `<p class="mailok" style="margin:8px 0 0">📧 Rapport envoyé au client le ${fd(b.client_mailed_at.slice(0,10))}.</p>`;
@@ -2624,6 +2628,7 @@ document.addEventListener('click',e=>{
   if(d.fccat!==undefined)return catPick('fac:'+d.fccat);
   if(d.fclos){const b=bon(d.fclos);if(!b)return;b.metro.clos=true;return busy(t,async()=>{await saveBon(b);toast('Dossier clôturé : il passe sur la facture Métro du mois');render()})}
   if(d.pfdel!==undefined){const b=bon(cur);pfDoc(b).lines.splice(+d.pfdel,1);pfSave(b);return render()}
+  if(d.ccg!==undefined){CCG=CCG===d.ccg?null:d.ccg;return render()}
   if(d.ccquick){const b=bon(cur);b.ccPlus=[...new Set([...(b.ccPlus||[]),d.ccquick])].slice(0,10);touchBon();return render()}
   if(d.ccdel!==undefined){const b=bon(cur);b.ccPlus.splice(+d.ccdel,1);touchBon();return render()}
   if(d.pltech){const P=plLoad();const L=plTechs();const i=L.indexOf(d.pltech);if(i>=0)L.splice(i,1);else L.push(d.pltech);P.tech=L[0]||'';plSave();return render()}
