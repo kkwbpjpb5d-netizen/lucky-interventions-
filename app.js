@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1630';
+const APPV='20261209.1800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -396,7 +396,7 @@ function pjOpen(path){const w=window.open('','_blank');
     if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
 function jobCard(j){
   const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
-  return `<div class="job st-${st}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
+  return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span>${isB()&&st==='prevue'?`<button type="button" class="jdrag" data-jdrag="${j.id}" title="Maintenir et glisser vers un autre jour, un autre technicien ou un autre client">✥ Glisser</button>`:''}<span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
@@ -405,6 +405,44 @@ function jobCard(j){
   ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>${isB()?`<button type="button" data-jmsg="${j.id}">💬 Message</button>`:`<a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`}`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
+}
+
+/* ---- bureau : glisser une intervention (vers un autre jour, un autre technicien, ou à la place d'un autre client) ---- */
+let JDRAG=null;
+function jdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return null;
+  const card=el.closest('.job[data-jid]');if(card&&card.dataset.jid!==JDRAG.id)return card;
+  return el.closest('.days [data-day]')||el.closest('[data-dtech]')}
+function jdMark(t){document.querySelectorAll('.dropon').forEach(e=>e.classList.remove('dropon'));if(t)t.classList.add('dropon')}
+document.addEventListener('pointerdown',e=>{const h=e.target.closest('.jdrag');if(!h||!isB())return;const j=JB.find(x=>x.id===h.dataset.jdrag);if(!j)return;
+  e.preventDefault();const c=client(j.client_id)||{};
+  const g=document.createElement('div');g.className='jghost';g.textContent=`${j.time||''} · ${c.rs||'Client'}`;document.body.appendChild(g);
+  JDRAG={id:j.id,g,x0:e.clientX,y0:e.clientY,moved:false,t:null};document.body.classList.add('dragging');
+  const mv=ev=>{if(!JDRAG)return;if(Math.hypot(ev.clientX-JDRAG.x0,ev.clientY-JDRAG.y0)>6)JDRAG.moved=true;
+    g.style.left=(ev.clientX+12)+'px';g.style.top=(ev.clientY+12)+'px';JDRAG.t=jdTarget(ev.clientX,ev.clientY);jdMark(JDRAG.t);
+    // défilement automatique près des bords (bande des jours, haut et bas de l'écran)
+    const st=document.querySelector('.days');if(st){const r=st.getBoundingClientRect();if(ev.clientY>=r.top&&ev.clientY<=r.bottom){if(ev.clientX<r.left+40)st.scrollLeft-=14;else if(ev.clientX>r.right-40)st.scrollLeft+=14}}
+    if(ev.clientY<60)window.scrollBy(0,-14);else if(ev.clientY>innerHeight-90)window.scrollBy(0,14)};
+  const up=ev=>{document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);
+    const D=JDRAG;JDRAG=null;g.remove();document.body.classList.remove('dragging');jdMark(null);
+    if(ev.type==='pointercancel'||!D)return;
+    if(!D.moved){toast('Maintenez « ✥ Glisser » et faites glisser jusqu\'à un jour, un technicien ou un autre client.');return}
+    if(D.t)jdDrop(j,D.t)};
+  document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+});
+// change le technicien d'une intervention (et l'équipe, si elle était en équipe)
+const jdTech=(j,tid)=>{const p={tech_id:tid||null};if((j.equipe||[]).length)p.equipe=j.equipe.map(x=>x===j.tech_id?tid:x).filter((x,i,a)=>x&&a.indexOf(x)===i);return p};
+async function jdDrop(j,t){
+  const save=async(x,patch)=>{const r=await must(sb.from('jobs').update(patch).eq('id',x.id).select().single());JB=JB.filter(y=>y.id!==x.id).concat(r);return r};
+  const nm=x=>(client(x.client_id)||{}).rs||'Client';
+  busy(null,async()=>{
+    if(t.dataset.day){if(t.dataset.day===j.date)return;await save(j,{date:t.dataset.day});render();toast(`${nm(j)} déplacé au ${fd(t.dataset.day)}`);return}
+    if(t.dataset.jid){const o=JB.find(x=>x.id===t.dataset.jid);if(!o)return;
+      if(jobStatus(o)!=='prevue'){toast('Ce client a déjà son rapport : il ne peut pas être échangé.');return}
+      const a={date:o.date,time:o.time,...(o.tech_id!==j.tech_id?jdTech(j,o.tech_id):{})},b={date:j.date,time:j.time,...(o.tech_id!==j.tech_id?jdTech(o,j.tech_id):{})};
+      await save(j,a);await save(o,b);render();toast(`${nm(j)} et ${nm(o)} échangés`);return}
+    if(t.dataset.dtech!==undefined){const tid=t.dataset.dtech;if(tid===(j.tech_id||'')&&j.date===day)return;
+      await save(j,{date:day,...(tid!==(j.tech_id||'')?jdTech(j,tid):{})});render();toast(`${nm(j)} → ${tname(tid)||'sans technicien'}, ${fd(day)}`)}
+  });
 }
 // rappel des heures : à partir de 16h, un jour travaillé, si les heures du jour ne sont pas complètes
 let HTD=null;
@@ -429,12 +467,12 @@ function vProg(){
     const tp=PROF.find(x=>x.id===ftech);
     const wk=[];for(let i=0;i<7;i++)wk.push(iso(addD(t,i)));
     const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&j.date!==day).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
-    body=`<div class="psplit"><div><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
+    body=`<div class="psplit"><div data-dtech="${ftech}"><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
      <div><h3 class="ph">Les 7 prochains jours</h3>${up.length?up.map(j=>`<div class="pday">${cap(wdF.format(parse(j.date)))} ${parse(j.date).getDate()}</div>${jobCard(j)}`).join(''):'<div class="col free">Rien d\'autre de prévu cette semaine.</div>'}</div></div>`;
   }else if(isB()){
     const unassigned=js.filter(j=>!j.tech_id);
     body=`<div class="cols">${T.map(tp=>{const mine=js.filter(j=>j.tech_id===tp.id);
-      return `<div class="col"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
+      return `<div class="col" data-dtech="${tp.id}"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
       ${unassigned.length?`<h2 style="margin-top:16px">Sans technicien</h2><div class="cols">${unassigned.map(j=>`<div>${jobCard(j)}</div>`).join('')}</div>`:''}
       ${T.length?'':'<p class="note">Aucun compte technicien pour l\'instant : créez-les dans Supabase (Authentication → Users).</p>'}`;
   }else{
