@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1830';
+const APPV='20261209.1900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -396,7 +396,7 @@ function pjOpen(path){const w=window.open('','_blank');
     if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
 function jobCard(j){
   const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
-  return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span>${isB()&&st==='prevue'?`<button type="button" class="jdrag" data-jdrag="${j.id}" title="Maintenir et glisser vers un autre jour, un autre technicien ou un autre client">✥ Glisser</button>`:''}<span class="tag ${st}">${STATUS[st]}</span></div>
+  return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
@@ -454,6 +454,33 @@ async function jdDrop(j,t,after){
       await save(j,{date:day,...(tid!==(j.tech_id||'')?jdTech(j,tid):{})});render();toast(`${nm(j)} → ${tname(tid)||'sans technicien'}, ${fd(day)}`)}
   });
 }
+
+/* ---- bureau : changer l'ordre de la tournée d'un technicien avec des numéros 1, 2, 3… ---- */
+// les heures restent à leur place (1re heure, 2e heure…) : ce sont les clients qui changent de rang
+function ordSheet(tid,dt){
+  const all=JB.filter(j=>j.date===dt&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const L=all.filter(j=>jobStatus(j)==='prevue'),done=all.filter(j=>jobStatus(j)!=='prevue');
+  if(!L.length){toast('Aucune intervention à réorganiser ce jour-là.');return}
+  const ids=L.map(j=>j.id),slots=L.map(j=>j.time||'');
+  const draw=()=>{$('ordl').innerHTML=ids.map((id,i)=>{const j=JB.find(x=>x.id===id),c=client(j.client_id)||{};
+    return `<div class="ordr"><select data-ordn="${i}" aria-label="Rang de ${esc(c.rs||'client')}">${ids.map((_,k)=>`<option value="${k}" ${k===i?'selected':''}>${k+1}</option>`).join('')}</select>
+     <input type="time" data-ordt="${i}" value="${esc(slots[i])}" aria-label="Heure du rang ${i+1}">
+     <span class="ordc"><b>${esc(c.rs||'Client')}</b><small>${esc([[c.adresse,c.ville].filter(Boolean).join(', '),j.type].filter(Boolean).join(' · '))}</small></span>
+     <span class="ordm"><button type="button" data-ordup="${i}" ${i?'':'disabled'} aria-label="Monter">▲</button><button type="button" data-orddn="${i}" ${i<ids.length-1?'':'disabled'} aria-label="Descendre">▼</button></span></div>`}).join('')};
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Ordre de la tournée</h2>
+   <p class="note" style="margin-top:0">${esc(tname(tid))} · ${cap(longF.format(parse(dt)))}. Changez le numéro (ou ▲ ▼) pour déplacer un client : les heures restent à leur place, ce sont les clients qui changent de rang. Vous pouvez aussi corriger une heure.</p>
+   <div id="ordl"></div>
+   ${done.length?`<p class="note">Déjà fait${done.length>1?'s':''}, non déplaçable${done.length>1?'s':''} : ${done.map(j=>esc((j.time||'')+' '+((client(j.client_id)||{}).rs||''))).join(', ')}</p>`:''}
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn-k" id="ordsave">Enregistrer l'ordre</button></div>`);
+  draw();
+  const mv=(a,b)=>{if(b<0||b>=ids.length||a===b)return;const [x]=ids.splice(a,1);ids.splice(b,0,x);draw()};
+  $('ordl').onchange=e=>{const t=e.target;if(t.dataset.ordn!==undefined)mv(+t.dataset.ordn,+t.value);else if(t.dataset.ordt!==undefined)slots[+t.dataset.ordt]=t.value};
+  $('ordl').onclick=e=>{const t=e.target.closest('button');if(!t)return;e.stopPropagation();if(t.dataset.ordup!==undefined)mv(+t.dataset.ordup,+t.dataset.ordup-1);else if(t.dataset.orddn!==undefined)mv(+t.dataset.orddn,+t.dataset.orddn+1)};
+  $('ordsave').onclick=ev=>busy(ev.currentTarget,async()=>{let n=0;
+    for(const [i,id] of ids.entries()){const j=JB.find(x=>x.id===id);if(!j||(j.time||'')===slots[i])continue;
+      const r=await must(sb.from('jobs').update({time:slots[i]}).eq('id',id).select().single());JB=JB.filter(y=>y.id!==id).concat(r);n++}
+    close();render();toast(n?'Ordre de la tournée enregistré':'Rien n\'a changé')});
+}
 // rappel des heures : à partir de 16h, un jour travaillé, si les heures du jour ne sont pas complètes
 let HTD=null;
 function hRemind(){
@@ -477,12 +504,12 @@ function vProg(){
     const tp=PROF.find(x=>x.id===ftech);
     const wk=[];for(let i=0;i<7;i++)wk.push(iso(addD(t,i)));
     const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&j.date!==day).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
-    body=`<div class="psplit"><div data-dtech="${ftech}"><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
+    body=`<div class="psplit"><div data-dtech="${ftech}"><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button> <button type="button" class="mapb" data-pord="${ftech}">🔢 Ordre</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
      <div><h3 class="ph">Les 7 prochains jours</h3>${up.length?up.map(j=>`<div class="pday">${cap(wdF.format(parse(j.date)))} ${parse(j.date).getDate()}</div>${jobCard(j)}`).join(''):'<div class="col free">Rien d\'autre de prévu cette semaine.</div>'}</div></div>`;
   }else if(isB()){
     const unassigned=js.filter(j=>!j.tech_id);
     body=`<div class="cols">${T.map(tp=>{const mine=js.filter(j=>j.tech_id===tp.id);
-      return `<div class="col" data-dtech="${tp.id}"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
+      return `<div class="col" data-dtech="${tp.id}"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pord="${tp.id}" title="Changer l'ordre de la tournée" aria-label="Ordre de la tournée de ${esc(tp.name)}">🔢</button><button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
       ${unassigned.length?`<h2 style="margin-top:16px">Sans technicien</h2><div class="cols">${unassigned.map(j=>`<div>${jobCard(j)}</div>`).join('')}</div>`:''}
       ${T.length?'':'<p class="note">Aucun compte technicien pour l\'instant : créez-les dans Supabase (Authentication → Users).</p>'}`;
   }else{
@@ -2620,6 +2647,7 @@ document.addEventListener('click',e=>{
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
   if(d.plmap)return plMap(d.plmap);
   if(d.pmap)return progMap(d.pmap,day);
+  if(d.pord)return ordSheet(d.pord,day);
   if(d.calday)return calDay(d.calday);
   if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
   if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
