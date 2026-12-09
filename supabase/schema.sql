@@ -701,3 +701,4 @@ create policy "bls_update" on public.bls for update to authenticated
   using ((select private.is_bureau())) with check ((select private.is_bureau()));
 drop policy if exists "bls_delete" on public.bls;
 create policy "bls_delete" on public.bls for delete to authenticated using ((select private.is_bureau()));
+grant select, insert, update, delete on public.bls to authenticated, service_role;
