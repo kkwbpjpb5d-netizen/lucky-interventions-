@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1900';
+const APPV='20261209.1930';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -404,8 +404,16 @@ function jobCard(j){
   ${pjList(j)}
   ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>${isB()?`<button type="button" data-jmsg="${j.id}">💬 Message</button>`:`<a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`}`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
-  ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>`;
+  ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>${isB()?`<button type="button" class="jplus" data-jplus="${j.id}" title="Ajouter une intervention juste après, même jour, même technicien">＋ Ajouter un client après</button>`:''}`;
 }
+// « + » sous une intervention : nouvelle intervention le même jour, même technicien, juste après
+function jobAfter(id){const j=JB.find(x=>x.id===id);if(!j)return;
+  const m=t=>{const [h,mi]=String(t||'08:00').split(':').map(Number);return h*60+(mi||0)},f=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  const nx=JB.filter(x=>x.date===j.date&&x.tech_id===j.tech_id&&m(x.time)>m(j.time)).sort((a,b)=>m(a.time)-m(b.time))[0];
+  let t=nx?Math.round((m(j.time)+m(nx.time))/2/15)*15:m(j.time)+90;if(t<=m(j.time))t=m(j.time)+15;t=Math.min(t,20*60);
+  jobForm({client_id:'',tech_id:j.tech_id||'',date:j.date,time:f(t),type:'Hors garantie',defaut:''});
+  const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter un client après '+((client(j.client_id)||{}).rs||'cette intervention');
+  if($('jq'))$('jq').focus()}
 
 /* ---- bureau : glisser une intervention (vers un autre jour, un autre technicien, ou à la place d'un autre client) ---- */
 let JDRAG=null;
@@ -2648,6 +2656,7 @@ document.addEventListener('click',e=>{
   if(d.plmap)return plMap(d.plmap);
   if(d.pmap)return progMap(d.pmap,day);
   if(d.pord)return ordSheet(d.pord,day);
+  if(d.jplus)return jobAfter(d.jplus);
   if(d.calday)return calDay(d.calday);
   if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
   if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
