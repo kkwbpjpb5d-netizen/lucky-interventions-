@@ -52,6 +52,11 @@ const dataUrlBytes = (d: string) => {
 }
 
 type Bon = Record<string, any>
+// SAV Métro : le numéro qui compte est celui tapé par le technicien (n° de dossier S.A.V., sinon n° du carnet),
+// précédé de quatre 0. Le numéro interne de l'appli ne part jamais chez Métro.
+const savNo = (b: Bon) => { const x = String(b.metro?.dossier || b.metro?.num || '').replace(/\s/g, ''); return x ? '0000' + x : '' }
+const savLab = (b: Bon) => (savNo(b) ? 'SAV N° ' + savNo(b) : 'SAV Métro')
+const refOf = (b: Bon) => (b.kind === 'metro' ? savLab(b) : 'N° ' + nb(b.num))
 // recharge de fluide frigorigène cochée sur le bon : « R449A · 1,2 kg »
 const flTxt = (b: Bon) => { const F = b.fluide || {}; return F.recharge ? [F.gaz === 'Autre' ? F.autre || 'autre fluide' : F.gaz || 'fluide non précisé', F.kg ? String(F.kg).replace('.', ',') + ' kg' : ''].filter(Boolean).join(' · ') : '' }
 type Prix = Record<string, { prix_ht: number | null }>
@@ -91,7 +96,7 @@ function calc(b: Bon, S: Record<string, any>, P: Prix = {}) {
 // sansPrix : version pour les copies et le client (aucun prix, aucun total)
 export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans: Uint8Array[], P: Prix = {}, sansPrix = false) {
   const pdf = await PDFDocument.create()
-  pdf.setTitle(`${KLONG[b.kind || 'lucky'] || "Bon d'intervention"} N° ${nb(b.num)}`)
+  pdf.setTitle(b.kind === 'metro' ? savLab(b) : `${KLONG[b.kind || 'lucky'] || "Bon d'intervention"} N° ${nb(b.num)}`)
   pdf.setAuthor(CO.name)
   const R = await pdf.embedFont(StandardFonts.Helvetica)
   const B = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -192,9 +197,10 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
       wrap(CO.addr, 150, 7.5).forEach((l, i) => t(bx + 6, y - 36 - i * 9, l, 7.5))
       t(bx + 6, y - 56, CO.tel, 7)
       t(M + 120, y - 14, "BON D'INTERVENTION", 14, B)
-      t(M + 120, y - 50, 'N° ' + (b.metro?.num || '—'), 12, B, pen)
-      t(M + 230, y - 50, 'N° de dossier S.A.V. : ', 8, B, grey)
-      t(M + 230 + B.widthOfTextAtSize(clean('N° de dossier S.A.V. : '), 8), y - 50, b.metro?.dossier || '', 9.5, R, pen)
+      // en gros : le numéro SAV tapé par le technicien (jamais le numéro interne)
+      t(M + 120, y - 54, savLab(b), 13, B, pen)
+      const sub = [b.metro?.num ? 'N° du carnet : ' + b.metro.num : '', b.metro?.dossier ? 'N° de dossier S.A.V. : ' + b.metro.dossier : ''].filter(Boolean).join('   ·   ')
+      if (sub) t(M + 120, y - 66, sub, 8, R, grey)
     } else {
       t(M, y - 8, 'Installations', 8, B)
       t(M, y - 30, 'Lucky', 24, B)
@@ -292,7 +298,7 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     y -= 104
     if (MT) {
       foot1 = "Original : CLIENT · 2e exemplaire : Technicien · 3e : à retourner à l'entrepôt concerné · 4e (SOUCHE) : archivage par A.T.R."
-      foot2 = "*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à votre entrepôt de rattachement. · Réf. interne " + CO.name + ' N° ' + nb(b.num)
+      foot2 = "*délai de règlement : 8 jours date de l'intervention. Règlement à envoyer à votre entrepôt de rattachement."
     }
   } else if (kind === 'lrms') {
     const L = b.liv || {}
@@ -443,7 +449,7 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     } catch { /* format non pris en charge : l'image reste en pièce jointe */ }
   }
   pdf.getPages().forEach((p, i, a) => {
-    if (a.length > 1) p.drawText(clean(`N° ${nb(b.num)} · page ${i + 1}/${a.length}${i >= bonPages ? ' · bon papier scanné' : ''}`), { x: W - M - 150, y: 16, size: 7, font: R, color: grey })
+    if (a.length > 1) p.drawText(clean(`${refOf(b)} · page ${i + 1}/${a.length}${i >= bonPages ? ' · bon papier scanné' : ''}`), { x: W - M - 150, y: 16, size: 7, font: R, color: grey })
   })
   return await pdf.save()
 }
@@ -516,7 +522,7 @@ export default {
           if (error) throw error
           if (!row) return json({ error: 'Bon introuvable' }, 404)
           const b: Bon = { kind: 'lucky', ...(row.data || {}), num: row.num, status: row.status }
-          const K = KFILE[b.kind] ? b.kind : 'lucky', base = `${KFILE[K]}_${nb(row.num)}`
+          const K = KFILE[b.kind] ? b.kind : 'lucky', base = K === 'metro' && savNo(b) ? `SAV_N_${savNo(b)}` : `${KFILE[K]}_${nb(row.num)}`
           b.cli = b.cli || {}; b.mat = b.mat || {}; b.lignes = b.lignes || []
           const tech = tname(row.tech_id)
           const { data: ph } = await sb.from('photos').select('*').eq('bon_id', row.id).order('created_at')
@@ -560,7 +566,7 @@ export default {
                ['Type', b.type], ['Appareil', [b.mat.design, b.mat.marque].filter(Boolean).join(' · ')], ['Défauts', b.mat.defauts], ['Travaux', b.mat.travaux], ['Recharge de fluide', flTxt(b)],
                ...(K === 'metro' ? [['Code panne', b.metro?.panne || '']] as [string, string][] : []),
                ['Paiement', b.paiement]]
-          const html = mailHtml(`${KLONG[K]} N° ${nb(row.num)}`, [
+          const html = mailHtml(K === 'metro' ? savLab(b) : `${KLONG[K]} N° ${nb(row.num)}`, [
             ['Technicien', tech],
             ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
             [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
@@ -579,7 +585,7 @@ export default {
           const off = new Set((Array.isArray(d.ccOff) ? d.ccOff : []).map((e: string) => String(e).toLowerCase()))
           const toL = new Set(split(to).map((e) => e.toLowerCase()))
           const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
-          const subj = `${short[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num + ' (réf. ' + nb(row.num) + ')' : nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`
+          const subj = `${K === 'metro' ? savLab(b) : short[K] + ' N° ' + nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`
           // un seul mail : à l'exploitation, avec les adresses cochées en copie (visibles par tous)
           const id = await sendMail(to, subj, html, files, '', cc, true)
           const pdfNP = pdfBytes, ccErr = ''
@@ -601,7 +607,7 @@ export default {
                   ['Client', b.cli.rs || cr?.rs || ''],
                   [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
                   ['Technicien', tech],
-                  ['Document', `${KLONG[K]} N° ${K === 'metro' && b.metro?.num ? b.metro.num : nb(row.num)}`],
+                  ['Document', K === 'metro' ? savLab(b) : `${KLONG[K]} N° ${nb(row.num)}`],
                 ], `Bonjour, vous trouverez ci-joint ${lab[K] || 'le rapport'} de notre passage. Pour toute question, répondez simplement à ce mail ou appelez le ${CO.tel}. Merci de votre confiance.`)
                 await sendMail(ce, `${CO.name} · ${short[K]} du ${fd(b.date)}`, chtml, [{ filename: `${base}.pdf`, content: b64(pdfNP) }], to, [], false, true)
                 clientTo = ce
