@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.0900';
+const APPV='20261209.1400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -235,11 +235,11 @@ async function offStart(uid){if(!(await snapLoad(uid)))return false;setOff(true)
 window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(Boolean)&&$('sv')?.textContent==='Enregistrement…'){e.preventDefault();e.returnValue=''}});
 
 /* ========= Interface générale ========= */
-const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['heures','Heures'],['clients','Clients']];
+const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['bl','BL'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
-const GRP={equipe:['equipe','heures'],prog:['prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais']};
+const GRP={equipe:['equipe','heures'],prog:['prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
 const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
-const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses'};
+const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
 const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
 function subnav(){if(!isB())return '';const g=gOf(V);if(!g||GRP[g].length<2)return '';const b=vBase(V);
@@ -257,6 +257,7 @@ async function go(v,id){
   V=v;cur=id??null;if(v==='reglages')PUSHW=null;
   try{
     if(v==='frais')await loadTickets();
+    if(v==='bl')await loadBL();
     if(v==='equipe'){month=eqDay.slice(0,7);await loadTickets()}
     if(v==='tech'){ftech=id;tDay=null;await loadTickets()}
     if(v==='bon'){await loadPhotos({bon:id});await loadBonTickets(id)}
@@ -282,7 +283,7 @@ function render(){
   chrome();
   const m=$('main');
   const pg=pushGate();if(pg){m.innerHTML=pg;return}
-  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
+  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -1175,6 +1176,69 @@ function ticketForm(t,preset){
           const r3={...row,km:'photo:'+row.compteur};delete r3.compteur;ins=await must(sb.from('tickets').insert(r3).select('id').single())}
         mailIt({ticket_id:ins.id}).then(r=>toast('Ticket envoyé par mail à '+r.to)).catch(er=>toast('Ticket enregistré, mail non envoyé : '+er.message))}
       if(V!=='bon')month=row.date.slice(0,7);close();await refreshTickets();render();toast('Ticket enregistré');
+    });
+  };
+}
+
+/* ========= BL (bons de livraison) scannés par les techniciens ========= */
+let BLS=[];
+async function loadBL(){
+  const [y,m]=month.split('-').map(Number);
+  BLS=await must(sb.from('bls').select('*').gte('date',month+'-01').lt('date',iso(new Date(y,m,1))).order('date',{ascending:false}).order('created_at',{ascending:false}));
+  await signUrls('tickets',BLS.flatMap(l=>l.pages||[]));
+}
+function blCard(l){const p=(l.pages||[])[0];
+  return `<button type="button" class="tk" data-bl="${l.id}">${p?`<img src="${esc(purl('tickets',p))}" alt="BL" loading="lazy">`:'<img alt="">'}<div><b>${esc(l.fournisseur||'BL')}</b>${l.numero?'<br>N° '+esc(l.numero):''}<br>${esc(tname(l.tech_id))} · ${fd(l.date)}<br><span class="note">${(l.pages||[]).length} page${(l.pages||[]).length>1?'s':''}${l.mailed_at?' · ✉ envoyé':''}</span></div></button>`}
+function vBL(){
+  const [y,mo]=month.split('-').map(Number);const mname=monF.format(new Date(y,mo-1,1));
+  const L=BLS.filter(l=>!isB()||!ftech||l.tech_id===ftech);
+  const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
+  return `<div class="head"><div><h1>${isB()?'BL scannés':'Mes BL'}</h1><p>${cap(mname)} · ${L.length} BL</p></div>
+  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="btn-y" data-act="newbl">+ Scanner un BL</button></div></div>
+  ${isB()?techTabs("Toute l'équipe"):''}
+  <p class="note">Bons de livraison des fournisseurs : chaque BL scanné part tout de suite par mail à l'exploitation.</p>
+  <div class="tks">${L.map(blCard).join('')||'<p class="note">Aucun BL ce mois-ci.</p>'}</div>`;
+}
+function blForm(l){
+  const T=techs();
+  if(l){const ro=!isB();
+    open(`<button class="x" type="button" data-act="close">Fermer</button><h2>BL ${esc(l.fournisseur||'')}</h2>
+    ${(l.pages||[]).map((p,i)=>`<p class="note" style="margin:0 0 4px">Page ${i+1}</p><img src="${esc(purl('tickets',p))}" alt="BL page ${i+1}" style="max-width:100%;max-height:70vh;display:block;margin:0 auto 12px">`).join('')}
+    <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px"><span class="note">Technicien</span><b>${esc(tname(l.tech_id))}</b><span class="note">Date</span><span>${fd(l.date)}</span><span class="note">Fournisseur</span><span>${esc(l.fournisseur||'—')}</span><span class="note">N° du BL</span><span>${esc(l.numero||'—')}</span>${l.note?`<span class="note">Remarque</span><span>${esc(l.note)}</span>`:''}<span class="note">Mail</span><span>${l.mailed_at?'envoyé le '+esc(dtF.format(new Date(l.mailed_at))):'pas encore envoyé'}</span></div>
+    <div class="row" style="justify-content:space-between;margin-top:12px">${ro?'<span></span>':`<button type="button" class="btn-r" data-dbl="${l.id}">Supprimer</button>`}<button type="button" data-blm="${l.id}">✉ Renvoyer par mail</button></div>`);
+    return}
+  const pages=[];
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Scanner un BL</h2>
+  <p class="note" style="margin-top:0">Prenez chaque page du bon de livraison en photo, puis « Ajouter cette page ». Recommencez s'il y a plusieurs pages.</p>
+  ${scanUI('Prendre la page en photo',1)}
+  <div class="row" style="justify-content:space-between;margin-bottom:12px"><span id="blcount" class="note">0 page ajoutée</span><button type="button" class="btn-y" id="bladd">Ajouter cette page</button></div>
+  <div id="blpv" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px"></div>
+  <form id="blf" class="grid pen">
+   <label class="f">Technicien<select id="blt" ${isB()?'':'disabled'}>${(isB()?T:[ME]).map(x=>`<option value="${x.id}" ${x.id===(isB()?(ftech||T[0]?.id):ME.id)?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <label class="f">Date<input id="bld" type="date" value="${iso(today())}" required></label>
+   <label class="f">Fournisseur<input id="blfo" maxlength="80" placeholder="ex. Rexel, Cedeo…"></label>
+   <label class="f">N° du BL<input id="bln" maxlength="40"></label>
+   <label class="f" style="grid-column:1/-1">Remarque (chantier, client…)<input id="blno" maxlength="500"></label>
+   <div class="row" style="grid-column:1/-1;justify-content:flex-end"><button class="btn-k" type="submit">Enregistrer et envoyer</button></div>
+  </form>`);
+  bindScan();
+  const cnt=()=>{$('blcount').textContent=pages.length+' page'+(pages.length>1?'s':'')+' ajoutée'+(pages.length>1?'s':'')};
+  $('bladd').onclick=async()=>{if(!scanSrc){toast("Prenez d'abord la page en photo.");return}
+    if(pages.length>=20){toast('20 pages au maximum.');return}
+    const blob=await blobOf($('scv'),.8);pages.push(blob);
+    $('blpv').insertAdjacentHTML('beforeend',`<img src="${URL.createObjectURL(blob)}" alt="Page ${pages.length}" style="height:80px;border:1px solid var(--rule)">`);
+    scanSrc=null;scanQ=null;if($('scn'))$('scn').innerHTML='';$('spv').innerHTML='<span class="note" style="padding:16px">Page ajoutée. Photographiez la suivante, ou remplissez le bas et enregistrez.</span>';cnt();toast('Page ajoutée')};
+  $('blf').onsubmit=ev=>{ev.preventDefault();
+    busy(ev.submitter,async()=>{
+      // la page encore à l'écran, pas encore ajoutée, est gardée aussi
+      if(scanSrc&&$('scv'))pages.push(await blobOf($('scv'),.8));
+      if(!pages.length){toast("Prenez d'abord le BL en photo.");return}
+      const tid=$('blt').value,paths=[];
+      for(const b of pages){const path=tid+'/bl-'+rid()+'.jpg';const {error}=await sb.storage.from('tickets').upload(path,b,{contentType:'image/jpeg'});if(error)throw error;URLS['tickets/'+path]=URL.createObjectURL(b);paths.push(path)}
+      const row={tech_id:tid,date:$('bld').value,fournisseur:$('blfo').value.trim(),numero:$('bln').value.trim(),note:$('blno').value.trim(),pages:paths};
+      const ins=await must(sb.from('bls').insert(row).select('id').single());
+      mailIt({bl_id:ins.id}).then(r=>{toast('BL envoyé par mail à '+r.to);if(V==='bl')loadBL().then(render)}).catch(er=>toast('BL enregistré, mail non envoyé : '+er.message));
+      month=row.date.slice(0,7);close();await loadBL();render();toast('BL enregistré');
     });
   };
 }
@@ -2487,7 +2551,7 @@ document.addEventListener('click',e=>{
     if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
     return}}
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho]');if(!t||t.disabled)return;const d=t.dataset;
-  if(d.go){q='';if(!isB()||!['prog','bons','frais'].includes(d.go)||!['prog','bons','frais','tech'].includes(V))ftech='';return go(d.go)}
+  if(d.go){q='';if(!isB()||!['prog','bons','frais','bl'].includes(d.go)||!['prog','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
   if(d.plmap)return plMap(d.plmap);
@@ -2501,7 +2565,7 @@ document.addEventListener('click',e=>{
   if(d.dshift){const n=+d.dshift;const isP=d.which==='prog';let x=n?addD(parse(isP?day:eqDay),n):today();
     if(iso(x)<HMIN())x=parse(HMIN());if(!isP&&x>today())x=today();
     if(isP){day=iso(x);return render()}const ch=iso(x).slice(0,7)!==month;eqDay=iso(x);if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
-  if(d.month){month=d.month;return busy(null,async()=>{await loadTickets();render()})}
+  if(d.month){month=d.month;return busy(null,async()=>{if(V==='bl')await loadBL();else await loadTickets();render()})}
   if((d.job||d.jobscan)&&cerfaStop((BN.find(b=>b.job_id===(d.job||d.jobscan))||{}).id))return;
   if(d.cerfago){close();return go('bon',d.cerfago).then(()=>scanSheet('cerfa'))}
   if(d.job){const jj=JB.find(x=>x.id===d.job);return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):jj&&jj.kind?openJob(d.job,t,false,jj.kind):kindPick(d.job,'fill')}
@@ -2513,6 +2577,9 @@ document.addEventListener('click',e=>{
   if(d.jmsg)return jobMsgForm(d.jmsg);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
+  if(d.blm)return busy(t,async()=>{const r=await mailIt({bl_id:d.blm});toast('BL envoyé par mail à '+r.to);close();await loadBL();render()});
+  if(d.bl)return blForm(BLS.find(x=>x.id===d.bl));
+  if(d.dbl)return busy(t,async()=>{if(!confirm('Supprimer ce BL ?'))return;const l=BLS.find(x=>x.id===d.dbl);await must(sb.from('bls').delete().eq('id',d.dbl));if(l&&l.pages.length)await sb.storage.from('tickets').remove(l.pages);close();await loadBL();render();toast('BL supprimé')});
   if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk)||(RD&&RD.fuel||[]).find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
@@ -2630,6 +2697,7 @@ document.addEventListener('click',e=>{
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
   if(a==='newticket')return ticketForm();
+  if(a==='newbl')return blForm();
   if(a==='catpick')return catPick(t.dataset.for);
   if(a==='catnew')return catForm();
   if(a==='catimport')return catImport();

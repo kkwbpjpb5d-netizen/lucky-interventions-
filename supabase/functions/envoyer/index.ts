@@ -651,6 +651,31 @@ export default {
           await ctx.supabaseAdmin.from('tickets').update({ mailed_at: at }).eq('id', t.id)
           return json({ ok: true, id, to, mailed_at: at })
         }
+        if (body.bl_id) {
+          // BL (bon de livraison) scanné par un technicien : part seul à l'exploitation, avec ses pages
+          const { data: l, error } = await sb.from('bls').select('*').eq('id', body.bl_id).maybeSingle()
+          if (error) throw error
+          if (!l) return json({ error: 'BL introuvable' }, 404)
+          const tech = tname(l.tech_id)
+          const pages: string[] = Array.isArray(l.pages) ? l.pages : []
+          let n = 0
+          for (const [i, p] of pages.entries()) {
+            const u = await dl('tickets', p)
+            if (u) { add(`BL_${(l.fournisseur || 'fournisseur').replace(/[^\wÀ-ÿ]+/g, '-')}_${l.date}${pages.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u); n++ }
+          }
+          const html = mailHtml(`BL scanné par ${tech}`, [
+            ['Technicien', tech],
+            ['Date', fd(l.date)],
+            ['Fournisseur', l.fournisseur],
+            ['N° du BL', l.numero],
+            ['Remarque', l.note],
+            ['Pages', String(pages.length)],
+          ], n ? `Le BL est joint (${n} page${n > 1 ? 's' : ''}).` : 'Aucune photo jointe.')
+          const id = await sendMail(to, `BL · ${l.fournisseur || 'fournisseur'}${l.numero ? ' · N° ' + l.numero : ''} · ${tech} · ${fd(l.date)}`, html, files, '', [], true)
+          const at = new Date().toISOString()
+          await ctx.supabaseAdmin.from('bls').update({ mailed_at: at }).eq('id', l.id)
+          return json({ ok: true, id, to, mailed_at: at })
+        }
         if (body.programme) {
           // programme : réservé au bureau ; destinataires lus dans la base, jamais fournis par l'application
           const { data: me } = await sb.from('profiles').select('role').eq('id', ctx.userClaims?.id).maybeSingle()

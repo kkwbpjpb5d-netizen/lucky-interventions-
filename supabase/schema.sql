@@ -673,3 +673,31 @@ begin
 end $$;
 revoke all on function public.set_mon_tel(text) from public, anon;
 grant execute on function public.set_mon_tel(text) to authenticated;
+
+-- ---------- BL (bons de livraison) scannés par les techniciens ----------
+-- photos rangées dans le bucket « tickets », dans le dossier du technicien
+create table if not exists public.bls (
+  id uuid primary key default gen_random_uuid(),
+  tech_id uuid not null references public.profiles (id) on delete cascade,
+  date date not null default current_date,
+  fournisseur text not null default '' check (char_length(fournisseur) <= 80),
+  numero text not null default '' check (char_length(numero) <= 40),
+  note text not null default '' check (char_length(note) <= 500),
+  pages text[] not null default '{}' check (cardinality(pages) <= 20),
+  mailed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists bls_tech_date_idx on public.bls (tech_id, date);
+create index if not exists bls_date_idx on public.bls (date);
+alter table public.bls enable row level security;
+drop policy if exists "bls_select" on public.bls;
+create policy "bls_select" on public.bls for select to authenticated
+  using ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "bls_insert" on public.bls;
+create policy "bls_insert" on public.bls for insert to authenticated
+  with check ((select private.is_bureau()) or tech_id = (select auth.uid()));
+drop policy if exists "bls_update" on public.bls;
+create policy "bls_update" on public.bls for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+drop policy if exists "bls_delete" on public.bls;
+create policy "bls_delete" on public.bls for delete to authenticated using ((select private.is_bureau()));
