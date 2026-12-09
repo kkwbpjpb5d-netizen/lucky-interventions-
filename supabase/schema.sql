@@ -655,3 +655,21 @@ grant select, insert, update, delete on all tables in schema public to service_r
 grant usage, select on all sequences in schema public to service_role;
 alter default privileges in schema public grant select, insert, update, delete on tables to service_role;
 alter default privileges in schema public grant usage, select on sequences to service_role;
+
+-- ========= Téléphone des techniciens (onglet « Mon compte ») =========
+alter table public.profiles add column if not exists tel text check (tel is null or char_length(tel) <= 30);
+-- chaque compte peut enregistrer son propre numéro (et seulement le sien)
+create or replace function public.set_mon_tel(t text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v text := nullif(btrim(coalesce(t, '')), '');
+begin
+  if auth.uid() is null then raise exception 'Non connecté'; end if;
+  if v is not null and v !~ '^[0-9+ .()-]{6,30}$' then raise exception 'Numéro de téléphone invalide'; end if;
+  update public.profiles set tel = v where id = auth.uid();
+end $$;
+revoke all on function public.set_mon_tel(text) from public, anon;
+grant execute on function public.set_mon_tel(text) to authenticated;

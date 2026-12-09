@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261208.0510';
+const APPV='20261209.0900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -105,7 +105,7 @@ async function loadCat(){
 async function loadAll(){
   const from=iso(addD(today(),isB()?-125:-60));
   const [pr,st,cl,jb,bn]=await Promise.all([
-    must(sb.from('profiles').select('id,name,role,budget')),
+    must(sb.from('profiles').select('id,name,role,budget,tel')),
     must(sb.from('settings').select('*').eq('id',1).maybeSingle()),
     must(sb.from('clients').select('*').order('rs')),
     must(sb.from('jobs').select('*').gte('date',from).order('date').order('time')),
@@ -251,7 +251,7 @@ function chrome(){
   $('nav').innerHTML=btns;
   $('bot').innerHTML=btns;
   $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
-  $('who').innerHTML=`<span class="me">${esc(ME.name)}</span>${isB()?`<button type="button" class="gear" data-go="reglages" aria-label="Réglages" title="Réglages">⚙</button>`:''}<button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
+  $('who').innerHTML=`<span class="me">${esc(ME.name)}</span><button type="button" class="gear" data-go="reglages" aria-label="${isB()?'Réglages':'Mon compte'}" title="${isB()?'Réglages':'Mon compte'}">⚙</button><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 async function go(v,id){
   V=v;cur=id??null;if(v==='reglages')PUSHW=null;
@@ -282,7 +282,7 @@ function render(){
   chrome();
   const m=$('main');
   const pg=pushGate();if(pg){m.innerHTML=pg;return}
-  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?vReglages():V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
+  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -1386,6 +1386,18 @@ function pushWho(){
   const T=techs();const on=T.filter(x=>PUSHW.includes(x.id)),off=T.filter(x=>!PUSHW.includes(x.id));
   return `<p class="note" style="margin:10px 0 0">🔔 Notifications activées : <b>${on.length?on.map(x=>esc(x.name)).join(', '):'personne pour l\'instant'}</b>${off.length?`<br>Pas encore activées : ${off.map(x=>esc(x.name)).join(', ')} (l'appli leur demande d'autoriser à la prochaine ouverture, elle reste bloquée sinon)`:''}</p>`;
 }
+/* ========= Mon compte (techniciens) : téléphone et adresse mail ========= */
+let MEMAIL='';
+function vCompte(){
+  if(!MEMAIL)Promise.resolve().then(()=>sb.auth.getSession()).then(({data})=>{MEMAIL=data?.session?.user?.email||'';const e=$('cmail');if(e&&!e.value)e.value=MEMAIL}).catch(()=>{});
+  return `<div class="head"><div><h1>Mon compte</h1><p>${esc(ME.name)}</p></div></div>
+  <div class="sheetf"><div class="side">TÉLÉPHONE</div><div class="sec"><label class="f">Mon numéro de portable<input id="ctel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(ME.tel||'')}" placeholder="06 12 34 56 78"></label>
+  <p class="note" style="margin:4px 0 10px">Il est donné aux clients dans les messages envoyés par le bureau, pour qu'ils puissent vous joindre. Les SMS que vous envoyez depuis l'application partent de votre téléphone.</p>
+  <button type="button" class="btn-k" data-act="ctelsave">Enregistrer le numéro</button></div></div>
+  <div class="sheetf" style="margin-top:14px"><div class="side">MAIL</div><div class="sec"><label class="f">Mon adresse mail (pour me connecter et recevoir les rappels)<input id="cmail" type="email" autocomplete="email" value="${esc(MEMAIL)}" placeholder="prenom@exemple.fr"></label>
+  <p class="note" style="margin:4px 0 10px">Après le changement, un mail de confirmation arrive sur la nouvelle adresse : cliquez sur le lien dedans pour valider. Tant que ce n'est pas validé, l'ancienne adresse reste active.</p>
+  <button type="button" class="btn-k" data-act="cmailsave">Changer l'adresse mail</button><p id="cmst" class="note"></p></div></div>`;
+}
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
@@ -1506,7 +1518,8 @@ function jobMsg(j,k){
     pv:'Bonjour, ici Lucky Installations, SAV Métro, pour la mise en service de vos appareils.',
     lucky:'Bonjour, ici le SAV Lucky Installations, pour l\'intervention sur votre appareil.'}[k]||'';
   const quoi=k==='lrms'?`Nous pouvons vous livrer ${quand}.`:`Nous pouvons passer chez vous ${quand}.`;
-  return `${qui}\n${quoi}\nMerci de bien vouloir nous confirmer ce rendez-vous en répondant à ce message.\nSans votre confirmation, le rendez-vous ne pourra pas être maintenu et la prestation ne sera pas réalisée.\nLucky Installations - 03 89 45 72 23`;
+  const tp=PROF.find(p=>p.id===j.tech_id),tt=tp&&tp.tel?`\nVotre technicien : ${tp.name} (${tp.tel}).`:'';
+  return `${qui}\n${quoi}${tt}\nMerci de bien vouloir nous confirmer ce rendez-vous en répondant à ce message.\nSans votre confirmation, le rendez-vous ne pourra pas être maintenu et la prestation ne sera pas réalisée.\nLucky Installations - 03 89 45 72 23`;
 }
 function jobMsgForm(id){
   const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};let k=jobKind(j);
@@ -2603,6 +2616,8 @@ document.addEventListener('click',e=>{
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
+  if(a==='ctelsave'){const v=$('ctel').value.trim();return busy(t,async()=>{const {error}=await sb.rpc('set_mon_tel',{t:v});if(error)return toast(/invalide/i.test(error.message)?'Numéro invalide : chiffres seulement, par exemple 06 12 34 56 78':errMsg(error));ME.tel=v||null;const p=PROF.find(x=>x.id===ME.id);if(p)p.tel=ME.tel;snapSave();toast(v?'Numéro enregistré':'Numéro effacé')})}
+  if(a==='cmailsave'){const v=$('cmail').value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v))return toast('Adresse mail invalide');if(v===MEMAIL)return toast("C'est déjà votre adresse");return busy(t,async()=>{const {error}=await sb.auth.updateUser({email:v},{emailRedirectTo:location.origin+location.pathname});if(error)return toast(errMsg(error));$('cmst').innerHTML='<span class="mailok">✉ Mail de confirmation envoyé à '+esc(v)+' : ouvrez-le et cliquez sur le lien pour valider le changement.</span>'})}
   if(a==='preview')return preview();
   if(a==='send'){close();return send(t)}
   if(a==='traite')return setStatus(bon(cur),'traite',t);
