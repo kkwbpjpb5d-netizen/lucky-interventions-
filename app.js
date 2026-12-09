@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1800';
+const APPV='20261209.1830';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -412,13 +412,14 @@ let JDRAG=null;
 function jdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return null;
   const card=el.closest('.job[data-jid]');if(card&&card.dataset.jid!==JDRAG.id)return card;
   return el.closest('.days [data-day]')||el.closest('[data-dtech]')}
-function jdMark(t){document.querySelectorAll('.dropon').forEach(e=>e.classList.remove('dropon'));if(t)t.classList.add('dropon')}
+function jdMark(t,y){document.querySelectorAll('.dropon,.dropbef,.dropaft').forEach(e=>e.classList.remove('dropon','dropbef','dropaft'));if(!t)return;
+  if(t.dataset.jid){const r=t.getBoundingClientRect();JDRAG&&(JDRAG.after=y>r.top+r.height/2);t.classList.add(JDRAG&&JDRAG.after?'dropaft':'dropbef')}else t.classList.add('dropon')}
 document.addEventListener('pointerdown',e=>{const h=e.target.closest('.jdrag');if(!h||!isB())return;const j=JB.find(x=>x.id===h.dataset.jdrag);if(!j)return;
   e.preventDefault();const c=client(j.client_id)||{};
   const g=document.createElement('div');g.className='jghost';g.textContent=`${j.time||''} · ${c.rs||'Client'}`;document.body.appendChild(g);
   JDRAG={id:j.id,g,x0:e.clientX,y0:e.clientY,moved:false,t:null};document.body.classList.add('dragging');
   const mv=ev=>{if(!JDRAG)return;if(Math.hypot(ev.clientX-JDRAG.x0,ev.clientY-JDRAG.y0)>6)JDRAG.moved=true;
-    g.style.left=(ev.clientX+12)+'px';g.style.top=(ev.clientY+12)+'px';JDRAG.t=jdTarget(ev.clientX,ev.clientY);jdMark(JDRAG.t);
+    g.style.left=(ev.clientX+12)+'px';g.style.top=(ev.clientY+12)+'px';JDRAG.t=jdTarget(ev.clientX,ev.clientY);jdMark(JDRAG.t,ev.clientY);
     // défilement automatique près des bords (bande des jours, haut et bas de l'écran)
     const st=document.querySelector('.days');if(st){const r=st.getBoundingClientRect();if(ev.clientY>=r.top&&ev.clientY<=r.bottom){if(ev.clientX<r.left+40)st.scrollLeft-=14;else if(ev.clientX>r.right-40)st.scrollLeft+=14}}
     if(ev.clientY<60)window.scrollBy(0,-14);else if(ev.clientY>innerHeight-90)window.scrollBy(0,14)};
@@ -426,20 +427,29 @@ document.addEventListener('pointerdown',e=>{const h=e.target.closest('.jdrag');i
     const D=JDRAG;JDRAG=null;g.remove();document.body.classList.remove('dragging');jdMark(null);
     if(ev.type==='pointercancel'||!D)return;
     if(!D.moved){toast('Maintenez « ✥ Glisser » et faites glisser jusqu\'à un jour, un technicien ou un autre client.');return}
-    if(D.t)jdDrop(j,D.t)};
+    if(D.t)jdDrop(j,D.t,D.after)};
   document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
 });
 // change le technicien d'une intervention (et l'équipe, si elle était en équipe)
 const jdTech=(j,tid)=>{const p={tech_id:tid||null};if((j.equipe||[]).length)p.equipe=j.equipe.map(x=>x===j.tech_id?tid:x).filter((x,i,a)=>x&&a.indexOf(x)===i);return p};
-async function jdDrop(j,t){
+async function jdDrop(j,t,after){
   const save=async(x,patch)=>{const r=await must(sb.from('jobs').update(patch).eq('id',x.id).select().single());JB=JB.filter(y=>y.id!==x.id).concat(r);return r};
   const nm=x=>(client(x.client_id)||{}).rs||'Client';
   busy(null,async()=>{
     if(t.dataset.day){if(t.dataset.day===j.date)return;await save(j,{date:t.dataset.day});render();toast(`${nm(j)} déplacé au ${fd(t.dataset.day)}`);return}
     if(t.dataset.jid){const o=JB.find(x=>x.id===t.dataset.jid);if(!o)return;
-      if(jobStatus(o)!=='prevue'){toast('Ce client a déjà son rapport : il ne peut pas être échangé.');return}
-      const a={date:o.date,time:o.time,...(o.tech_id!==j.tech_id?jdTech(j,o.tech_id):{})},b={date:j.date,time:j.time,...(o.tech_id!==j.tech_id?jdTech(o,j.tech_id):{})};
-      await save(j,a);await save(o,b);render();toast(`${nm(j)} et ${nm(o)} échangés`);return}
+      // on range le client au-dessus ou en dessous d'un autre, dans la tournée de ce jour-là ;
+      // les heures prévues restent les mêmes, elles sont redistribuées dans le nouvel ordre
+      const same=x=>x.date===o.date&&(x.tech_id||'')===(o.tech_id||'')&&jobStatus(x)==='prevue';
+      const grp=JB.filter(x=>same(x)&&x.id!==j.id).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+      const moved=!same(j);
+      if(jobStatus(o)!=='prevue'){toast('Ce client a déjà son rapport : placez-le à côté d\'un autre.');return}
+      const slots=[...grp.map(x=>x.time||''),j.time||''].sort();
+      const at=grp.findIndex(x=>x.id===o.id)+(after?1:0);grp.splice(at,0,j);
+      for(const [n,x] of grp.entries()){const patch={};if((x.time||'')!==slots[n])patch.time=slots[n];
+        if(x.id===j.id&&moved){patch.date=o.date;if((j.tech_id||'')!==(o.tech_id||''))Object.assign(patch,jdTech(j,o.tech_id))}
+        if(Object.keys(patch).length)await save(x,patch)}
+      render();toast(`${nm(j)} placé ${after?'après':'avant'} ${nm(o)}`);return}
     if(t.dataset.dtech!==undefined){const tid=t.dataset.dtech;if(tid===(j.tech_id||'')&&j.date===day)return;
       await save(j,{date:day,...(tid!==(j.tech_id||'')?jdTech(j,tid):{})});render();toast(`${nm(j)} → ${tname(tid)||'sans technicien'}, ${fd(day)}`)}
   });
