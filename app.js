@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261211.1300';
+const APPV='20261211.1400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -111,7 +111,8 @@ async function loadAll(){
     must(sb.from('jobs').select('*').gte('date',from).order('date').order('time')),
     must(sb.from('bons').select('*').order('num',{ascending:false}).limit(1000))
   ]);
-  PROF=pr;if(st)S=st;CL=cl;JB=jb;BN=bn.map(fromRow);
+  PROF=pr;if(st)S=st;CL=cl;JB=jb.filter(j=>!j.planif);BN=bn.map(fromRow);
+  if(ME&&PROF.some(p=>p.id===ME.id&&p.role!=='tech')){const r=await sb.from('jobs').select('*').eq('planif',true).order('created_at');RDV=r.error?[]:r.data}else RDV=[];
   {const r=await sb.from('photos').select('bon_id').eq('kind','cerfa');if(!r.error)CFX=new Set(r.data.map(x=>x.bon_id))}
   ME=PROF.find(p=>p.id===ME.id)||ME;
   await loadCat();await loadPF();await loadFac();
@@ -237,9 +238,9 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['bl','BL'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
-const GRP={equipe:['equipe','heures'],prog:['prog','agenda','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
+const GRP={equipe:['equipe','heures'],prog:['agenda','prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
 const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
-const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
+const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning par technicien',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
 const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
 function subnav(){if(!isB())return '';const g=gOf(V);if(!g||GRP[g].length<2)return '';const b=vBase(V);
@@ -334,7 +335,7 @@ function techTabs(all){
   return `<div class="ttabs" role="tablist" aria-label="Technicien"><button type="button" role="tab" data-ft="" aria-selected="${!ftech}">${all}</button>${techs().map(t=>`<button type="button" role="tab" data-ft="${t.id}" aria-selected="${t.id===ftech}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')}</div>`;
 }
 /* ========= Calendrier du mois (bureau) ========= */
-let progMode='jour',eqMode='jour';
+let progMode='jour',eqMode='jour',RDV=[];
 const HMIN=()=>iso(addD(today(),-120));
 const calTitle=ref=>cap(monF.format(parse(ref)));
 function calMonth(ref,cell,which){
@@ -539,28 +540,78 @@ function vProg(){
 
 /* ========= Agenda du mois (bureau) : toutes les interventions, chantiers sur plusieurs jours compris ========= */
 // même client, même jour, même heure : une seule ligne avec tous les techniciens
-function grpJobs(l){const m=new Map();for(const j of l){const k=[j.client_id,j.date,j.date_fin||'',j.time||''].join('|');const g=m.get(k);if(g){if(j.tech_id&&!g.techs.includes(j.tech_id))g.techs.push(j.tech_id)}else m.set(k,{j,techs:j.tech_id?[j.tech_id]:[]})}return [...m.values()]}
+function grpJobs(l){const m=new Map();for(const j of l){const k=[j.client_id,j.date,j.date_fin||'',j.time||''].join('|');const g=m.get(k);if(g){g.all.push(j);if(j.tech_id&&!g.techs.includes(j.tech_id))g.techs.push(j.tech_id)}else m.set(k,{j,techs:j.tech_id?[j.tech_id]:[],all:[j]})}return [...m.values()]}
 const tnames=ids=>ids.length?ids.map(tname).join(' + '):'Sans technicien';
 const TCOL=['#2563eb','#d97706','#059669','#db2777','#7c3aed','#0891b2','#65a30d','#dc2626'];
 const tcol=id=>{const i=techs().findIndex(t=>t.id===id);return i<0?'#6b7280':TCOL[i%TCOL.length]};
+// même intervention faite à plusieurs (même client, jour, heure)
+const sameG=(a,b)=>a.client_id===b.client_id&&a.date===b.date&&(a.time||'')===(b.time||'')&&(a.date_fin||'')===(b.date_fin||'');
+const grpOf=j=>{const r=RDV.find(x=>x.id===j.id);if(r)return [r];const g=JB.filter(x=>sameG(x,j));return g.length?g:[j]};
+// statut d'une intervention, comme dans Artizen : à faire → en cours → rapport reçu → traitée → facturée
+const AGST=[['afaire','À faire','#6b7280'],['encours','En cours','#d97706'],['recu','Rapport reçu','#2563eb'],['traite','Traitée','#059669'],['facture','Facturée','#7c3aed']];
+function jStat(js){let n=0;for(const j of js){const b=BN.find(x=>x.job_id===j.id);if(!b)continue;let k=b.status==='envoye'?2:b.status==='traite'?3:1;if(k===3&&PF[b.id]&&PF[b.id].status==='exportee')k=4;n=Math.max(n,k)}return AGST[n][0]}
+const stLab=k=>(AGST.find(x=>x[0]===k)||AGST[0])[1],stCol=k=>(AGST.find(x=>x[0]===k)||AGST[0])[2];
+const lsSet=k=>{try{return new Set(JSON.parse(localStorage.getItem(k)||'[]'))}catch(e){return new Set()}};
+const lsPut=(k,v)=>{try{localStorage.setItem(k,JSON.stringify([...v]))}catch(e){}};
+let agMode=(()=>{try{return localStorage.getItem('lucky-agmode')||''}catch(e){return ''}})()||(innerWidth<700?'liste':'mois');
+const agHidS=lsSet('lucky-ag-hs'),agHidT=lsSet('lucky-ag-ht');// statuts et techniciens masqués
+const AGM=[['liste','Liste'],['mois','Mois'],['semaine','Semaine'],['3j','3 jours'],['jour','Journée']];
+function agList(s){
+  const l=JB.filter(j=>onDay(j,s)).sort((a,b)=>((b.date_fin?1:0)-(a.date_fin?1:0))||(a.time||'').localeCompare(b.time||''));
+  return grpJobs(l).map(g=>Object.assign(g,{st:jStat(g.all)})).filter(g=>!agHidS.has(g.st)&&(g.techs.length?g.techs.some(x=>!agHidT.has(x)):!agHidT.has('none')));
+}
+const agHm=x=>String(x||'').slice(0,5).replace(':','h');
+// petite ligne (vue Mois)
+function agChip(g,s){const {j,techs}=g,c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
+  return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(techs[0])};--sc:${stCol(g.st)}" title="${esc((c.rs||'')+' · '+tnames(techs)+' · '+stLab(g.st)+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}"><span class="agsd" aria-hidden="true"></span>${ch?(first?'🏗️ ':'↳ '):`<i>${agHm(j.time)}</i> `}${esc(c.rs||'Client')} <small>${esc(techs.map(x=>(tname(x)||'—').slice(0,3)).join('+')||'—')}</small></button>`}
+// carte (vues Liste, Semaine, 3 jours, Journée)
+function agCard(g,s,big){const {j,techs}=g,c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date;
+  return `<button type="button" class="agk" data-ejob="${j.id}" style="--tc:${tcol(techs[0])};--sc:${stCol(g.st)}">
+   <span class="agkh"><i>${ch?(s===j.date?'🏗️ Début chantier':'🏗️ Chantier'):(agHm(j.time)||'--h--')}</i><span class="agtag">${stLab(g.st)}</span></span>
+   <b>${esc(c.rs||'Client supprimé')}</b><small>${esc([c.ville,j.type].filter(Boolean).join(' · '))}</small>
+   ${big&&j.defaut?`<small class="agdf">${esc(j.defaut)}</small>`:''}
+   <span class="agtn">${techs.length?techs.map(x=>`<span style="--tc:${tcol(x)}">${esc(tname(x)||'?')}</span>`).join(''):'<span style="--tc:#6b7280">Sans technicien</span>'}</span></button>`}
+function agRange(){const d=parse(day);
+  if(agMode==='semaine'){const a=wkStart(d);return [...Array(7)].map((_,i)=>iso(addD(a,i)))}
+  if(agMode==='3j')return [0,1,2].map(i=>iso(addD(d,i)));
+  if(agMode==='jour')return [day];
+  const m0=new Date(d.getFullYear(),d.getMonth(),1),n=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();return [...Array(n)].map((_,i)=>iso(addD(m0,i)))}
+const shortF=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'short'});
+function agTitle(r){if(agMode==='mois'||agMode==='liste')return calTitle(day);if(agMode==='jour')return cap(longF.format(parse(day)));
+  return shortF.format(parse(r[0]))+' – '+shortF.format(parse(r[r.length-1]))+' '+r[r.length-1].slice(0,4)}
 function vAgenda(){
   if(!isB())return '';
-  const t=today(),d0=parse(day),m0=new Date(d0.getFullYear(),d0.getMonth(),1),st=wkStart(m0);
-  const pf=ftech?(j=>j.tech_id===ftech):(()=>true);
-  const hm=x=>String(x||'').slice(0,5).replace(':','h');
-  let cells='';
-  for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;const s=iso(x),out=x.getMonth()!==m0.getMonth();
-    const l=JB.filter(j=>onDay(j,s)&&pf(j)).sort((a,b)=>((b.date_fin?1:0)-(a.date_fin?1:0))||(a.time||'').localeCompare(b.time||''));
-    cells+=`<div class="agd${out?' out':''}${s===iso(t)?' tod':''}"><button type="button" class="agn" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}><b>${x.getDate()}</b><span>＋</span></button>
-     ${grpJobs(l).map(({j,techs})=>{const c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
-       return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(techs[0])}" title="${esc((c.rs||'')+' · '+tnames(techs)+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}">${ch?(first?'🏗️ ':'↳ '):`<i>${hm(j.time)}</i> `}${esc(c.rs||'Client')}${ftech?'':` <small>${esc(techs.map(x=>(tname(x)||'—').slice(0,3)).join('+')||'—')}</small>`}</button>`}).join('')}</div>`}
-  const prevOk=iso(addD(m0,-1))>=HMIN().slice(0,8)+'01';
-  return `<div class="head"><div><h1>Agenda</h1><p>Tout le mois. Touchez un jour (＋) pour ajouter une intervention, ou une intervention pour la modifier. Pour un chantier sur plusieurs jours, remplissez « Jusqu'au ».</p></div>
-   <div class="row"><button type="button" data-act="newjob">+ Intervention</button></div></div>
-   ${techTabs("Toute l'équipe")}
-   <div class="rnav calnav"><button type="button" data-agm="-1" aria-label="Mois précédent" ${prevOk?'':'disabled'}>←</button><b>${calTitle(day)}</b><button type="button" data-agm="1" aria-label="Mois suivant">→</button>${iso(m0).slice(0,7)===iso(t).slice(0,7)?'':'<button type="button" data-agm="0">Ce mois-ci</button>'}</div>
-   ${ftech?'':`<p class="aglg">${techs().map(x=>`<span style="--tc:${tcol(x.id)}">${esc(x.name)}</span>`).join('')}</p>`}
-   <div class="cal ag"><div class="calh">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="calg">${cells}</div></div>`;
+  const t=today(),ts=iso(t),R=agRange();
+  let body='';
+  if(agMode==='mois'){
+    const d0=parse(day),m0=new Date(d0.getFullYear(),d0.getMonth(),1),st=wkStart(m0);let cells='';
+    for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;const s=iso(x),out=x.getMonth()!==m0.getMonth();
+      cells+=`<div class="agd${out?' out':''}${s===ts?' tod':''}"><div class="agn"><button type="button" class="agdn" data-agday="${s}" title="Voir la journée"><b>${x.getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${agList(s).map(g=>agChip(g,s)).join('')}</div>`}
+    body=`<div class="cal ag"><div class="calh">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="calg">${cells}</div></div>`;
+  }else if(agMode==='liste'){
+    const rows=R.map(s=>[s,agList(s)]).filter(([,l])=>l.length);
+    body=rows.length?`<div class="agls">${rows.map(([s,l])=>`<div class="aglr${s===ts?' tod':''}"><div class="agld"><button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small><b>${parse(s).getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div><div class="agli">${l.map(g=>agCard(g,s)).join('')}</div></div>`).join('')}</div>`:'<p class="col free">Aucune intervention ce mois-ci avec ces filtres.</p>';
+  }else{
+    body=`<div class="agcols" style="--n:${R.length}">${R.map(s=>{const l=agList(s);return `<div class="agcol${s===ts?' tod':''}"><div class="agch">${agMode==='jour'?`<b>${l.length} intervention${l.length>1?'s':''}</b>`:`<button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small> <b>${parse(s).getDate()}</b></button>`}<button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${l.map(g=>agCard(g,s,agMode!=='semaine')).join('')||'<p class="agfree">Rien de prévu</p>'}</div>`}).join('')}</div>`;
+  }
+  const side=`<aside class="agside">
+    <button type="button" class="btn-k agnew" data-act="newjob">＋ Créer une intervention</button>
+    <button type="button" class="agrdv" data-agrdv="1">📌 RDV à planifier <b>${RDV.length}</b></button>
+    <div class="agfl"><h3>Statuts à afficher</h3>${AGST.map(([k,l,c])=>`<label class="agcb" style="--c:${c}"><input type="checkbox" data-agst="${k}" ${agHidS.has(k)?'':'checked'}> ${l}</label>`).join('')}</div>
+    <div class="agfl"><h3>Techniciens à afficher</h3>${techs().map(x=>`<label class="agcb" style="--c:${tcol(x.id)}"><input type="checkbox" data-agtx="${x.id}" ${agHidT.has(x.id)?'':'checked'}> ${esc(x.name)}</label>`).join('')}<label class="agcb" style="--c:#6b7280"><input type="checkbox" data-agtx="none" ${agHidT.has('none')?'':'checked'}> Sans technicien</label></div>
+  </aside>`;
+  const isNow=agMode==='mois'||agMode==='liste'?day.slice(0,7)===ts.slice(0,7):R.includes(ts);
+  return `<div class="agw">${side}<section class="agmain">
+   <div class="agbar"><button type="button" class="agtd" data-agnav="0" ${isNow?'disabled':''}>Aujourd'hui</button><div class="agnv"><button type="button" data-agnav="-1" aria-label="Précédent" ${R[0]<=HMIN()?'disabled':''}>‹</button><h1>${agTitle(R)}</h1><button type="button" data-agnav="1" aria-label="Suivant">›</button></div>
+    <div class="seg agseg" role="group" aria-label="Affichage">${AGM.map(([k,l])=>`<button type="button" data-agv="${k}" aria-pressed="${agMode===k}">${l}</button>`).join('')}</div></div>
+   ${body}</section></div>`;
+}
+// RDV à planifier : demandes sans jour fixé
+function rdvSheet(){
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>RDV à planifier</h2>
+   <p class="note" style="margin-top:0">Les demandes reçues sans jour fixé. Touchez « Planifier » pour choisir le jour et les techniciens : l'intervention passe alors dans l'agenda.</p>
+   <p><button type="button" class="btn-k" data-rdvn="1">＋ Nouveau RDV à planifier</button></p>
+   ${RDV.length?`<div class="rdvl">${RDV.map(r=>{const c=client(r.client_id)||{};return `<div class="rdvr"><div><b>${esc(c.rs||'Client supprimé')}</b><small>${esc([c.ville,c.tel,r.type].filter(Boolean).join(' · '))} · demandé le ${fd(String(r.created_at||r.date).slice(0,10))}</small>${r.defaut?`<small class="agdf">${esc(r.defaut)}</small>`:''}</div><div class="row"><button type="button" data-ejob="${r.id}">Modifier</button><button type="button" class="btn-k" data-rdvp="${r.id}">📅 Planifier</button></div></div>`}).join('')}</div>`:'<p class="col free">Aucun RDV en attente.</p>'}`);
 }
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
 function calDay(s){
@@ -574,16 +625,17 @@ function calDay(s){
 }
 function jobForm(j){
   const T=techs();
-  j=j||{client_id:'',tech_id:ftech||T[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''};
+  j=j||{client_id:'',tech_id:ftech||'',date:day,time:'08:00',type:'Hors garantie',defaut:''};
+  const sel0=j.id&&!j.planif?[...new Set(grpOf(j).map(x=>x.tech_id).filter(Boolean))]:(j.tech_id?[j.tech_id]:[]);
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${j.id?'Modifier':'Nouvelle'} intervention</h2>
   <form id="jf" class="grid">
    <div class="f" style="grid-column:1/-1"><label class="f" for="jq">Client (tapez le nom, la ville ou le téléphone)</label><input type="hidden" id="jc" value="${esc(j.client_id||'')}"><input type="search" id="jq" autocomplete="off" placeholder="🔎 Rechercher dans les fiches clients" value="${esc(client(j.client_id)?.rs||'')}"><div id="jres" class="cres"></div><p class="note" id="jsel" style="margin:4px 0 0">${client(j.client_id)?'Fiche : '+esc([client(j.client_id).rs,client(j.client_id).ville].filter(Boolean).join(' · ')):''}</p></div>
    <label class="f" id="jnw" style="grid-column:1/-1;display:none">Nouveau client : nom, ou collez toutes les infos du bordereau (adresse, téléphone…)<input id="jnr" maxlength="400"><span class="note" id="jnp"></span></label>
-   <label class="f">Technicien<select id="jt"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===j.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
-   ${j.id?'':`<div class="f"><span class="pjt">Aussi pour (même programme)</span><div class="row" style="gap:4px 12px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jalso="${t.id}"> ${esc(t.name)}</label>`).join('')}</div></div>`}
-   <label class="f">Jour<input id="jd" type="date" value="${esc(j.date)}" required></label>
-   <label class="f">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
-   <label class="f">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
+   <label class="cbl jpl" style="grid-column:1/-1"><input type="checkbox" id="jpl" ${j.planif?'checked':''}> 📌 RDV à planifier : pas encore de jour fixé</label>
+   <div class="f jnopl" style="grid-column:1/-1"><span class="pjt">Technicien(s) <span class="note">— cochez-en un ou plusieurs</span></span><div class="row" style="gap:4px 14px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jtech="${t.id}" ${sel0.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+   <label class="f jnopl">Jour<input id="jd" type="date" value="${esc(j.planif?'':j.date)}"></label>
+   <label class="f jnopl">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
+   <label class="f jnopl">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
    <label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
    <label class="f" style="grid-column:1/-1">Défaut signalé par le client<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
@@ -591,6 +643,7 @@ function jobForm(j){
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${j.id?`<button type="button" class="btn-r" data-djob="${j.id}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>
   </form>`);
   const jq=$('jq'),jres=$('jres');
+  const plT=()=>{const on=$('jpl').checked;$('jf').querySelectorAll('.jnopl').forEach(x=>x.style.display=on?'none':'')};$('jpl').onchange=plT;plT();
   const keep=[...(j.pj||[])],gone=[],add=[];
   const pjR=()=>{$('jpj').innerHTML=[...keep.map((f,i)=>`<span>📎 ${esc(f.name)} <button type="button" data-pjk="${i}" aria-label="Retirer">✕</button></span>`),...add.map((f,i)=>`<span>📎 ${esc(f.name)} <i>(à enregistrer)</i> <button type="button" data-pja="${i}" aria-label="Retirer">✕</button></span>`)].join('')};pjR();
   $('jpj').onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();if(b.dataset.pjk!==undefined)gone.push(...keep.splice(+b.dataset.pjk,1));else add.splice(+b.dataset.pja,1);pjR()};
@@ -607,23 +660,42 @@ function jobForm(j){
     if(cid==='__new'){const rs=$('jnr').value.trim();if(!rs){$('jnr').focus();return}
       const c=await newCli(rs);cid=c.id}
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
-    const fin=$('jdfin').value;if(fin&&fin<$('jd').value){toast('La date de fin est avant le premier jour.');$('jdfin').focus();return}
-    const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,date_fin:fin&&fin>$('jd').value?fin:null,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim(),kind:$('jk').value};
-    const also=j.id?[]:[...document.querySelectorAll('[data-jalso]:checked')].map(x=>x.dataset.jalso).filter(id=>id!==row.tech_id);
-    if(also.length&&!row.tech_id){toast("Choisissez d'abord le technicien principal");return}
-    if(also.length)row.equipe=[row.tech_id,...also];
-    // intervention faite à plusieurs : les autres techniciens suivent le changement (jour, heure, client…)
-    const mates=j.id?JB.filter(x=>x.id!==j.id&&x.client_id===j.client_id&&x.date===j.date&&(x.time||'')===(j.time||'')&&(x.date_fin||'')===(j.date_fin||'')&&x.tech_id!==row.tech_id):[];
-    const saved=j.id?await must(sb.from('jobs').update(row).eq('id',j.id).select().single()):await must(sb.from('jobs').insert(row).select().single());
-    for(const x of mates){const {tech_id,...rest}=row;const r2=await must(sb.from('jobs').update(rest).eq('id',x.id).select().single());JB=JB.filter(y=>y.id!==x.id).concat(r2)}
-    const sib=also.length?await must(sb.from('jobs').insert(also.map(tid=>({...row,tech_id:tid}))).select()):[];
-    for(const x of sib){if(add.length){const pj=await pjUpload(x.id,add);if(pj.length)Object.assign(x,await must(sb.from('jobs').update({pj}).eq('id',x.id).select().single()))}JB=JB.filter(y=>y.id!==x.id).concat(x)}
-    if(add.length||gone.length){const up=await pjUpload(saved.id,add);
-      const pj=[...keep,...up];const s2=await must(sb.from('jobs').update({pj}).eq('id',saved.id).select().single());Object.assign(saved,s2);
-      if(gone.length)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
-    JB=JB.filter(x=>x.id!==saved.id).concat(saved);
-    if(!j.id&&saved.tech_id&&notifNow(saved.date))notifTech([saved.id,...sib.map(x=>x.id)],'one');
-    day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+((saved.equipe||[]).length>1?saved.equipe.map(tname).join(' + '):tname(saved.tech_id)):''));
+    const pl=$('jpl').checked,fin=$('jdfin').value;
+    if(!pl&&!$('jd').value){toast('Choisissez le jour (ou cochez « RDV à planifier »).');$('jd').focus();return}
+    if(!pl&&fin&&fin<$('jd').value){toast('La date de fin est avant le premier jour.');$('jdfin').focus();return}
+    const row={client_id:cid,date:pl?(j.planif&&j.date?j.date:iso(today())):$('jd').value,date_fin:!pl&&fin&&fin>$('jd').value?fin:null,time:pl?'':$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim(),kind:$('jk').value,planif:pl};
+    const want=pl?[]:[...new Set([...document.querySelectorAll('[data-jtech]:checked')].map(x=>x.dataset.jtech))];
+    const eq=want.length>1?want:[];
+    const hasBon=x=>BN.some(b=>b.job_id===x.id);
+    // intervention faite à plusieurs : une ligne par technicien ; on garde celles qui existent, on ajoute ou retire les autres
+    const G=j.id?grpOf(j):[],T2=new Map();let keepJ=[],remJ=[],addT=[];
+    if(pl&&G.some(hasBon)){toast('Cette intervention a déjà un rapport : elle ne peut pas repasser en « RDV à planifier ».');return}
+    if(j.id){
+      if(!want.length){const m=G.find(x=>x.id===j.id)||G[0];keepJ=[m];T2.set(m.id,null);remJ=G.filter(x=>x!==m)}
+      else{const seen=new Set();for(const x of G){if(x.tech_id&&want.includes(x.tech_id)&&!seen.has(x.tech_id)){seen.add(x.tech_id);T2.set(x.id,x.tech_id);keepJ.push(x)}else remJ.push(x)}
+        addT=want.filter(id=>!seen.has(id));
+        remJ.sort((a,b)=>(hasBon(b)-hasBon(a))||((b.id===j.id)-(a.id===j.id)));
+        while(addT.length&&remJ.length){const x=remJ.shift();T2.set(x.id,addT.shift());keepJ.push(x)}}
+      const lost=remJ.filter(hasBon);
+      if(lost.length){toast(`${tname(lost[0].tech_id)||'Ce technicien'} a déjà fait le rapport de cette intervention : il ne peut pas être retiré.`);return}
+    }else addT=want.length?want:[null];
+    const out=[];
+    for(const x of keepJ)out.push(await must(sb.from('jobs').update({...row,tech_id:T2.get(x.id)??null,equipe:eq}).eq('id',x.id).select().single()));
+    const ins=addT.length?await must(sb.from('jobs').insert(addT.map(id=>({...row,tech_id:id,equipe:eq}))).select()):[];
+    if(remJ.length)await must(sb.from('jobs').delete().in('id',remJ.map(x=>x.id)));
+    const all=[...out,...ins],main=all.find(x=>x.id===j.id)||all[0];
+    // pièces jointes : modifiées sur la fiche ouverte, les nouvelles sont copiées pour chaque technicien
+    if(add.length||(gone.length&&main.id===j.id)){const up=await pjUpload(main.id,add);
+      Object.assign(main,await must(sb.from('jobs').update({pj:[...(main.id===j.id?keep:(main.pj||[])),...up]}).eq('id',main.id).select().single()));
+      if(gone.length&&main.id===j.id)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
+    if(add.length)for(const x of all){if(x===main)continue;const up=await pjUpload(x.id,add);if(up.length)Object.assign(x,await must(sb.from('jobs').update({pj:[...(x.pj||[]),...up]}).eq('id',x.id).select().single()))}
+    const ids=new Set([...G.map(x=>x.id),...all.map(x=>x.id)]);
+    JB=JB.filter(x=>!ids.has(x.id));RDV=RDV.filter(x=>!ids.has(x.id));
+    for(const x of all)(x.planif?RDV:JB).push(x);
+    // prévenir les techniciens qui viennent d'être ajoutés
+    const nw=all.filter(x=>x.tech_id&&!x.planif&&notifNow(x.date)&&!G.some(y=>y.id===x.id&&y.tech_id===x.tech_id&&!y.planif));
+    if(nw.length)notifTech(nw.map(x=>x.id),'one');
+    if(!pl)day=main.date;close();render();toast(pl?'Ajouté aux RDV à planifier':'Intervention enregistrée'+(want.length?' pour '+want.map(tname).join(' + '):' (sans technicien)'));
   })};
 }
 const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
@@ -1395,7 +1467,7 @@ function vEquipe(){
      <span class="tl">Mois : <b>${eur(mon)}</b>${bud?' sur '+eur(bud):''}</span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}
      <span class="more">Voir le détail →</span></button>`}).join('');
   const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
-  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row">${modeSeg('eq',eqMode)}</div></div>
+  return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div></div>
   ${(()=>{const A=facAlerts();const L=[];if(A.late.length)L.push(`💶 ${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement`);if(A.old.length)L.push(`⏳ ${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours`);
     return L.length?`<button type="button" class="falert fbtn" data-go="facs">${L.join(' · ')} <span>Voir →</span></button>`:''})()}
   ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>onDay(j,s)).length;
@@ -2677,6 +2749,9 @@ function progMap(tid,dt){
       render();toast('Heures des interventions mises dans l\'ordre de la tournée');
     }});
 }
+document.addEventListener('change',e=>{const c=e.target;if(!c.dataset)return;
+  if(c.dataset.agst){c.checked?agHidS.delete(c.dataset.agst):agHidS.add(c.dataset.agst);lsPut('lucky-ag-hs',agHidS);render()}
+  else if(c.dataset.agtx){c.checked?agHidT.delete(c.dataset.agtx):agHidT.add(c.dataset.agtx);lsPut('lucky-ag-ht',agHidT);render()}});
 document.addEventListener('click',e=>{
   {const mc=e.target.closest('[data-mic]');if(mc){e.preventDefault();return micGo(mc)}}
   {const h=e.target.closest('[data-hist]');if(h){e.preventDefault();return histOpen(h.dataset.hist)}}
@@ -2694,6 +2769,14 @@ document.addEventListener('click',e=>{
   if(d.pmap)return progMap(d.pmap,day);
   if(d.pord)return ordSheet(d.pord,day);
   if(d.jplus)return jobAfter(d.jplus);
+  if(d.agv){agMode=d.agv;try{localStorage.setItem('lucky-agmode',agMode)}catch(x){}return render()}
+  if(d.agnav!==undefined){const n=+d.agnav,c0=parse(day);let x;
+    if(!n)x=today();else if(agMode==='mois'||agMode==='liste')x=new Date(c0.getFullYear(),c0.getMonth()+n,1);else x=addD(c0,n*(agMode==='semaine'?7:agMode==='3j'?3:1));
+    if(iso(x)<HMIN())x=parse(HMIN());day=iso(x);return render()}
+  if(d.agday){day=d.agday;agMode='jour';return render()}
+  if(d.agrdv)return rdvSheet();
+  if(d.rdvn)return jobForm({client_id:'',tech_id:'',date:'',time:'',type:'Hors garantie',defaut:'',planif:true});
+  if(d.rdvp){const r=RDV.find(x=>x.id===d.rdvp);if(!r)return;jobForm({...r,planif:false,date:day>=iso(today())?day:iso(today()),time:'08:00'});const h=$('sheet').querySelector('h2');if(h)h.textContent='Planifier le RDV';return}
   if(d.calday)return calDay(d.calday);
   if(d.agm!==undefined){const n=+d.agm,c0=parse(day);let x=n?new Date(c0.getFullYear(),c0.getMonth()+n,1):today();if(iso(x)<HMIN())x=parse(HMIN());day=iso(x);return render()}
   if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
@@ -2710,8 +2793,8 @@ document.addEventListener('click',e=>{
   if(d.job){const jj=JB.find(x=>x.id===d.job);return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):jj&&jj.kind?openJob(d.job,t,false,jj.kind):kindPick(d.job,'fill')}
   if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
   if(d.ft!==undefined){ftech=d.ft;return render()}
-  if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob));
-  if(d.djob)return busy(t,async()=>{await must(sb.from('jobs').delete().eq('id',d.djob));JB=JB.filter(j=>j.id!==d.djob);close();render();toast('Intervention supprimée')});
+  if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob)||RDV.find(j=>j.id===d.ejob));
+  if(d.djob)return busy(t,async()=>{const j=JB.find(x=>x.id===d.djob)||RDV.find(x=>x.id===d.djob);const G=j?grpOf(j):[{id:d.djob}],k=new Set(G.map(x=>x.id));await must(sb.from('jobs').delete().in('id',[...k]));JB=JB.filter(x=>!k.has(x.id));RDV=RDV.filter(x=>!k.has(x.id));close();render();toast('Intervention supprimée'+(G.length>1?' (pour les '+G.length+' techniciens)':''))});
   if(d.pjo)return pjOpen(d.pjo);
   if(d.jmsg)return jobMsgForm(d.jmsg);
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}

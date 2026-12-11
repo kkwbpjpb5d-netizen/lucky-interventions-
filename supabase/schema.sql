@@ -772,3 +772,7 @@ begin
 end $$;
 revoke all on function private.rappel_demain_lancer() from public, anon, authenticated;
 select cron.schedule('programme-demain-notif', '0 17,18 * * *', 'select private.rappel_demain_lancer()');
+
+-- ========= RDV à planifier : interventions demandées sans jour fixé (hors agenda, sans technicien) =========
+alter table public.jobs add column if not exists planif boolean not null default false;
+create index if not exists jobs_planif_idx on public.jobs (planif) where planif;
