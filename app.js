@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261211.1000';
+const APPV='20261211.1100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -506,8 +506,9 @@ function hRemind(){
   return `<button type="button" class="hrem" data-go="heures">⏰ <b>Pensez à vos heures</b> : celles d'aujourd'hui ne sont pas complètes. Touchez ici pour les remplir.</button>`;
 }
 function vProg(){
-  const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?35:7);i++)days.push(addD(c0,i));
-  const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
+  const t=today();const days=[];const c0=isB()?parse(day):t;// technicien : il ne voit le lendemain qu'à partir de 19h (comme la notification), rien au-delà
+  for(let i=isB()?-3:-2;i<=(isB()?35:(notifNow(iso(addD(t,1)))?1:0));i++)days.push(addD(c0,i));
+  const pf=isB()&&ftech?(j=>j.tech_id===ftech):isB()?(()=>true):(j=>j.date<=iso(t)||notifNow(j.date));
   const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>onDay(j,s)&&pf(j)).length;
     return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' interv.':'—'}</small></button>`}).join('');
   const js=JB.filter(j=>onDay(j,day)&&pf(j)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
