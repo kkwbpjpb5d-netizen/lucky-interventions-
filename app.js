@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261211.1200';
+const APPV='20261211.1300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -538,6 +538,9 @@ function vProg(){
 }
 
 /* ========= Agenda du mois (bureau) : toutes les interventions, chantiers sur plusieurs jours compris ========= */
+// même client, même jour, même heure : une seule ligne avec tous les techniciens
+function grpJobs(l){const m=new Map();for(const j of l){const k=[j.client_id,j.date,j.date_fin||'',j.time||''].join('|');const g=m.get(k);if(g){if(j.tech_id&&!g.techs.includes(j.tech_id))g.techs.push(j.tech_id)}else m.set(k,{j,techs:j.tech_id?[j.tech_id]:[]})}return [...m.values()]}
+const tnames=ids=>ids.length?ids.map(tname).join(' + '):'Sans technicien';
 const TCOL=['#2563eb','#d97706','#059669','#db2777','#7c3aed','#0891b2','#65a30d','#dc2626'];
 const tcol=id=>{const i=techs().findIndex(t=>t.id===id);return i<0?'#6b7280':TCOL[i%TCOL.length]};
 function vAgenda(){
@@ -549,8 +552,8 @@ function vAgenda(){
   for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;const s=iso(x),out=x.getMonth()!==m0.getMonth();
     const l=JB.filter(j=>onDay(j,s)&&pf(j)).sort((a,b)=>((b.date_fin?1:0)-(a.date_fin?1:0))||(a.time||'').localeCompare(b.time||''));
     cells+=`<div class="agd${out?' out':''}${s===iso(t)?' tod':''}"><button type="button" class="agn" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}><b>${x.getDate()}</b><span>＋</span></button>
-     ${l.map(j=>{const c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
-       return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(j.tech_id)}" title="${esc((c.rs||'')+' · '+(tname(j.tech_id)||'sans technicien')+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}">${ch?(first?'🏗️ ':'↳ '):`<i>${hm(j.time)}</i> `}${esc(c.rs||'Client')}${ftech?'':` <small>${esc((tname(j.tech_id)||'—').slice(0,3))}</small>`}</button>`}).join('')}</div>`}
+     ${grpJobs(l).map(({j,techs})=>{const c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
+       return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(techs[0])}" title="${esc((c.rs||'')+' · '+tnames(techs)+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}">${ch?(first?'🏗️ ':'↳ '):`<i>${hm(j.time)}</i> `}${esc(c.rs||'Client')}${ftech?'':` <small>${esc(techs.map(x=>(tname(x)||'—').slice(0,3)).join('+')||'—')}</small>`}</button>`}).join('')}</div>`}
   const prevOk=iso(addD(m0,-1))>=HMIN().slice(0,8)+'01';
   return `<div class="head"><div><h1>Agenda</h1><p>Tout le mois. Touchez un jour (＋) pour ajouter une intervention, ou une intervention pour la modifier. Pour un chantier sur plusieurs jours, remplissez « Jusqu'au ».</p></div>
    <div class="row"><button type="button" data-act="newjob">+ Intervention</button></div></div>
@@ -565,7 +568,7 @@ function calDay(s){
   const l=JB.filter(j=>onDay(j,s)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter une intervention';
   $('jf').insertAdjacentHTML('beforebegin',`<p class="cdt">${cap(longF.format(parse(s)))}</p>
-   ${l.length?`<div class="cdl"><b>Déjà prévu ce jour (${l.length})</b>${l.map(j=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((client(j.client_id)||{}).rs||'Client supprimé')}</span><span class="note">${esc(tname(j.tech_id)||'Sans technicien')}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`:'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
+   ${l.length?(G=>`<div class="cdl"><b>Déjà prévu ce jour (${G.length})</b>${G.map(({j,techs})=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((client(j.client_id)||{}).rs||'Client supprimé')}${j.date_fin&&j.date_fin!==j.date?` <small class="note">🏗️ jusqu'au ${fd(j.date_fin).slice(0,5)}</small>`:''}</span><span class="note">${esc(tnames(techs))}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`)(grpJobs(l)):'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
    <p style="margin:0 0 12px"><button type="button" class="lnk" data-calgo="${s}">Voir la journée complète →</button></p>`);
   $('jq').focus();
 }
@@ -609,7 +612,10 @@ function jobForm(j){
     const also=j.id?[]:[...document.querySelectorAll('[data-jalso]:checked')].map(x=>x.dataset.jalso).filter(id=>id!==row.tech_id);
     if(also.length&&!row.tech_id){toast("Choisissez d'abord le technicien principal");return}
     if(also.length)row.equipe=[row.tech_id,...also];
+    // intervention faite à plusieurs : les autres techniciens suivent le changement (jour, heure, client…)
+    const mates=j.id?JB.filter(x=>x.id!==j.id&&x.client_id===j.client_id&&x.date===j.date&&(x.time||'')===(j.time||'')&&(x.date_fin||'')===(j.date_fin||'')&&x.tech_id!==row.tech_id):[];
     const saved=j.id?await must(sb.from('jobs').update(row).eq('id',j.id).select().single()):await must(sb.from('jobs').insert(row).select().single());
+    for(const x of mates){const {tech_id,...rest}=row;const r2=await must(sb.from('jobs').update(rest).eq('id',x.id).select().single());JB=JB.filter(y=>y.id!==x.id).concat(r2)}
     const sib=also.length?await must(sb.from('jobs').insert(also.map(tid=>({...row,tech_id:tid}))).select()):[];
     for(const x of sib){if(add.length){const pj=await pjUpload(x.id,add);if(pj.length)Object.assign(x,await must(sb.from('jobs').update({pj}).eq('id',x.id).select().single()))}JB=JB.filter(y=>y.id!==x.id).concat(x)}
     if(add.length||gone.length){const up=await pjUpload(saved.id,add);
