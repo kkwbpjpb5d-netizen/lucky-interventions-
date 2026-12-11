@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261211.1100';
+const APPV='20261211.1200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -237,9 +237,9 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['bl','BL'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
-const GRP={equipe:['equipe','heures'],prog:['prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
+const GRP={equipe:['equipe','heures'],prog:['prog','agenda','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
 const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
-const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
+const SUBL={equipe:"Aujourd'hui",heures:'Heures',prog:'Planning',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
 const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
 function subnav(){if(!isB())return '';const g=gOf(V);if(!g||GRP[g].length<2)return '';const b=vBase(V);
@@ -283,7 +283,7 @@ function render(){
   chrome();
   const m=$('main');
   const pg=pushGate();if(pg){m.innerHTML=pg;return}
-  m.innerHTML=subnav()+(V==='prog'?vProg():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
+  m.innerHTML=subnav()+(V==='prog'?vProg():V==='agenda'?vAgenda():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():'');
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot()}
   if(cumRO){cumRO.disconnect();cumRO=null}
@@ -535,6 +535,29 @@ function vProg(){
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
   return head+hRemind()+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+}
+
+/* ========= Agenda du mois (bureau) : toutes les interventions, chantiers sur plusieurs jours compris ========= */
+const TCOL=['#2563eb','#d97706','#059669','#db2777','#7c3aed','#0891b2','#65a30d','#dc2626'];
+const tcol=id=>{const i=techs().findIndex(t=>t.id===id);return i<0?'#6b7280':TCOL[i%TCOL.length]};
+function vAgenda(){
+  if(!isB())return '';
+  const t=today(),d0=parse(day),m0=new Date(d0.getFullYear(),d0.getMonth(),1),st=wkStart(m0);
+  const pf=ftech?(j=>j.tech_id===ftech):(()=>true);
+  const hm=x=>String(x||'').slice(0,5).replace(':','h');
+  let cells='';
+  for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;const s=iso(x),out=x.getMonth()!==m0.getMonth();
+    const l=JB.filter(j=>onDay(j,s)&&pf(j)).sort((a,b)=>((b.date_fin?1:0)-(a.date_fin?1:0))||(a.time||'').localeCompare(b.time||''));
+    cells+=`<div class="agd${out?' out':''}${s===iso(t)?' tod':''}"><button type="button" class="agn" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}><b>${x.getDate()}</b><span>＋</span></button>
+     ${l.map(j=>{const c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
+       return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(j.tech_id)}" title="${esc((c.rs||'')+' · '+(tname(j.tech_id)||'sans technicien')+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}">${ch?(first?'🏗️ ':'↳ '):`<i>${hm(j.time)}</i> `}${esc(c.rs||'Client')}${ftech?'':` <small>${esc((tname(j.tech_id)||'—').slice(0,3))}</small>`}</button>`}).join('')}</div>`}
+  const prevOk=iso(addD(m0,-1))>=HMIN().slice(0,8)+'01';
+  return `<div class="head"><div><h1>Agenda</h1><p>Tout le mois. Touchez un jour (＋) pour ajouter une intervention, ou une intervention pour la modifier. Pour un chantier sur plusieurs jours, remplissez « Jusqu'au ».</p></div>
+   <div class="row"><button type="button" data-act="newjob">+ Intervention</button></div></div>
+   ${techTabs("Toute l'équipe")}
+   <div class="rnav calnav"><button type="button" data-agm="-1" aria-label="Mois précédent" ${prevOk?'':'disabled'}>←</button><b>${calTitle(day)}</b><button type="button" data-agm="1" aria-label="Mois suivant">→</button>${iso(m0).slice(0,7)===iso(t).slice(0,7)?'':'<button type="button" data-agm="0">Ce mois-ci</button>'}</div>
+   ${ftech?'':`<p class="aglg">${techs().map(x=>`<span style="--tc:${tcol(x.id)}">${esc(x.name)}</span>`).join('')}</p>`}
+   <div class="cal ag"><div class="calh">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="calg">${cells}</div></div>`;
 }
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
 function calDay(s){
@@ -2658,7 +2681,7 @@ document.addEventListener('click',e=>{
     if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
     return}}
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl]');if(!t||t.disabled)return;const d=t.dataset;
-  if(d.go){q='';if(!isB()||!['prog','bons','frais','bl'].includes(d.go)||!['prog','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
+  if(d.go){q='';if(!isB()||!['prog','agenda','bons','frais','bl'].includes(d.go)||!['prog','agenda','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
   if(d.plmap)return plMap(d.plmap);
@@ -2666,6 +2689,7 @@ document.addEventListener('click',e=>{
   if(d.pord)return ordSheet(d.pord,day);
   if(d.jplus)return jobAfter(d.jplus);
   if(d.calday)return calDay(d.calday);
+  if(d.agm!==undefined){const n=+d.agm,c0=parse(day);let x=n?new Date(c0.getFullYear(),c0.getMonth()+n,1):today();if(iso(x)<HMIN())x=parse(HMIN());day=iso(x);return render()}
   if(d.calgo){day=d.calgo;progMode='jour';close();return render()}
   if(d.caleq){eqMode='jour';const ch=d.caleq.slice(0,7)!==month;eqDay=d.caleq;if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
   if(d.calm){const n=+d.calm;const isP=d.which==='prog';const cur0=parse(isP?day:eqDay);let x=n?new Date(cur0.getFullYear(),cur0.getMonth()+n,1):today();
