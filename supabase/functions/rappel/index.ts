@@ -18,6 +18,31 @@ Deno.serve(async (r) => {
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const admin = createClient(url, key, { auth: { persistSession: false } })
   const body = await r.json().catch(() => ({})) as { mode?: string }
+  if (body.mode === 'demain') {
+    // 19h : chaque technicien reçoit son programme du lendemain (rien n'est envoyé au moment où le bureau le prépare)
+    const { data: list, error } = await admin.rpc('rappel_demain_liste', { k })
+    if (error) return json({ error: error.message }, 500)
+    if (list === null) return json({ error: 'Non autorisé' }, 401)
+    const { data: v } = await admin.rpc('vapid_get', { k })
+    if (!v) return json({ error: 'Notifications pas prêtes' }, 500)
+    webpush.setVapidDetails(APP, v.pub, v.priv)
+    const hh = (t: string) => (t ? String(t).slice(0, 5).replace(':', 'h') : '')
+    const dm = (s: string) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '')
+    const out: unknown[] = []
+    for (const t of (list || []) as { id: string; name: string; jobs: { time: string; rs: string; ville: string; fin: string | null; debut: string }[] }[]) {
+      const lst = t.jobs.map((j) => `${hh(j.time) ? hh(j.time) + ' ' : ''}${j.rs || 'client'}${j.ville ? ' (' + j.ville + ')' : ''}${j.fin && j.fin !== j.debut ? ` – chantier du ${dm(j.debut)} au ${dm(j.fin)}` : ''}`)
+      const n = lst.length
+      const txt = `Bonjour ${t.name}, demain : ${n} intervention${n > 1 ? 's' : ''}. ${lst.slice(0, 4).join(' · ')}${n > 4 ? '…' : ''}`
+      const { data: subs } = await admin.from('push_subs').select('endpoint,sub').eq('user_id', t.id)
+      let ok = false
+      for (const s of subs || []) {
+        try { await webpush.sendNotification(s.sub, JSON.stringify({ title: '📅 Votre programme de demain', body: txt, url: APP + '?go=prog', tag: 'demain' }), { TTL: 12 * 3600, urgency: 'high' }); ok = true }
+        catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await admin.from('push_subs').delete().eq('endpoint', s.endpoint) }
+      }
+      out.push({ name: t.name, n, ok })
+    }
+    return json({ ok: true, sent: out })
+  }
   if (body.mode === 'init' || body.mode === 'push') {
     // clés de notification (VAPID) : créées une seule fois ici, gardées dans la base
     const { data: list, error } = await admin.rpc('rappel_heures_liste', { k })
@@ -64,8 +89,7 @@ Deno.serve(async (r) => {
   const rk = Deno.env.get('RESEND_API_KEY')
   if (!rk) return json({ error: 'RESEND_API_KEY manquante' }, 500)
   const from = Deno.env.get('MAIL_FROM') || 'Lucky Installations <onboarding@resend.dev>'
-  const { data: S } = await admin.from('settings').select('email,copie_globale').eq('id', 1).maybeSingle()
-  const allcc = String(S?.copie_globale ?? 'exploitation@lucky-installations.fr').split(/[;,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e))
+  const { data: S } = await admin.from('settings').select('email').eq('id', 1).maybeSingle()
   const replyTo = String(S?.email || '').split(/[;,]/)[0].trim()
   const out: unknown[] = []
   for (const t of list as { name: string; email: string }[]) {
@@ -79,7 +103,7 @@ Deno.serve(async (r) => {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST', headers: { Authorization: `Bearer ${rk}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [t.email], ...(allcc.filter((e) => e !== String(t.email).toLowerCase()).length ? { cc: allcc.filter((e) => e !== String(t.email).toLowerCase()) } : {}), subject: `⏰ ${t.name}, pensez à remplir vos heures du jour`, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ from, to: [t.email], subject: `⏰ ${t.name}, pensez à remplir vos heures du jour`, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
       })
       out.push({ name: t.name, ok: res.ok })
     } catch (e) { out.push({ name: t.name, ok: false, error: (e as Error).message }) }

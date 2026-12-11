@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261209.1930';
+const APPV='20261211.1000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -381,6 +381,10 @@ function pushGate(){
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(ME&&e.data&&['heures','prog'].includes(e.data.go))go(e.data.go)});
 /* ========= Programme ========= */
+// une intervention peut durer plusieurs jours (chantier) : date → date_fin
+const onDay=(j,s)=>j.date===s||(!!j.date_fin&&j.date<=s&&s<=j.date_fin);
+// le technicien n'est prévenu que la veille à 19h (envoi automatique) ; tout de suite seulement si c'est pour aujourd'hui, ou pour demain après 19h
+const notifNow=d=>{const t=iso(today()),tm=iso(addD(today(),1));return d<=t||(d===tm&&new Date().getHours()>=19)};
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
 // pièces jointes d'une intervention (bordereau Métro, bon de commande…) : ajoutées par le bureau, ouvertes par le technicien
 const pjList=j=>(j.pj||[]).length?`<div class="pjs">${j.pj.map(f=>`<button type="button" data-pjo="${esc(f.path)}">${/pdf/i.test(f.type||f.name)?'📄':'🖼️'} ${esc(f.name)}</button>`).join('')}</div>`:'';
@@ -399,6 +403,7 @@ function jobCard(j){
   return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
+  ${j.date_fin&&j.date_fin!==j.date?`<p class="jchan">🏗️ Chantier du ${fd(j.date).slice(0,5)} au ${fd(j.date_fin).slice(0,5)}</p>`:''}
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
   ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
   ${pjList(j)}
@@ -466,7 +471,7 @@ async function jdDrop(j,t,after){
 /* ---- bureau : changer l'ordre de la tournée d'un technicien avec des numéros 1, 2, 3… ---- */
 // les heures restent à leur place (1re heure, 2e heure…) : ce sont les clients qui changent de rang
 function ordSheet(tid,dt){
-  const all=JB.filter(j=>j.date===dt&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const all=JB.filter(j=>onDay(j,dt)&&j.tech_id===tid&&!j.date_fin).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const L=all.filter(j=>jobStatus(j)==='prevue'),done=all.filter(j=>jobStatus(j)!=='prevue');
   if(!L.length){toast('Aucune intervention à réorganiser ce jour-là.');return}
   const ids=L.map(j=>j.id),slots=L.map(j=>j.time||'');
@@ -494,7 +499,7 @@ let HTD=null;
 function hRemind(){
   if(isB()||!ME)return '';const n=new Date(),d=iso(today()),wd=n.getDay();
   if(wd===0||wd===6||n.getHours()<16||S.rappel_heures===false)return '';
-  if(!JB.some(j=>j.date===d&&j.tech_id===ME.id)&&!BN.some(b=>b.date===d&&b.tech_id===ME.id))return '';
+  if(!JB.some(j=>onDay(j,d)&&j.tech_id===ME.id)&&!BN.some(b=>b.date===d&&b.tech_id===ME.id))return '';
   const r=Object.values(HR||{}).find(x=>x.tech_id===ME.id&&x.date===d&&!x.personne);
   if(r&&r.debut&&r.fin)return '';
   if(!r&&!OFF&&(!HTD||HTD.d!==d)){HTD={d};sb.from('heures').select('*').eq('tech_id',ME.id).eq('date',d).eq('personne','').maybeSingle().then(({data})=>{if(data){HR[hKey(data.tech_id,data.date,data.personne)]=data;if(data.debut&&data.fin&&V==='prog')render()}})}
@@ -503,15 +508,15 @@ function hRemind(){
 function vProg(){
   const t=today();const days=[];const c0=isB()?parse(day):t;for(let i=isB()?-3:-2;i<=(isB()?35:7);i++)days.push(addD(c0,i));
   const pf=isB()&&ftech?(j=>j.tech_id===ftech):(()=>true);
-  const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>j.date===s&&pf(j)).length;
+  const strip=days.map(d=>{const s=iso(d);const n=JB.filter(j=>onDay(j,s)&&pf(j)).length;
     return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' interv.':'—'}</small></button>`}).join('');
-  const js=JB.filter(j=>j.date===day&&pf(j)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const js=JB.filter(j=>onDay(j,day)&&pf(j)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const T=techs();
   let body;
   if(isB()&&ftech){
     const tp=PROF.find(x=>x.id===ftech);
     const wk=[];for(let i=0;i<7;i++)wk.push(iso(addD(t,i)));
-    const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&j.date!==day).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+    const up=JB.filter(j=>j.tech_id===ftech&&wk.includes(j.date)&&!onDay(j,day)).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
     body=`<div class="psplit"><div data-dtech="${ftech}"><h3 class="ph">${esc(tp?tp.name:'')} · ${cap(longF.format(parse(day)))}${js.length?` <button type="button" class="mapb" data-pmap="${ftech}">🗺️ Tournée</button> <button type="button" class="mapb" data-pord="${ftech}">🔢 Ordre</button>`:''}</h3>${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>
      <div><h3 class="ph">Les 7 prochains jours</h3>${up.length?up.map(j=>`<div class="pday">${cap(wdF.format(parse(j.date)))} ${parse(j.date).getDate()}</div>${jobCard(j)}`).join(''):'<div class="col free">Rien d\'autre de prévu cette semaine.</div>'}</div></div>`;
   }else if(isB()){
@@ -525,7 +530,7 @@ function vProg(){
   }
   const head=`<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':'')}</p></div>
   ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
-  if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>j.date===s&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
+  if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>onDay(j,s)&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
   return head+hRemind()+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
@@ -533,7 +538,7 @@ function vProg(){
 // vue Mois : toucher un jour ouvre une fiche pour y ajouter directement une intervention, sans quitter le calendrier
 function calDay(s){
   jobForm({client_id:'',tech_id:ftech||'',date:s,time:'08:00',type:'Hors garantie',defaut:''});
-  const l=JB.filter(j=>j.date===s).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const l=JB.filter(j=>onDay(j,s)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter une intervention';
   $('jf').insertAdjacentHTML('beforebegin',`<p class="cdt">${cap(longF.format(parse(s)))}</p>
    ${l.length?`<div class="cdl"><b>Déjà prévu ce jour (${l.length})</b>${l.map(j=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((client(j.client_id)||{}).rs||'Client supprimé')}</span><span class="note">${esc(tname(j.tech_id)||'Sans technicien')}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`:'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
@@ -551,6 +556,7 @@ function jobForm(j){
    ${j.id?'':`<div class="f"><span class="pjt">Aussi pour (même programme)</span><div class="row" style="gap:4px 12px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jalso="${t.id}"> ${esc(t.name)}</label>`).join('')}</div></div>`}
    <label class="f">Jour<input id="jd" type="date" value="${esc(j.date)}" required></label>
    <label class="f">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
+   <label class="f">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
    <label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
    <label class="f" style="grid-column:1/-1">Défaut signalé par le client<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
@@ -574,7 +580,8 @@ function jobForm(j){
     if(cid==='__new'){const rs=$('jnr').value.trim();if(!rs){$('jnr').focus();return}
       const c=await newCli(rs);cid=c.id}
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
-    const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim(),kind:$('jk').value};
+    const fin=$('jdfin').value;if(fin&&fin<$('jd').value){toast('La date de fin est avant le premier jour.');$('jdfin').focus();return}
+    const row={client_id:cid,tech_id:$('jt').value||null,date:$('jd').value,date_fin:fin&&fin>$('jd').value?fin:null,time:$('jh').value,type:$('jy').value,defaut:$('jdf').value.trim(),kind:$('jk').value};
     const also=j.id?[]:[...document.querySelectorAll('[data-jalso]:checked')].map(x=>x.dataset.jalso).filter(id=>id!==row.tech_id);
     if(also.length&&!row.tech_id){toast("Choisissez d'abord le technicien principal");return}
     if(also.length)row.equipe=[row.tech_id,...also];
@@ -585,7 +592,7 @@ function jobForm(j){
       const pj=[...keep,...up];const s2=await must(sb.from('jobs').update({pj}).eq('id',saved.id).select().single());Object.assign(saved,s2);
       if(gone.length)await sb.storage.from('pj').remove(gone.map(f=>f.path))}
     JB=JB.filter(x=>x.id!==saved.id).concat(saved);
-    if(!j.id&&saved.tech_id)notifTech([saved.id,...sib.map(x=>x.id)],'one');
+    if(!j.id&&saved.tech_id&&notifNow(saved.date))notifTech([saved.id,...sib.map(x=>x.id)],'one');
     day=saved.date;close();render();toast('Intervention enregistrée'+(saved.tech_id?' pour '+((saved.equipe||[]).length>1?saved.equipe.map(tname).join(' + '):tname(saved.tech_id)):''));
   })};
 }
@@ -1349,7 +1356,7 @@ function vEquipe(){
   const dayBons=sentBons().filter(b=>sentDay(b)===eqDay),dayTk=TK.filter(x=>x.date===eqDay);
   const cards=T.map(p=>{
     const bs=dayBons.filter(b=>b.tech_id===p.id),tk=dayTk.filter(x=>x.tech_id===p.id);
-    const js=JB.filter(j=>j.tech_id===p.id&&j.date===eqDay),done=js.filter(j=>{const s=jobStatus(j);return s==='envoye'||s==='traite'}).length;
+    const js=JB.filter(j=>j.tech_id===p.id&&onDay(j,eqDay)),done=js.filter(j=>{const s=jobStatus(j);return s==='envoye'||s==='traite'}).length;
     const mon=tkSum(TK.filter(x=>x.tech_id===p.id)),bud=p.budget!=null?num(p.budget):null,pct=bud?mon/bud*100:0;
     return `<button type="button" class="tcard" data-tech="${p.id}"><span class="th"><span class="av">${esc(p.name[0]||'?')}</span><b>${esc(p.name)}</b></span>
      <span class="tbig"><b>${bs.length}</b> rapport${bs.length>1?'s':''} reçu${bs.length>1?'s':''}</span>
@@ -1361,7 +1368,7 @@ function vEquipe(){
   return `<div class="head"><div><h1>Équipe</h1><p>${cap(dayLongF.format(parse(eqDay)))} · ${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</p></div><div class="row">${modeSeg('eq',eqMode)}</div></div>
   ${(()=>{const A=facAlerts();const L=[];if(A.late.length)L.push(`💶 ${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement`);if(A.old.length)L.push(`⏳ ${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours`);
     return L.length?`<button type="button" class="falert fbtn" data-go="facs">${L.join(' · ')} <span>Voir →</span></button>`:''})()}
-  ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>j.date===s).length;
+  ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>onDay(j,s)).length;
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===eqDay?' sel':''}" data-caleq="${s}" ${s<HMIN()||s>iso(t)?'disabled':''}><b>${parse(s).getDate()}</b>${nb?`<span class="cn">${nb} rapport${nb>1?'s':''}</span>`:''}${nj?`<span class="ct opt"><i>${nj} prévue${nj>1?'s':''}</i></span>`:''}${nt&&!out?`<span class="ct opt"><i>${nt} ticket${nt>1?'s':''}</i></span>`:''}</button>`},'eq')+'<p class="note">Touchez un jour pour voir le détail de l\'équipe ce jour-là.</p>':`${shiftBtns('eq',iso(addD(parse(eqDay),-7))>=HMIN(),eqDay<iso(t),eqDay!==iso(t))}
   <div class="days" role="group" aria-label="Jour">${strip}</div>`}
   ${eqMode==='mois'?'':`<div class="tcards">${cards||'<p class="note">Aucun technicien.</p>'}</div>`}
@@ -1629,7 +1636,7 @@ function vPlan(){
    <label class="f">Nombre de jours<select id="pldays">${[1,2,3,4,5,6,7,10,14].map(n=>`<option ${n===P.days?'selected':''}>${n}</option>`).join('')}</select></label>
   </div>
   <p class="note">Dans la case client, tapez le <b>n° client</b> ou le nom, puis touchez la bonne fiche. Les lignes laissées vides sont ignorées. Votre brouillon reste enregistré sur cet appareil tant qu'il n'est pas envoyé (sauf les pièces jointes : joignez-les juste avant d'envoyer).</p>
-  ${ds.map(dt=>{const rows=plRows(dt);const ex=JB.filter(j=>j.date===dt&&j.tech_id===P.tech).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  ${ds.map(dt=>{const rows=plRows(dt);const ex=JB.filter(j=>onDay(j,dt)&&j.tech_id===P.tech).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
    return `<section class="plday"><h3>${cap(longF.format(parse(dt)))}</h3>
    ${ex.length?`<p class="note plex">Déjà prévu : ${ex.map(j=>`${esc(j.time||'')} ${esc(client(j.client_id)?.rs||'?')}`).join(' · ')}</p>`:''}
    <div class="plrows">${rows.map((r,i)=>{const c=client(r.client_id);const k=dt+'|'+i;return `<div class="plr${c?' ok':''}">
@@ -1710,7 +1717,7 @@ async function plSend(btn){
     JB=JB.concat(saved);
     for(const dt of plDates())delete P.rows[dt];plSave();
     plResult(saved.slice(0,items.length),P.notify,P.ents);
-    notifTech(saved.map(j=>j.id),'prog');
+    notifTech(saved.filter(j=>notifNow(j.date)).map(j=>j.id),'prog');
 
   });
 }
@@ -2631,7 +2638,7 @@ function plMap(dt){
 }
 // Programme : remettre dans l'ordre la journée d'un technicien
 function progMap(tid,dt){
-  const js=JB.filter(j=>j.date===dt&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const js=JB.filter(j=>onDay(j,dt)&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   if(!js.length)return toast('Aucune intervention ce jour.');
   mapSheet({title:`${tname(tid)} · ${cap(longF.format(parse(dt)))}`,applyLabel:'Mettre les heures dans cet ordre',
     stops:js.map(j=>{const c=client(j.client_id)||{};return {label:c.rs||'Client ?',addr:addrOf(c),job:j}}),

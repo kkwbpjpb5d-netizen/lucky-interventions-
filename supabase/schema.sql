@@ -702,3 +702,73 @@ create policy "bls_update" on public.bls for update to authenticated
 drop policy if exists "bls_delete" on public.bls;
 create policy "bls_delete" on public.bls for delete to authenticated using ((select private.is_bureau()));
 grant select, insert, update, delete on public.bls to authenticated, service_role;
+
+-- ========= Chantiers sur plusieurs jours, et notification la veille à 19h =========
+-- date_fin : dernier jour d'un chantier qui dure plusieurs jours (vide = un seul jour)
+alter table public.jobs add column if not exists date_fin date;
+do $$ begin
+  alter table public.jobs add constraint jobs_date_fin_check check (date_fin is null or date_fin >= date);
+exception when duplicate_object then null; end $$;
+
+create or replace function public.rappel_heures_liste(k text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare d date := (now() at time zone 'Europe/Paris')::date; r jsonb;
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  if not coalesce((select rappel_heures from public.settings where id = 1), true) then return '[]'::jsonb; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'email', u.email)), '[]'::jsonb) into r
+  from public.profiles p join auth.users u on u.id = p.id
+  where p.role = 'tech' and u.email is not null
+    and (exists (select 1 from public.jobs j where j.tech_id = p.id and j.date <= d and coalesce(j.date_fin, j.date) >= d)
+         or exists (select 1 from public.bons b where b.tech_id = p.id and b.data->>'date' = d::text))
+    and not exists (select 1 from public.heures h where h.tech_id = p.id and h.date = d and h.personne = '' and h.debut is not null and h.fin is not null);
+  return r;
+end $$;
+
+create or replace function public.rappel_rapports_liste(k text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare d date := (now() at time zone 'Europe/Paris')::date; r jsonb;
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  if not coalesce((select rappel_heures from public.settings where id = 1), true) then return '[]'::jsonb; end if;
+  with oubli as (
+    select j.tech_id, coalesce(j.date_fin, j.date) as date, c.rs
+    from public.jobs j join public.clients c on c.id = j.client_id
+    join public.profiles p on p.id = j.tech_id and p.role = 'tech'
+    where coalesce(j.date_fin, j.date) between d - 6 and d
+      and not exists (select 1 from public.bons b where b.job_id = j.id and b.status in ('envoye', 'traite'))
+      and not exists (select 1 from public.jobs j2 join public.bons b2 on b2.job_id = j2.id and b2.status in ('envoye', 'traite')
+                      where j2.id <> j.id and j2.client_id = j.client_id and j2.date = j.date and j2.equipe ? j.tech_id::text)
+  )
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into r from (
+    select o.tech_id as id, p.name, jsonb_agg(jsonb_build_object('date', o.date, 'rs', o.rs) order by o.date) as jobs
+    from oubli o join public.profiles p on p.id = o.tech_id group by o.tech_id, p.name) x;
+  return r;
+end $$;
+
+-- Interventions du lendemain, par technicien (notification à 19h la veille)
+create or replace function public.rappel_demain_liste(k text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare d date := (now() at time zone 'Europe/Paris')::date + 1; r jsonb;
+begin
+  if k is null or k <> (select cle from private.rappel_cle where id = 1) then return null; end if;
+  select coalesce(jsonb_agg(x), '[]'::jsonb) into r from (
+    select p.id, p.name, d as date,
+      jsonb_agg(jsonb_build_object('time', j.time, 'rs', c.rs, 'ville', c.ville, 'fin', j.date_fin, 'debut', j.date) order by j.time) as jobs
+    from public.jobs j join public.profiles p on p.id = j.tech_id and p.role = 'tech'
+    left join public.clients c on c.id = j.client_id
+    where j.date <= d and coalesce(j.date_fin, j.date) >= d
+    group by p.id, p.name) x;
+  return r;
+end $$;
+revoke all on function public.rappel_demain_liste(text) from public, anon, authenticated;
+grant execute on function public.rappel_demain_liste(text) to service_role;
+create or replace function private.rappel_demain_lancer() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if to_char(now() at time zone 'Europe/Paris', 'HH24') <> '19' then return; end if;
+  perform net.http_post(url := 'https://kxmvwsskcajjcvylyyes.supabase.co/functions/v1/rappel',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-rappel', (select cle from private.rappel_cle where id = 1)),
+    body := jsonb_build_object('mode', 'demain'));
+end $$;
+revoke all on function private.rappel_demain_lancer() from public, anon, authenticated;
+select cron.schedule('programme-demain-notif', '0 17,18 * * *', 'select private.rappel_demain_lancer()');
