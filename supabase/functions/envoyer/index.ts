@@ -634,11 +634,13 @@ export default {
           const uc = cptPath ? await dl('tickets', cptPath) : null
           if (uc) add(`Compteur_${tech}_${t.date}.${ext(cptPath)}`, uc)
           const fuel = (t.category || 'Carburant') === 'Carburant'
-          const html = mailHtml(`Dépense de ${tech} : ${eur(num(t.montant))}`, [
+          // le technicien ne tape plus le montant : il se lit sur la photo du ticket
+          const mt = num(t.montant) ? eur(num(t.montant)) : 'voir la photo du ticket'
+          const html = mailHtml(`Dépense de ${tech}${num(t.montant) ? ' : ' + mt : ''}`, [
             ['Technicien', tech],
             ['Date', fd(t.date)],
             ['Type', t.category || 'Carburant'],
-            ['Montant', eur(num(t.montant))],
+            ['Montant', mt],
             ['Litres', fuel && num(t.litres) ? num(t.litres).toFixed(2).replace('.', ',') + ' L' : ''],
             ['Station / magasin', t.station],
             ['Véhicule', t.immat],
@@ -646,7 +648,7 @@ export default {
             ['Photo du compteur', fuel ? (uc ? 'jointe' : 'MANQUANTE') : ''],
             ['Bon lié', bonN ? 'N° ' + bonN : ''],
           ], (u ? 'La photo du ticket est jointe.' : 'Aucune photo de ticket.') + (uc ? ' La photo du compteur kilométrique est jointe.' : ''))
-          const id = await sendMail(to, `Dépense · ${tech} · ${eur(num(t.montant))} · ${t.category || 'Carburant'} · ${fd(t.date)}`, html, files, '', [], true)
+          const id = await sendMail(to, `Dépense · ${tech}${num(t.montant) ? ' · ' + mt : ''} · ${t.category || 'Carburant'} · ${fd(t.date)}`, html, files, '', [], true)
           const at = new Date().toISOString()
           await ctx.supabaseAdmin.from('tickets').update({ mailed_at: at }).eq('id', t.id)
           return json({ ok: true, id, to, mailed_at: at })
