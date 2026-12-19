@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2500';
+const APPV='20261219.2600';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2177,12 +2177,12 @@ function facGroups(periode){
   const saved=Object.values(FAC).filter(f=>f.periode===periode&&!f._new);
   ['metro','lrms','lucky'].forEach(k=>{
     // un dossier déjà dans une facture enregistrée (autre regroupement) n'est pas refacturé
-    const done=new Set(saved.filter(f=>f.kind===k).flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
+    const done=new Set(saved.filter(f=>f.kind===k&&!facAutre(f)).flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
     const ds=facDossiers(k,periode);const by={};
     ds.forEach(bs=>{const b=bs[bs.length-1];let g=k==='lucky'?cliKey(b):k==='lrms'?'ent:'+(pfEnt(b)||'autre'):k;if(facSep())g+='~'+(b.tech_id||'');if(bs.some(x=>done.has(x.id))&&!saved.some(f=>f.kind===k&&f.groupe===g))return;(by[g]=by[g]||[]).push(bs)});
     Object.entries(by).forEach(([g,l])=>out.push({kind:k,groupe:g,ds:l}));
   });
-  saved.filter(f=>!out.some(o=>o.kind===f.kind&&o.groupe===f.groupe)).forEach(f=>out.push({kind:f.kind,groupe:f.groupe,ds:[]}));
+  saved.filter(f=>!facAutre(f)&&!out.some(o=>o.kind===f.kind&&o.groupe===f.groupe)).forEach(f=>out.push({kind:f.kind,groupe:f.groupe,ds:[]}));
   return out;
 }
 const facSep=()=>{try{return localStorage.getItem('lucky-facsep')==='tech'}catch(e){return false}};
@@ -2226,7 +2226,9 @@ const facTechs=ds=>{const m={};ds.flat().forEach(b=>{const n=tname(b.tech_id)||'
 // entrepôt d'une facture LRMS : adresse mail dans Réglages → Entrepôts
 const entMailF=e=>{const k=fold(String(e).split('-')[0]);const x=ENTS().find(n=>fold(n.nom).includes(k));return x?x.email:''};
 // livraisons LRMS du mois dont on ne trouve pas l'entrepôt : à ranger avant de facturer
-function facRanger(periode){const done=new Set(Object.values(FAC).filter(f=>f.periode===periode&&!f._new&&f.kind==='lrms'&&!(facEnt(f.groupe)==='autre'&&f.status==='brouillon')).flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
+// « Entrepôt non trouvé » n'est pas une facture : juste un endroit où ranger les livraisons sans entrepôt (sauf une ancienne déjà transmise)
+const facAutre=f=>f.kind==='lrms'&&facEnt(f.groupe)==='autre'&&f.status!=='exportee';
+function facRanger(periode){const done=new Set(Object.values(FAC).filter(f=>f.periode===periode&&!f._new&&f.kind==='lrms'&&!facAutre(f)).flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
   return facDossiers('lrms',periode).filter(bs=>!pfEnt(bs[bs.length-1])&&!bs.some(b=>done.has(b.id)))}
 // ranger des livraisons dans un entrepôt : le rapport prend l'entrepôt, et elles sortent de la facture « entrepôt non trouvé »
 function facMove(ids,e){const k=new Set(ids);const L=ids.map(id=>BN.find(b=>b.id===id)).filter(Boolean);
@@ -2243,7 +2245,7 @@ const facPill=f=>{const [c,l]=facEtat(f);const k=f._new?'b6-gray':({brouillon:'b
 const facAvs=ds=>{const m={};ds.flat().forEach(b=>{m[b.tech_id||'']=(m[b.tech_id||'']||0)+1});return `<span class="b6r fav">${Object.entries(m).map(([id,n])=>`<span class="b6r" title="${esc(tname(id)||'Bureau')} : ${n}">${b6av(id,'s')}<small>${n}</small></span>`).join('')}</span>`};
 function vFacs(){
   if(!isB())return '<p>Réservé au bureau.</p>';
-  const G0=facGroups(facM).filter(g=>!(g.kind==='lrms'&&facEnt(g.groupe)==='autre'&&!(FAC[facKey(g.kind,facM,g.groupe)]&&!FAC[facKey(g.kind,facM,g.groupe)]._new)));
+  const G0=facGroups(facM).filter(g=>!(g.kind==='lrms'&&facEnt(g.groupe)==='autre'&&(!FAC[facKey(g.kind,facM,g.groupe)]||facAutre(FAC[facKey(g.kind,facM,g.groupe)]))));
   const T=techs();const has=bs=>!facT||bs.some(b=>b.tech_id===facT);
   const G=G0.filter(g=>!facT||g.ds.some(has));
   const I=G.map(g=>{const key=facKey(g.kind,facM,g.groupe);const D=facDoc(key,g.ds);return {g,key,D,f:FAC[key],ht:facTot(D).ht}});
@@ -2267,9 +2269,9 @@ function vFacs(){
     return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">${e&&e!=='autre'?'Métro '+esc(e):'Entrepôt non trouvé'}</b>${facPill(x.f)}</span>
      ${t!==null?`<span class="b6sub">${esc(tname(t)||'Sans technicien')}</span>`:''}<span class="fml${m?'':' no'}">${e==='autre'?'👉 Sélectionner l\'entrepôt de chaque livraison':m?esc(m):'Mail à ajouter dans Réglages'}</span>
      <span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} livraison${x.D.sections.length>1?'s':''}</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`};
-  const ranger=R.length?`<div class="b6card b6pad frang">${b6h('À ranger avant de facturer',`${R.length} livraison${R.length>1?'s':''} sans entrepôt ni code postal reconnu. Touchez l'entrepôt : elle part sur sa facture.`)}
+  const ranger=R.length?`<div class="b6card b6pad frang">${b6h('Entrepôt non trouvé',`${R.length} livraison${R.length>1?'s':''} à ranger. Ce n'est pas une facture : choisissez l'entrepôt de chaque livraison, elle part toute seule sur la facture de cet entrepôt.`)}
     ${R.map(bs=>{const b=bs[bs.length-1],c=client(b.client_id)||{};const cp=String(b.cli.cp||c.cp||'').trim();const sug=cp.startsWith('68')?['Mulhouse','Colmar']:[];
-     return `<div class="frr"><div><b>${esc(b.cli.rs||c.rs||'Sans nom')}</b><span class="b6sub">${bs.map(x=>fd(x.date)).join(' · ')} · ${esc([cp,b.cli.ville||c.ville].filter(Boolean).join(' ')||'adresse inconnue')} · ${esc(tname(b.tech_id)||'—')}</span></div><div class="b6row b6wrap">${[...sug,...PFENTS.filter(e=>!sug.includes(e))].map(e=>`<button type="button" class="b6chip${sug.includes(e)?' sug':''}" data-facent="${bs.map(x=>x.id).join(',')}|${esc(e)}">${esc(e)}</button>`).join('')}</div></div>`}).join('')}</div>`:'';
+     return `<div class="frr"><div><b>${esc(b.cli.rs||c.rs||'Sans nom')}</b><span class="b6sub">${bs.map(x=>fd(x.date)).join(' · ')} · ${esc([cp,b.cli.ville||c.ville].filter(Boolean).join(' ')||'adresse inconnue')} · ${esc(tname(b.tech_id)||'—')}</span></div><div class="b6row b6wrap">${bs.map(x=>`<button type="button" class="b6btn" data-fcbon="${x.id}">Voir le rapport${bs.length>1?' du '+fd(x.date):''}</button>`).join('')}<select class="fsent frsel" data-fsent="${esc(bs.map(x=>x.id).join(','))}" aria-label="Entrepôt de cette livraison"><option value="">+ Entrepôt…</option>${[...sug,...PFENTS.filter(e=>!sug.includes(e))].map(e=>`<option value="${esc(e)}">Métro ${esc(e)}${sug.includes(e)?' (secteur)':''}</option>`).join('')}</select></div></div>`}).join('')}</div>`:'';
   const secL=L.length||R.length?`<section class="fsec2">${b6h('LRMS · une facture par entrepôt',L.length?`${L.length} facture${L.length>1?'s':''} · ${sum(L)} HT`:'')}${ranger}${L.length?`<div class="fcards">${L.map(card).join('')}</div>`:''}</section>`:'';
   // SAV Métro : une facture
   const M=I.filter(x=>x.g.kind==='metro');const W=facT?[]:facWait();
