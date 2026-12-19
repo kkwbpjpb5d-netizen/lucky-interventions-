@@ -776,3 +776,9 @@ select cron.schedule('programme-demain-notif', '0 17,18 * * *', 'select private.
 -- ========= RDV à planifier : interventions demandées sans jour fixé (hors agenda, sans technicien) =========
 alter table public.jobs add column if not exists planif boolean not null default false;
 create index if not exists jobs_planif_idx on public.jobs (planif) where planif;
+
+-- ---------- Tickets : catégorie « Achat BE » (achat pour un chantier) avec le numéro du BE ----------
+alter table public.tickets drop constraint if exists tickets_category_check;
+alter table public.tickets add constraint tickets_category_check
+  check (category in ('Carburant', 'Pièces / matériel', 'Péage / parking', 'Repas', 'Outillage', 'Achat BE', 'Autre'));
+alter table public.tickets add column if not exists be text not null default '' check (char_length(be) <= 60);

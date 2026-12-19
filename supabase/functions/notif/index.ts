@@ -35,11 +35,11 @@ Deno.serve(async (r) => {
     let title: string, txt: string
     if (body.mode === 'one' && js.length === 1) {
       const { data: c } = await admin.from('clients').select('rs,ville').eq('id', js[0].client_id).maybeSingle()
-      title = '📅 Nouvelle intervention'
+      title = 'Nouvelle intervention'
       txt = `Bonjour ${p.name}, une intervention a été ajoutée à votre programme : ${c?.rs || ''}${c?.ville ? ' (' + c.ville + ')' : ''}, ${ld(js[0].date)}${js[0].time ? ' vers ' + String(js[0].time).slice(0, 5).replace(':', 'h') : ''}.`
     } else {
       const d0 = js[0].date, d1 = js[js.length - 1].date
-      title = '📅 Nouveau programme'
+      title = 'Nouveau programme'
       txt = `Bonjour ${p.name}, votre programme est arrivé : ${js.length} intervention${js.length > 1 ? 's' : ''} ${d0 === d1 ? 'le ' + ld(d0) : `du ${ld(d0)} au ${ld(d1)}`}. Ouvrez l'appli pour le voir.`
     }
     const { data: subs } = await admin.from('push_subs').select('endpoint,sub').eq('user_id', tid)

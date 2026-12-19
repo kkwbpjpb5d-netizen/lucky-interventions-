@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1100';
+const APPV='20261219.1200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -52,7 +52,7 @@ const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinute
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
-const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Autre'];
+const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Achat BE','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
 const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
@@ -1358,6 +1358,7 @@ function ticketForm(t,preset){
    <label class="f">Technicien<select id="tt" ${isB()?'':'disabled'}>${(isB()?T:[ME]).map(x=>`<option value="${x.id}" ${x.id===e.tech_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
    <label class="f">Type de dépense<select id="tc">${CATS.map(c=>`<option ${c===(e.category||'Carburant')?'selected':''}>${c}</option>`).join('')}</select></label>
    <label class="f">Date<input id="td" type="date" value="${esc(e.date)}" required></label>
+   <label class="f abe">N° du BE / chantier<input id="tbe" value="${esc(e.be||'')}" maxlength="60" placeholder="ex. BE 2412-018"></label>
    ${isB()?`<label class="f">Montant TTC (€)<input id="tm" inputmode="decimal" value="${esc(num(e.montant)?e.montant:'')}" placeholder="à lire sur la photo"></label>
    <label class="f fuel">Litres<input id="tl" inputmode="decimal" value="${esc(e.litres||'')}"></label>
    <label class="f">Magasin / station<input id="ts" value="${esc(e.station)}" maxlength="60"></label>`
@@ -1368,7 +1369,7 @@ function ticketForm(t,preset){
    ${t?(e.km&&!cptOf(e)?`<label class="f fuel">Kilométrage noté (ancien ticket)<input value="${esc(e.km)}" disabled></label>`:''):`<div class="f fuel cptf"><span>Photo du compteur kilométrique <b>(obligatoire)</b></span><label class="btn-y cptb">📷 Photographier le compteur<input type="file" id="tcf" accept="image/*" capture="environment" hidden></label><span class="note">Prenez la photo maintenant, compteur bien lisible. Une ancienne photo n'est pas acceptée.</span><div id="tcp" class="tcp"></div></div>`}</fieldset>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${t&&isB()?`<button type="button" class="btn-r" data-dtk="${t.id}">Supprimer</button>`:'<span></span>'}${ro?'':'<button class="btn-k" type="submit">Enregistrer</button>'}</div>
   </form>`);
-  const sync=()=>{const f=$('tc').value==='Carburant';document.querySelectorAll('#tkf .fuel').forEach(x=>x.style.display=f?'':'none')};
+  const sync=()=>{const f=$('tc').value==='Carburant';document.querySelectorAll('#tkf .fuel').forEach(x=>x.style.display=f?'':'none');document.querySelectorAll('#tkf .abe').forEach(x=>x.style.display=$('tc').value==='Achat BE'?'':'none')};
   $('tc').onchange=sync;sync();
   if(!t){bindScan();const orig=$('tf').onchange;$('tf').onchange=ev=>{const f=ev.target.files[0];if(f&&!fresh(f)){ev.target.value='';toast('Cette photo est ancienne : prenez le ticket en photo maintenant.');return}tkAt=new Date();return orig(ev)}}
   let cpt=null,tkAt=null,cptAt=null;
@@ -1383,7 +1384,7 @@ function ticketForm(t,preset){
     if(!t&&$('tc').value==='Carburant'&&!cpt){toast('Prenez aussi la photo du compteur kilométrique.');$('tcf').closest('label').scrollIntoView({block:'center'});return}
     busy(ev.submitter,async()=>{
       const f=$('tc').value==='Carburant';
-      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',...(f&&kmv>0?{kmc:kmv}:(t&&f?{kmc:null}:{}))};
+      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',be:$('tc').value==='Achat BE'?$('tbe').value.trim():'',...(f&&kmv>0?{kmc:kmv}:(t&&f?{kmc:null}:{}))};
       if(t){await must(sb.from('tickets').update(row).eq('id',t.id))}
       else{const blob=await blobOf(stamp($('scv'),tkAt||new Date(),tname(row.tech_id)||ME.name,'Ticket'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
@@ -1475,7 +1476,7 @@ function bonRow(b){
   return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([kname(b.kind),isFact(b)?b.mat.design:'',b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${money(b)}</span></button>`;
 }
 function tkCard(t){
-  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
+  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}${t.be?' · '+esc(t.be):''}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
 }
 function vEquipe(){
   const t=today();const days=[];const e0=parse(eqDay)<addD(t,-6)?addD(parse(eqDay),6):t;for(let i=-13;i<=0;i++)days.push(addD(e0,i));

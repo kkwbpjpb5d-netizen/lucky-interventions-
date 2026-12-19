@@ -3,6 +3,7 @@
 // Secret à créer dans Supabase : RESEND_API_KEY. Facultatif : MAIL_FROM.
 import { withSupabase } from 'npm:@supabase/server@1.10.0'
 import { PDFDocument, StandardFonts, rgb } from 'npm:pdf-lib@1.17.1'
+import Anthropic from 'npm:@anthropic-ai/sdk@1.22.0'
 
 const CO = {
   name: 'LUCKY INSTALLATIONS',
@@ -454,6 +455,53 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
   return await pdf.save()
 }
 
+
+// ---------- lecture automatique d'un ticket (montant, litres, station) ----------
+// Facultatif : ne fait rien tant que le secret ANTHROPIC_API_KEY n'est pas dans Supabase.
+async function lireTicket(u: Uint8Array, carburant: boolean): Promise<{ montant: number; litres: number; station: string } | null> {
+  if (!Deno.env.get('ANTHROPIC_API_KEY')) return null
+  const media = isPng(u) ? 'image/png' : isJpg(u) ? 'image/jpeg' : (u[8] === 0x57 && u[9] === 0x45) ? 'image/webp' : ''
+  if (!media || u.length > 4.5 * 1024 * 1024) return null
+  try {
+    const client = new Anthropic()
+    const r: any = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 2000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: {
+        effort: 'low',
+        format: {
+          type: 'json_schema',
+          schema: {
+            type: 'object',
+            properties: {
+              montant: { type: 'number', description: 'Total payé TTC en euros, 0 si illisible' },
+              litres: { type: 'number', description: 'Litres de carburant, 0 si absent ou illisible' },
+              station: { type: 'string', description: 'Nom du magasin ou de la station et sa ville, vide si illisible' },
+            },
+            required: ['montant', 'litres', 'station'],
+            additionalProperties: false,
+          },
+        },
+      },
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: media, data: b64(u) } },
+          { type: 'text', text: `Photo d'un ticket de caisse français${carburant ? ' de carburant' : ''}. Lis le total payé TTC (ligne TOTAL / MONTANT / CB), ${carburant ? 'le nombre de litres, ' : ''}et le nom du magasin ou de la station. Ne devine pas : mets 0 ou vide si ce n'est pas lisible.` },
+        ],
+      }],
+    } as any)
+    if (r.stop_reason === 'refusal') return null
+    const txt = (r.content || []).find((b: any) => b.type === 'text')?.text || ''
+    const o = JSON.parse(txt)
+    const m = Math.round(num(o.montant) * 100) / 100, l = Math.round(num(o.litres) * 100) / 100
+    if (!(m > 0 && m < 5000)) return null
+    return { montant: m, litres: carburant && l > 0 && l < 500 ? l : 0, station: String(o.station || '').trim().slice(0, 60) }
+  } catch (e) { console.error('lecture ticket', e); return null }
+}
+
 // ---------- mail ----------
 const mailHtml = (title: string, rows: [string, string][], note = '') => `<!doctype html><html><body style="margin:0;background:#f3f3f1;font-family:Arial,Helvetica,sans-serif;color:#111">
 <div style="max-width:560px;margin:0 auto;padding:20px">
@@ -634,12 +682,24 @@ export default {
           const uc = cptPath ? await dl('tickets', cptPath) : null
           if (uc) add(`Compteur_${tech}_${t.date}.${ext(cptPath)}`, uc)
           const fuel = (t.category || 'Carburant') === 'Carburant'
+          // montant pas tapé : lu automatiquement sur la photo, puis enregistré sur le ticket
+          if (!num(t.montant) && u) {
+            const L = await lireTicket(u, fuel)
+            if (L) {
+              const up: Record<string, unknown> = { montant: L.montant }
+              if (fuel && L.litres && !num(t.litres)) up.litres = L.litres
+              if (L.station && !String(t.station || '').trim()) up.station = L.station
+              const { error: ue } = await ctx.supabaseAdmin.from('tickets').update(up).eq('id', t.id)
+              if (!ue) Object.assign(t, up)
+            }
+          }
           // le technicien ne tape plus le montant : il se lit sur la photo du ticket
           const mt = num(t.montant) ? eur(num(t.montant)) : 'voir la photo du ticket'
           const html = mailHtml(`Dépense de ${tech}${num(t.montant) ? ' : ' + mt : ''}`, [
             ['Technicien', tech],
             ['Date', fd(t.date)],
             ['Type', t.category || 'Carburant'],
+            ['BE / chantier', t.be || ''],
             ['Montant', mt],
             ['Litres', fuel && num(t.litres) ? num(t.litres).toFixed(2).replace('.', ',') + ' L' : ''],
             ['Station / magasin', t.station],
@@ -724,7 +784,7 @@ export default {
             // un seul mail pour l'exploitation : la liste des clients prévenus
             const done = results.filter((r) => r.j)
             if (done.some((r) => r.ok)) {
-              const rowsHtml = done.map((r: any) => `<tr><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">${esc(ld(r.j.date))}<br>${esc(hh(r.j.time))}</td><td style="padding:6px;border-bottom:1px solid #eee"><b>${esc(r.c.rs || '')}</b><br>${esc(r.to || '')}</td><td style="padding:6px;border-bottom:1px solid #eee">${esc(tname(r.j.tech_id))}</td><td style="padding:6px;border-bottom:1px solid #eee">${r.ok ? '✅ prévenu' : '❌ ' + esc(r.error)}</td></tr>`).join('')
+              const rowsHtml = done.map((r: any) => `<tr><td style="padding:6px;border-bottom:1px solid #eee;white-space:nowrap">${esc(ld(r.j.date))}<br>${esc(hh(r.j.time))}</td><td style="padding:6px;border-bottom:1px solid #eee"><b>${esc(r.c.rs || '')}</b><br>${esc(r.to || '')}</td><td style="padding:6px;border-bottom:1px solid #eee">${esc(tname(r.j.tech_id))}</td><td style="padding:6px;border-bottom:1px solid #eee">${r.ok ? 'Prévenu' : 'Échec : ' + esc(r.error)}</td></tr>`).join('')
               const nOk = done.filter((r) => r.ok).length
               const html = `<!doctype html><html><body style="margin:0;background:#f4f4f2;font-family:Arial,sans-serif;color:#111"><div style="max-width:720px;margin:0 auto;padding:16px"><div style="background:#111;color:#fff;padding:12px 18px;border-radius:8px 8px 0 0;font-weight:bold">${esc(CO.name)}</div><div style="background:#fff;border:1px solid #ddd;border-top:0;padding:18px;border-radius:0 0 8px 8px"><h1 style="font-size:19px;margin:0 0 6px">Programme envoyé aux clients</h1><p style="margin:0 0 14px;color:#555">${nOk} client${nOk > 1 ? 's' : ''} prévenu${nOk > 1 ? 's' : ''} par mail.</p><table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#eee"><th style="text-align:left;padding:6px">Date</th><th style="text-align:left;padding:6px">Client</th><th style="text-align:left;padding:6px">Technicien</th><th style="text-align:left;padding:6px">Envoi</th></tr>${rowsHtml}</table></div></div></body></html>`
               try { await sendMail(to, `Programme envoyé · ${nOk} client${nOk > 1 ? 's' : ''} prévenu${nOk > 1 ? 's' : ''}`, html, []) } catch { /* le récapitulatif n'empêche pas l'envoi */ }
