@@ -1317,6 +1317,28 @@ body.bside .lside{display:flex;position:fixed;left:16px;top:16px;bottom:16px;z-i
 @media (max-width:420px){.stdl small{display:block;margin:2px 0 0}}
 @media (prefers-reduced-motion:reduce){.stc,.sti,.sdit,.sdrail button{transition:none}.stc:hover,.stc:hover .sti{transform:none}}
 .fpage .fcat{margin:4px 0 2px}.fpage .fcat .fcatn{font-weight:700;opacity:.7;margin-left:4px}.fpage .fcat .b6chip.on .fcatn{color:#aac800;opacity:1}
+.pfpage .b6btn.navy{background:var(--navy);border-color:var(--navy);color:#fff}
+.pflay{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:start}
+.pfside{padding:10px;display:flex;flex-direction:column;gap:2px;position:sticky;top:16px}.pfside .b6over{padding:6px 12px 8px}.pfside hr{border:0;border-top:1px solid var(--l);margin:8px 4px;width:auto}
+.pfside .pfsd{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:52px;height:auto;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.pfside .pfsd:hover{background:var(--l2)}.pfside .pfsd b{display:block;font:600 14px Inter,sans-serif}.pfside .pfsd small{display:block;font:500 12px Inter,sans-serif;color:var(--mute);margin-top:2px}.pfside .pfsd em{font:700 13px Inter,sans-serif;font-style:normal;color:var(--mute)}
+.pfside .pfsd.on{background:var(--navy);color:#fff}.pfside .pfsd.on small{color:#c9d3ea}.pfside .pfsd.on em{color:#c6e23a}
+.pfse{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px}.pfse button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:34px;height:auto;padding:6px 12px 6px 24px;border:0;border-radius:8px;background:none;font:500 13px Inter,sans-serif;color:var(--ink);cursor:pointer;text-align:left}
+.pfse button em{font-style:normal;color:var(--mute)}.pfse button:hover{background:var(--l2)}.pfse button.on{background:light-dark(#eef1f8,#262f48);font-weight:600}.pfse button.q{background:light-dark(#fff8e6,#2b2414);color:light-dark(#7a4b00,#f0c56b);font-weight:600}.pfse button.q em{color:inherit}.pfse button.q.on{outline:2px solid #e0a100}
+.pfmain{display:flex;flex-direction:column;gap:14px;min-width:0}.pfrh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.pfrh h2{margin:2px 0 0;font:800 26px 'Inter Tight',Inter,sans-serif}
+.pfst{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute)}.pfst b{font:800 20px 'Inter Tight',Inter,sans-serif;color:var(--ink);margin-right:4px}.pfst .ko b{color:var(--red)}.pfst .ok b{color:var(--green)}
+.pfbar{height:8px;border-radius:99px;background:var(--l);display:flex;overflow:hidden}.pfbar i{display:block;height:100%}.pfbar .ex{background:#7d88a6}.pfbar .ok{background:var(--yel)}.pfbar .ko{background:#e2685d}
+.pftab{overflow:hidden}.pftb{padding:12px 16px;gap:8px;align-items:center}.pftbl .pfcl{font-weight:600}.pftbl tr.click{cursor:pointer}.pftbl tr.pfm td{background:var(--l2);font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);padding:6px 14px}.pftbl tr.pfbad{background:light-dark(#fffaf9,#241817)}.pfwarn{color:light-dark(#9a5b00,#f0c56b);font-weight:600}.pftbl .chks{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px}
+.pfselb{position:sticky;bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:14px;padding:10px 12px 10px 18px;box-shadow:0 10px 30px rgba(15,27,61,.25)}
+.pfold{overflow-x:auto}
+@media (max-width:900px){.pflay{grid-template-columns:1fr}.pfside{position:static}}
+.pfsoc{margin:0;font-size:14px;color:light-dark(#9b1c13,#ff8a80);display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pfsoc button{min-height:34px;height:34px;font-size:13px}
+.pftbl td,.pftbl th{padding-left:10px;padding-right:10px}.pftbl td[data-l=Date]{white-space:nowrap}.pftbl .chks .chk{white-space:nowrap}
+.pfsoc{justify-content:flex-start;text-align:left}
+@media (max-width:1500px) and (min-width:641px){.pftbl .pftn{display:none}}
+@media (max-width:1380px){.pflay{grid-template-columns:1fr}.pfside{position:static;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.pfside .b6over,.pfse{grid-column:1/-1}.pfside hr{display:none}.pfse{flex-direction:row;flex-wrap:wrap;gap:6px;margin:0}.pfse button{width:auto;gap:8px;padding:6px 12px;border:1px solid var(--chipb);border-radius:999px}.pfside .pfsd{border:1px solid var(--l)}.pfside .pfsd.on{border-color:var(--navy)}.pftbl .pftn{display:inline}}
+@media (max-width:1100px) and (min-width:641px){.pftbl .pftn{display:none}}
+@media (max-width:640px){.pftbl [data-l=Date],.pftbl [data-l=Entrepôt],.pftbl [data-l=Technicien],.pftbl [data-l=Contrôle],.pftbl [data-l="Dossier BE"],.pftbl [data-l=Type]{display:none}.pfside{grid-template-columns:1fr 1fr}.pftb .b6sub{display:none}.pftbl td,.pftbl th{padding-left:8px;padding-right:8px}}
 </style>
 </head>
 <body>
@@ -1334,8 +1356,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612191720"></script>
-<script src="supabase.js?v=202612191720"></script>
-<script src="app.js?v=202612191720"></script>
+<script src="config.js?v=202612191800"></script>
+<script src="supabase.js?v=202612191800"></script>
+<script src="app.js?v=202612191800"></script>
 </body>
 </html>

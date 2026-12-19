@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.3100';
+const APPV='20261219.3200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2152,18 +2152,38 @@ function vPfs(){
   const all=BN.filter(b=>PFK.includes(b.kind)&&b.status!=='brouillon');
   const inDir=all.filter(b=>b.kind===PFD);
   const list0=inDir.filter(b=>PFD!=='lrms'||!PFE||(PFE==='?'?!pfEnt(b):pfEnt(b)===PFE));const list=list0.filter(b=>!PFC||(PFC==='ok')===bonOk(b)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  const cnt=l=>{const n=l.filter(pfTodo).length;return `${l.length} rapport${l.length>1?'s':''}${n?` · <b>${n} à facturer</b>`:''}`};
-  const dirs=`<div class="pfdirs">${PFDIRS.map(([k,ic,l])=>{const x=all.filter(b=>b.kind===k);const mm=iso(today()).slice(0,7),tm=PFT.filter(t=>(t.date||'').startsWith(mm));return `<button type="button" class="pfdir" data-pfd="${k}" aria-pressed="${PFD===k}"><span class="pfi">${PFD===k?'📂':'📁'}</span><b>${ic} ${l}</b><small>${k==='bl'?`${PFB.length} BL · ce mois : <b>${PFB.filter(l=>(l.date||'').startsWith(mm)).length}</b>`:k==='tickets'?`${PFT.length} ticket${PFT.length>1?'s':''} · ce mois : <b>${eur(tm.reduce((s,t)=>s+num(t.montant),0))}</b>`:cnt(x)}</small></button>`}).join('')}</div>
-   ${PFD==='lrms'?`<div class="pfents"><button type="button" data-pfe="" aria-pressed="${!PFE}">Tous les entrepôts <small>${inDir.length}</small></button>${PFENTS.map(e=>{const x=inDir.filter(b=>pfEnt(b)===e);return `<button type="button" data-pfe="${e}" aria-pressed="${PFE===e}">Métro ${e} <small>${x.length}${x.filter(pfTodo).length?' · '+x.filter(pfTodo).length+' à fact.':''}</small></button>`}).join('')}${(()=>{const x=inDir.filter(b=>!pfEnt(b));return x.length?`<button type="button" data-pfe="?" aria-pressed="${PFE==='?'}" class="pfq">⚠️ Entrepôt à préciser <small>${x.length}</small></button>`:''})()}</div>`:''}`;
-  let lastM='';const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
+  const mm=iso(today()).slice(0,7);
+  const pfS=b=>{const p=PF[b.id];return p&&!p._new?p.status:''};
+  // à chiffrer : pas encore de préfacture validée ; à corriger : contrôle KO ; prêts : préfacture prête ; transmis : exportée
+  const st=l=>({ko:l.filter(b=>!bonOk(b)&&pfTodo(b)).length,todo:l.filter(b=>bonOk(b)&&pfTodo(b)&&pfS(b)!=='prete').length,ok:l.filter(b=>pfS(b)==='prete').length,exp:l.filter(b=>pfS(b)==='exportee').length});
+  const dsub=k=>{if(k==='tickets'){const n=PFT.filter(t=>(t.date||'').startsWith(mm)).length;return [n,'ce mois-ci']}
+    if(k==='bl'){const n=PFB.filter(l=>(l.date||'').startsWith(mm)).length;return [n,'scanné'+(n>1?'s':'')+' ce mois']}
+    const x=all.filter(b=>b.kind===k),t=x.filter(pfTodo).length;return [x.length,x.length?(t?t+' à facturer':'tout est transmis'):'aucun rapport']};
+  const fold=(k,l)=>{const [n,sub]=dsub(k);return `<button type="button" class="pfsd${PFD===k?' on':''}" data-pfd="${k}" aria-pressed="${PFD===k}"><span><b>${l}</b><small>${sub}</small></span><em>${n}</em></button>`};
+  const entL=PFD==='lrms'?`<div class="pfse">${[['','Tous les entrepôts',inDir.length],...PFENTS.map(e=>[e,e,inDir.filter(b=>pfEnt(b)===e).length]).filter(x=>x[2]||PFE===x[0])].map(([k,l,n])=>`<button type="button" class="${PFE===k?'on':''}" data-pfe="${esc(k)}" aria-pressed="${PFE===k}"><span>${esc(l)}</span><em>${n}</em></button>`).join('')}${(()=>{const x=inDir.filter(b=>!pfEnt(b));return x.length?`<button type="button" class="q${PFE==='?'?' on':''}" data-pfe="?" aria-pressed="${PFE==='?'}"><span>Entrepôt à préciser</span><em>${x.length}</em></button>`:''})()}</div>`:'';
+  const name=Object.fromEntries(PFDIRS.map(([k,,l])=>[k,l]));
+  const side=`<nav class="b6card pfside" aria-label="Dossiers"><span class="b6over">Dossiers · ${monF.format(today())}</span>
+   ${fold('lrms','LRMS')}${entL}<hr>${fold('metro','SAV Métro')}${fold('lucky','SAV Lucky')}${fold('be',"Bureau d'études")}<hr>${fold('tickets','Tickets')}${fold('bl','BL')}</nav>`;
   const soc=SOC();
-  return `<div class="head"><div><h1>Préfacturation</h1><p>Chaque rapport envoyé est rangé tout seul dans son dossier, par date. Touchez un rapport pour vérifier et compléter les prix, puis exportez.</p></div>
-  <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
-  ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
-  ${dirs}
-  ${PFD==='bl'?vPfBL():PFD==='tickets'?pfBE()+vPfTickets():`${pfCtrl(list0)}<div class="scroll"><table class="tbl stack"><thead><tr><th><span class="sr-only">Choisir</span></th><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':PFD==='be'?'Dossier BE':'Type'}</th><th>Client</th><th>Technicien</th><th>Contrôle</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
-  ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="9">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click${bonOk(b)?'':' pfbad'}" data-pf="${b.id}"><td data-l="Choisir"><input type="checkbox" data-pfsel="${b.id}" ${PFSEL.has(b.id)?'checked':''} ${bonOk(b)?'':'disabled'} aria-label="Choisir le rapport ${nb(b.num)}"></td><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':PFD==='be'?'Dossier BE':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):PFD==='be'?(String(b.be.dossier||'').trim()?esc(b.be.dossier):'<span class="mailko">N° BE à mettre</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Contrôle"><span class="chks">${chkHtml(b)}</span></td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="9" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
-  </tbody></table></div>`}`;
+  const right=`<button type="button" class="b6btn" data-act="pfcsvall">${ic('down')} Export CSV</button><button type="button" class="b6btn navy" data-pfexp="1">${ic('down')} Export comptable du mois</button>`;
+  let body;
+  if(PFD==='bl'||PFD==='tickets')body=`<div class="pfrh"><div><span class="b6over">${name[PFD]}</span><h2>${PFD==='bl'?'BL scannés':'Tickets de dépenses'}</h2></div></div><div class="b6card b6pad pfold">${PFD==='bl'?vPfBL():pfBE()+vPfTickets()}</div>`;
+  else{const S=st(list0),tot=list0.length||1;let lastM='';const MF=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'});
+    const pill=b=>{const k=pfS(b);return `<span class="b6pill ${({brouillon:'b6-warn',prete:'b6-ok',exportee:'b6-env'})[k]||'b6-gray'}">${k?PFST[k]||k:'À préparer'}</span>`};
+    const col=PFD==='lrms'&&!PFE?'Entrepôt':PFD==='be'?'Dossier BE':PFD==='lrms'?'':'Type';
+    const rows=list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="${col?9:8}">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p=pfS(b)?PF[b.id]:null;const t=p?pfTot(p.data):null;
+      return `${mh}<tr class="click${bonOk(b)?'':' pfbad'}" data-pf="${b.id}"><td data-l="Choisir"><input type="checkbox" data-pfsel="${b.id}" ${PFSEL.has(b.id)?'checked':''} ${bonOk(b)?'':'disabled'} aria-label="Choisir le rapport ${nb(b.num)}"></td><td data-l="Bon"><b>N° ${nb(b.num)}</b></td><td data-l="Date">${b.date?b.date.slice(8,10)+'/'+b.date.slice(5,7):'—'}</td>${col?`<td data-l="${col}">${PFD==='lrms'?(pfEnt(b)?esc(pfEnt(b)):'<span class="pfwarn">à préciser</span>'):PFD==='be'?(String(b.be.dossier||'').trim()?esc(b.be.dossier):'<span class="pfwarn">N° BE à mettre</span>'):esc(b.type||kname(b.kind))}</td>`:''}<td data-l="Client"><b class="pfcl">${esc(b.cli.rs)}</b></td><td data-l="Technicien"><span class="b6r" title="${esc(tname(b.tech_id)||'')}">${b.tech_id?b6av(b.tech_id,'s'):''}<span class="pftn">${esc(tname(b.tech_id)||'—')}</span></span></td><td data-l="Contrôle"><span class="chks">${chkHtml(b)}</span></td><td data-l="Préfacture">${pill(b)}</td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||`<tr><td colspan="9" class="b6mut">Aucun rapport dans ce dossier pour l'instant.</td></tr>`;
+    const ttl=PFD==='lrms'?(PFE==='?'?'Entrepôt à préciser':PFE?'Métro '+esc(PFE):'Tous les entrepôts'):'';
+    body=`<div class="pfrh"><div><span class="b6over">${name[PFD]}${ttl?' · '+ttl:''}</span><h2>${list0.length} rapport${list0.length>1?'s':''}</h2></div>
+      <div class="pfst"><span><b data-kv="pftodo">${S.todo}</b> à chiffrer</span><span class="ko"><b data-kv="pfko">${S.ko}</b> à corriger</span><span class="ok"><b data-kv="pfok">${S.ok}</b> prêt${S.ok>1?'s':''}</span><span class="ex"><b>${S.exp}</b> transmis</span></div></div>
+     <div class="pfbar" role="img" aria-label="${S.ok+S.exp} sur ${list0.length} prêts ou transmis"><i style="width:${((S.exp)/tot*100).toFixed(1)}%" class="ex"></i><i style="width:${(S.ok/tot*100).toFixed(1)}%" class="ok"></i><i style="width:${(S.ko/tot*100).toFixed(1)}%" class="ko"></i></div>
+     <div class="b6card pftab"><div class="b6row b6wrap pftb" role="group" aria-label="Filtrer">${[['','Tous',list0.length],['ok','Contrôle OK',list0.filter(bonOk).length],['ko','À corriger',list0.filter(b=>!bonOk(b)).length]].map(([k,l,n])=>`<button type="button" class="b6chip${PFC===k?' on':''}" data-pfc="${k}" aria-pressed="${PFC===k}">${l} <small>${n}</small></button>`).join('')}<span class="b6sub">Cochez les rapports « Contrôle OK » pour les valider en une fois.</span></div>
+     <div class="b6scroll"><table class="b6tbl pftbl"><thead><tr><th><span class="sr-only">Choisir</span></th><th>Bon</th><th data-l="Date">Date</th>${col?`<th data-l="${col}">${col}</th>`:''}<th>Client</th><th data-l="Technicien">Technicien</th><th data-l="Contrôle">Contrôle</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+     ${PFSEL.size?`<div class="pfselb" role="status"><span><b>${PFSEL.size} rapport${PFSEL.size>1?'s':''} coché${PFSEL.size>1?'s':''}</b></span><span class="b6row"><button type="button" class="b6btn ghost" data-pfclr="1">Décocher</button><button type="button" class="b6btn lime" data-pflot="1">Marquer ${PFSEL.size>1?'les '+PFSEL.size+' préfactures prêtes':'la préfacture prête'}</button></span></div>`:''}`}
+  return `<div class="b6 pfpage">${b6head('Comptabilité','Préfacturation au bon',right)}
+  <p class="b6sub" style="margin:-6px 0 14px">Chaque rapport envoyé se range tout seul dans son dossier. Ouvrez un rapport pour vérifier les prix, puis exportez.</p>
+  ${soc.siret?'':'<p class="b6card b6pad pfsoc">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
+  <div class="pflay">${side}<div class="pfmain">${body}</div></div></div>`;
 }
 function pfDoc(b){if(!PF[b.id])PF[b.id]={bon_id:b.id,data:pfNew(b),status:'brouillon',_new:true};return PF[b.id].data}
 function vPf(){
