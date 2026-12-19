@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1510';
+const APPV='20261219.1520';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -3242,7 +3242,9 @@ function vSemaine(){
   const head=D.map(s=>`<div class="wh${s===iso(today())?' tod':''}">${cap(wdF.format(parse(s)))} ${parse(s).getDate()}</div>`).join('');
   const body=rows.map(([tid,n])=>{const nj=JB.filter(j=>(j.tech_id||'')===tid&&D.some(s=>onDay(j,s))).length;if(!tid&&!nj)return '';const pct=Math.min(100,Math.round(nj/20*100));
     return `<div class="wn">${tid?`<b><i style="background:${tcol(tid)}"></i>${esc(n)}</b><span class="wload"><i class="${pct>=90?'full':pct<50?'low':''}" style="width:${pct}%"></i></span><small>${nj} intervention${nj>1?'s':''}</small>`:`<b>${esc(n)}</b>`}</div>${D.map(s=>`<div class="wc" data-wdrop="${tid}|${s}">${cell(tid,s)}</div>`).join('')}`}).join('');
-  if(miss.size)setTimeout(async()=>{let n=0;for(const c of miss){if(!c||n++>12)break;await geocode(addrOf(c))}if(V==='semaine'&&$('ov').hidden)render()},50);
+  // adresses manquantes : cherchées une seule fois par session, et on ne redessine que si on a trouvé quelque chose (sinon boucle sans fin)
+  const todo=[...miss].filter(c=>c&&addrOf(c)&&!WGEO.has(fold(addrOf(c)))).slice(0,12);
+  if(todo.length){todo.forEach(c=>WGEO.add(fold(addrOf(c))));setTimeout(async()=>{let got=false;for(const c of todo){if(await geocode(addrOf(c)).catch(()=>null))got=true}if(got&&V==='semaine'&&$('ov').hidden)render()},50)}
   return `<div class="head"><div><h1>Planning de la semaine</h1><p>Semaine du ${fd(D[0])} · glissez une intervention ou un RDV dans une case pour la placer</p></div>
    <div class="row"><button type="button" data-wk="-7" aria-label="Semaine précédente">←</button><button type="button" data-wk="0">Cette semaine</button><button type="button" data-wk="7" aria-label="Semaine suivante">→</button><button type="button" class="btn-k" data-wsug="1">${ic('zap')} Proposer un planning</button></div></div>
   <div class="wsplit"><aside class="wrdv"><h3>À planifier <small>${RDV.length}</small></h3><p class="note" style="margin-top:0">Les demandes sans jour fixé. Glissez-les sur un technicien et un jour.</p>
@@ -3252,6 +3254,7 @@ function vSemaine(){
    <p class="note">En rouge : deux interventions à moins d'une heure d'écart pour le même technicien. Le temps de route est estimé à vol d'oiseau. Une intervention avec un rapport commencé ne se déplace pas.</p>`;
 }
 let WDRAG=null;
+const WGEO=new Set();
 document.addEventListener('dragstart',e=>{const el=e.target.closest&&e.target.closest('[data-wjob],[data-wrdv]');if(!el||V!=='semaine')return;WDRAG={job:el.dataset.wjob,rdv:el.dataset.wrdv};el.classList.add('lift');try{e.dataTransfer.setData('text/plain','x');e.dataTransfer.effectAllowed='move'}catch(x){}});
 document.addEventListener('dragend',e=>{document.querySelectorAll('.lift,.wdon').forEach(x=>x.classList.remove('lift','wdon'))});
 document.addEventListener('dragover',e=>{if(!WDRAG)return;const c=e.target.closest&&e.target.closest('[data-wdrop]');document.querySelectorAll('.wdon').forEach(x=>x!==c&&x.classList.remove('wdon'));if(c){e.preventDefault();c.classList.add('wdon')}});
