@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2400';
+const APPV='20261219.2500';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2026,6 +2026,7 @@ function vPfBL(){
 const PFENTS=['Colmar','Mulhouse','Strasbourg','Belfort','Chalon','Dijon','Bourg-en-Bresse'];
 let PFD='lrms',PFE='';
 function pfEnt(b){const j=b.job_id&&JB.find(x=>x.id===b.job_id);const c=client(b.client_id);
+  if(b.cli&&b.cli.entFix&&PFENTS.includes(b.cli.entFix))return b.cli.entFix;// choisi à la main par le bureau
   const h=fold([b.liv&&b.liv.metroDe,b.cli&&b.cli.entrepot,j&&j.entrepot,c&&c.entrepot].filter(Boolean).join(' | '));
   const e=PFENTS.find(e=>h.includes(fold(e.split('-')[0])));if(e)return e;
   // sinon d'après le secteur (code postal) ; 68 : Mulhouse ou Colmar selon la ville, sinon à choisir
@@ -2229,12 +2230,12 @@ function facRanger(periode){const done=new Set(Object.values(FAC).filter(f=>f.pe
   return facDossiers('lrms',periode).filter(bs=>!pfEnt(bs[bs.length-1])&&!bs.some(b=>done.has(b.id)))}
 // ranger des livraisons dans un entrepôt : le rapport prend l'entrepôt, et elles sortent de la facture « entrepôt non trouvé »
 function facMove(ids,e){const k=new Set(ids);const L=ids.map(id=>BN.find(b=>b.id===id)).filter(Boolean);
-  L.forEach(b=>b.cli.entrepot='Métro '+e);(async()=>{for(const b of L){try{await saveBon(b)}catch(er){toast(errMsg(er))}}})();
+  L.forEach(b=>{b.cli.entrepot='Métro '+e;b.cli.entFix=e});(async()=>{for(const b of L){try{await saveBon(b)}catch(er){toast(errMsg(er))}}})();
   const c=L[0]&&client(L[0].client_id);if(c&&!String(c.entrepot||'').trim()){c.entrepot='Métro '+e;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)))}
   let gone=false;
-  Object.entries(FAC).forEach(([key,f])=>{if(f.kind!=='lrms'||facEnt(f.groupe)!=='autre'||f.status!=='brouillon')return;const D=f.data;const n=D.sections.length;
+  Object.entries(FAC).forEach(([key,f])=>{if(f.kind!=='lrms'||facEnt(f.groupe)===e||f.status==='exportee'||!f.data||!f.data.sections)return;const D=f.data;const n=D.sections.length;
     D.sections=D.sections.filter(x=>!(x.bons||[]).some(id=>k.has(id)));if(D.sections.length===n)return;
-    if(D.sections.length){if(!f._new)facSave(key);return}
+    if(D.sections.length||facEnt(f.groupe)!=='autre'){if(!f._new)facSave(key);if(key===cur&&!D.sections.length)gone=true;return}
     delete FAC[key];delete FACPEND[key];if(key===cur)gone=true;
     if(!f._new)sb.from('factures').delete().eq('kind',f.kind).eq('periode',f.periode).eq('groupe',f.groupe).then(({error})=>{if(error)toast(errMsg(error))})});
   toast('Rangé : Métro '+e);if(gone)return go('facs');render()}
@@ -2302,16 +2303,16 @@ function vFac(){
    <div class="row"><span class="sv" id="sv"></span><select id="facst" aria-label="État">${Object.entries(PFST).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select></div></div>
   ${(()=>{const i=FCH.indexOf(key);if(i<0)return '';const np=facLines(D).filter(l=>!num(l.pu)).length;
     return `<div class="fchbar"><span><b>Facture ${i+1} sur ${FCH.length}</b> · ${np?`<span class="late">${np} ligne${np>1?'s':''} sans prix</span>`:'<span class="ok">tous les prix sont mis</span>'}</span><span class="row"><button type="button" data-facnav="-1" ${i?'':'disabled'}>← Précédente</button><button type="button" data-facnav="0">Arrêter</button><button type="button" class="btn-y" data-facnav="1">${i<FCH.length-1?'✓ Valider et suivante →':'✓ Valider et terminer'}</button></span></div>`})()}
-  ${f.kind==='lrms'&&facEnt(f.groupe)==='autre'&&f.status==='brouillon'?'<p class="mailko">Ces livraisons n\'ont pas d\'entrepôt. Choisissez « Sélectionner l\'entrepôt » sur chacune : elle part toute seule sur la facture de son entrepôt.</p>':''}
+  ${f.kind==='lrms'&&facEnt(f.groupe)==='autre'&&f.status==='brouillon'?'<p class="mailko">Ces livraisons n\'ont pas d\'entrepôt. Sur chacune, choisissez « + Entrepôt… » (à côté de « + Ligne libre ») : elle part toute seule sur la facture de cet entrepôt.</p>':''}
   ${D.manual?'<p class="note">Vous avez retouché cette facture à la main : elle ne se met plus à jour toute seule. <button type="button" class="lnk" data-act="facregen">↺ Recalculer depuis les rapports</button></p>':f.status==='brouillon'?'<p class="note">Facture automatique : elle se complète à chaque nouveau rapport du mois. Dès que vous modifiez une ligne, elle reste comme vous l\'avez laissée.</p>':''}
   ${miss.length?`<p class="mailko">À compléter avant l'export : ${esc(miss.join(', '))}.</p>`:''}
   <div class="sheetf"><div class="side">FACTURE</div><div class="sec"><div class="grid">${I('N° de facture','numero')}${I('Date de facture','date',{type:'date'})}${I("Date d'échéance",'echeance',{type:'date'})}</div>
    <label class="f" style="margin-top:8px">Titre<input data-fch="titre" value="${esc(D.titre)}"></label></div></div>
   <div class="sheetf"><div class="side">CLIENT</div><div class="sec"><p class="note" style="margin:0 0 6px">Adresse de facturation (retenue pour les mois suivants).</p><div class="grid">${I('Raison sociale','buyer.rs')}${I('Adresse','buyer.adresse')}${I('Code postal','buyer.cp',{im:'numeric'})}${I('Ville','buyer.ville')}${I('SIRET','buyer.siret',{im:'numeric'})}${I('N° de TVA','buyer.tva')}${I('Email','buyer.email',{type:'email'})}</div></div></div>
   <div class="sheetf"><div class="side">LIGNES</div><div class="sec"><div class="scroll"><table class="pft fact"><thead><tr><th>Libellé</th><th>Quantité</th><th>Unité</th><th>P.U HT</th><th>TVA %</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
-   ${D.sections.map((s,i)=>`<tr class="fsec"><td colspan="6"><div class="fsh"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier">${(s.bons||[]).map(id=>{const b=bon(id);return b?`<button type="button" class="fsr" data-fcbon="${id}" title="Ouvrir le rapport du technicien">Voir le rapport${s.bons.length>1?' du '+fd(b.date):''}</button>`:''}).join('')}${f.kind==='lrms'&&facEnt(f.groupe)==='autre'&&f.status==='brouillon'&&(s.bons||[]).length?`<select class="fqs fsent" data-fsent="${esc(s.bons.join(','))}" aria-label="Sélectionner l'entrepôt"><option value="">Sélectionner l'entrepôt</option>${PFENTS.map(e=>`<option value="${esc(e)}">Métro ${esc(e)}</option>`).join('')}</select>`:''}</div></td><td><button type="button" class="sclr" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></td></tr>
+   ${D.sections.map((s,i)=>`<tr class="fsec"><td colspan="6"><div class="fsh"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier">${(s.bons||[]).map(id=>{const b=bon(id);return b?`<button type="button" class="fsr" data-fcbon="${id}" title="Ouvrir le rapport du technicien">Voir le rapport${s.bons.length>1?' du '+fd(b.date):''}</button>`:''}).join('')}</div></td><td><button type="button" class="sclr" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></td></tr>
     ${s.lines.map((l,j)=>`<tr><td><input data-fcl="${i}.${j}.des" value="${esc(l.des)}" aria-label="Libellé"></td><td><input data-fcl="${i}.${j}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-fcl="${i}.${j}.unit" aria-label="Unité">${UNITS.map(([u,lb])=>`<option value="${u}" ${u===l.unit?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-fcl="${i}.${j}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n" aria-label="Prix unitaire HT"></td><td><input data-fcl="${i}.${j}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-fclt="${i}.${j}">${eur(r2(num(l.q)*num(l.pu)))}</td><td><button type="button" class="sclr" data-fcdel="${i}.${j}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
-    <tr><td colspan="7"><div class="row fadd"><button type="button" data-fcadd="${i}">+ Ligne libre</button><button type="button" data-fccat="${i}">+ Depuis le catalogue</button>${[[FLU(),'Gaz, azote, recharge…',"Ajouter un fluide ou de l'azote"],[FORF(),'Forfaits (camion, véhicule, technicien…)','Ajouter un forfait']].map(([L,t,al])=>L.length?`<select class="fqs" data-fcq="${i}" aria-label="${al}"><option value="">${t}</option>${L.map(c=>`<option value="${esc(c.code)}">${esc(c.designation)}${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?' – '+eur(PRIX[c.code].prix_ht):''}</option>`).join('')}</select>`:'').join('')}</div></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
+    <tr><td colspan="7"><div class="row fadd"><button type="button" data-fcadd="${i}">+ Ligne libre</button><button type="button" data-fccat="${i}">+ Depuis le catalogue</button>${f.kind==='lrms'&&f.status!=='exportee'&&(s.bons||[]).length?`<select class="fqs fsent" data-fsent="${esc(s.bons.join(','))}" aria-label="Envoyer cette livraison sur la facture d'un entrepôt"><option value="">${facEnt(f.groupe)==='autre'?'+ Entrepôt…':'+ Changer d\'entrepôt…'}</option>${PFENTS.filter(e=>e!==facEnt(f.groupe)).map(e=>`<option value="${esc(e)}">Métro ${esc(e)}</option>`).join('')}</select>`:''}${[[FLU(),'Gaz, azote, recharge…',"Ajouter un fluide ou de l'azote"],[FORF(),'Forfaits (camion, véhicule, technicien…)','Ajouter un forfait']].map(([L,t,al])=>L.length?`<select class="fqs" data-fcq="${i}" aria-label="${al}"><option value="">${t}</option>${L.map(c=>`<option value="${esc(c.code)}">${esc(c.designation)}${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?' – '+eur(PRIX[c.code].prix_ht):''}</option>`).join('')}</select>`:'').join('')}</div></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
    </tbody></table></div>
    <div class="tot" id="factot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention (facultatif)<textarea data-fch="note" rows="2">${esc(D.note)}</textarea></label></div></div>
