@@ -3,13 +3,37 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261216.1000';
+const APPV='20261219.1000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 /* ========= Outils ========= */
 const $=id=>document.getElementById(id);
+
+/* ========= Icônes (traits fins) : remplacent les emojis partout dans l'application ========= */
+const IC={camera:'<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',nav:'<path d="M3 11 21 3l-8 18-2-8z"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',fiche:'<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 16.5c.8-1.6 2.2-2.5 4-2.5s3.2.9 4 2.5"/>',pen:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',clip:'<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15 7"/>',alert:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',down:'<path d="M12 4v12M6 11l6 6 6-6M4 20h16"/>',up:'<path d="M12 20V8M6 13l6-6 6 6M4 4h16"/>',bell:'<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',build:'<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8.5 20 20M8.5 15.5 20 4"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',off:'<path d="M3 3l18 18M8 6h8a2 2 0 0 1 2 2v8M6 8v10a2 2 0 0 0 2 2h8"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 1 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',euro:'<path d="M18 6a7 7 0 1 0 0 12M4 10h10M4 14h10"/>',send:'<path d="M12 16V4M7 9l5-5 5 5M4 14v6h16v-6"/>',receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',print:'<path d="M7 9V3h10v6M7 17H4v-8h16v8h-3"/><rect x="7" y="14" width="10" height="7"/>',zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',file:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',users:'<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.8-3.5 3.5-5.5 7-5.5s6.2 2 7 5.5M16 14.5c3 0 5 1.8 5.6 4.5"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',ok:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',truck:'<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',folder:'<path d="M3 6h6l2 2h10v11H3z"/>',fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8l3 3v6a2 2 0 0 0 4 0V9l-3-3"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',home:'<path d="M3 11 12 4l9 7M5 10v10h14V10"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+const ic=(n,c='')=>IC[n]?`<svg class="ic${c?' '+c:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`:'';
+const EMI={'📷':'camera','📞':'phone','☎':'phone','💬':'msg','🚗':'nav','🧭':'compass','📋':'hist','ℹ':'fiche','✍':'pen','📎':'clip','⚠':'alert','⬇':'down','⬆':'up','🔔':'bell','🏗':'build','🖼':'image','🗺':'map','🔎':'search','🔑':'key','✂':'cut','📧':'mail','✉':'mail','📴':'off','🔢':'list','📅':'cal','📌':'pin','📍':'pin','⛔':'ban','🎤':'mic','💶':'euro','📤':'send','🧾':'receipt','🖨':'print','⚡':'zap','⚙':'gear','📄':'file','👥':'users','✅':'ok','🚚':'truck','🛠':'tool','🔧':'tool','📦':'box','📂':'folder','📁':'folder','⛽':'fuel','🏠':'home','⏳':'clock','⏰':'clock','⏱':'clock'};
+const EMRE=/(?![©®™])\p{Extended_Pictographic}\uFE0F?\u20E3? ?/gu;
+const unEmoji=s=>String(s).replace(EMRE,'').replace(/\uFE0F/g,'');
+function deEmoji(root){
+  const one=t=>{const v=t.nodeValue;if(!v||!/\p{Extended_Pictographic}/u.test(v))return;const p=t.parentNode;if(!p||p.nodeType!==1)return;
+    if(p.closest('script,style,textarea,svg,[contenteditable],[data-keep-emoji]'))return;
+    if(p.closest('option,optgroup,title')){if(EMRE.test(v)){EMRE.lastIndex=0;t.nodeValue=unEmoji(v)}EMRE.lastIndex=0;return}
+    EMRE.lastIndex=0;if(!EMRE.test(v)){EMRE.lastIndex=0;return}EMRE.lastIndex=0;
+    const tpl=document.createElement('template');
+    tpl.innerHTML=v.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]).replace(EMRE,m=>{const k=m.replace(/[\uFE0F\u20E3 ]/g,'');return ic(EMI[k])||''}).replace(/\uFE0F/g,'');
+    p.replaceChild(tpl.content,t)};
+  if(root.nodeType===3)return one(root);
+  if(root.nodeType!==1)return;
+  if(root.closest&&root.closest('svg'))return;
+  const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);const L=[];while(w.nextNode())L.push(w.currentNode);L.forEach(one);
+  const strip=e=>['title','aria-label','placeholder','alt'].forEach(a=>{const v=e.getAttribute&&e.getAttribute(a);if(v&&/\p{Extended_Pictographic}/u.test(v)){const n=unEmoji(v).trim();if(n!==v)e.setAttribute(a,n)}});
+  strip(root);root.querySelectorAll('[title],[aria-label],[placeholder],[alt]').forEach(strip);
+}
+if(typeof MutationObserver!=='undefined')document.addEventListener('DOMContentLoaded',()=>{deEmoji(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')deEmoji(m.target);else m.addedNodes.forEach(n=>deEmoji(n))}}).observe(document.body,{childList:true,subtree:true,characterData:true})});
+if(document.readyState!=='loading'&&document.body){deEmoji(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')deEmoji(m.target);else m.addedNodes.forEach(n=>deEmoji(n))}}).observe(document.body,{childList:true,subtree:true,characterData:true})}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -249,8 +273,9 @@ function chrome(){
   const v=isB()?gOf(V):vBase(V);
   const list=isB()?Object.keys(GRP).map(g=>[GRP[g][0],GLAB[g],g]):VIEWS.map(([k,l])=>[k,l,k]);
   const btns=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${l}</button>`).join('');
+  const NAVI={equipe:'users',prog:'cal',agenda:'cal',bons:'file',clients:'fiche',argent:'euro',compta:'euro',frais:'receipt',bl:'box',heures:'clock'};
   $('nav').innerHTML=btns;
-  $('bot').innerHTML=btns;
+  $('bot').innerHTML=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${ic(NAVI[g]||NAVI[k]||'file')}<span>${l}</span></button>`).join('');
   $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span><button type="button" class="gear" data-go="reglages" aria-label="${isB()?'Réglages':'Mon compte'}" title="${isB()?'Réglages':'Mon compte'}">⚙</button><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
@@ -408,7 +433,7 @@ function jobCard(j){
   ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
   ${(j.equipe||[]).length>1?`<p class="jteam">👥 En équipe avec <b>${esc(j.equipe.filter(id=>id!==j.tech_id).map(tname).join(', '))}</b>${isB()?'':' · un seul rapport suffit pour l\'équipe'}</p>`:''}
   ${pjList(j)}
-  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>${isB()?`<button type="button" data-jmsg="${j.id}">💬 Message</button>`:`<a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`}`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche</button></div>`:''}
+  ${j.client_id&&client(j.client_id)?`<div class="jact">${c.tel?`<a class="btnl" href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}">📞 Appeler</a>${isB()?`<button type="button" data-jmsg="${j.id}">💬 Message</button>`:`<a class="btnl" href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}">💬 SMS</a>`}`:''}${c.adresse||c.ville?`<button type="button" data-route="${j.id}">🚗 Waze</button>`:''}<button type="button" data-hist="${j.client_id}">📋 Historique</button><button type="button" data-cli="${j.client_id}">ℹ️ Fiche client</button></div>`:''}
   ${st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">✍️ Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`:`<button type="button" class="jmain" data-job="${j.id}">Ouvrir le rapport</button>`}
   ${isB()?`<div class="row" style="margin-top:6px"><button type="button" data-ejob="${j.id}" style="flex:1">Modifier</button></div>`:''}</div>${isB()?`<button type="button" class="jplus" data-jplus="${j.id}" title="Ajouter une intervention juste après, même jour, même technicien">＋ Ajouter un client après</button>`:''}`;
 }
