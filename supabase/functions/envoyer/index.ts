@@ -683,6 +683,7 @@ export default {
           if (uc) add(`Compteur_${tech}_${t.date}.${ext(cptPath)}`, uc)
           const fuel = (t.category || 'Carburant') === 'Carburant'
           // montant pas tapé : lu automatiquement sur la photo, puis enregistré sur le ticket
+          let lu: Record<string, unknown> | null = null
           if (!num(t.montant) && u) {
             const L = await lireTicket(u, fuel)
             if (L) {
@@ -690,7 +691,7 @@ export default {
               if (fuel && L.litres && !num(t.litres)) up.litres = L.litres
               if (L.station && !String(t.station || '').trim()) up.station = L.station
               const { error: ue } = await ctx.supabaseAdmin.from('tickets').update(up).eq('id', t.id)
-              if (!ue) Object.assign(t, up)
+              if (!ue) { Object.assign(t, up); lu = up }
             }
           }
           // le technicien ne tape plus le montant : il se lit sur la photo du ticket
@@ -711,7 +712,7 @@ export default {
           const id = await sendMail(to, `Dépense · ${tech}${num(t.montant) ? ' · ' + mt : ''} · ${t.category || 'Carburant'} · ${fd(t.date)}`, html, files, '', [], true)
           const at = new Date().toISOString()
           await ctx.supabaseAdmin.from('tickets').update({ mailed_at: at }).eq('id', t.id)
-          return json({ ok: true, id, to, mailed_at: at })
+          return json({ ok: true, id, to, mailed_at: at, lu })
         }
         if (body.bl_id) {
           // BL (bon de livraison) scanné par un technicien : part seul à l'exploitation, avec ses pages

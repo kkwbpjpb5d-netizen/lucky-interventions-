@@ -782,3 +782,40 @@ alter table public.tickets drop constraint if exists tickets_category_check;
 alter table public.tickets add constraint tickets_category_check
   check (category in ('Carburant', 'Pièces / matériel', 'Péage / parking', 'Repas', 'Outillage', 'Achat BE', 'Autre'));
 alter table public.tickets add column if not exists be text not null default '' check (char_length(be) <= 60);
+
+-- ========= « J'arrive » enregistré (heure d'arrivée prévue) et messages bureau ↔ technicien =========
+alter table public.jobs add column if not exists eta timestamptz;
+create or replace function public.jarrive(p_job uuid, p_min int)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_min is null or p_min < 0 or p_min > 600 then raise exception 'temps de route invalide'; end if;
+  update public.jobs set sms_at = now(), eta = now() + make_interval(mins => p_min)
+   where id = p_job and (tech_id = (select auth.uid()) or (select private.is_bureau()));
+end $$;
+revoke all on function public.jarrive(uuid, int) from public, anon;
+grant execute on function public.jarrive(uuid, int) to authenticated;
+
+create table if not exists public.job_notes (
+  id uuid primary key default gen_random_uuid(),
+  job_id uuid not null references public.jobs (id) on delete cascade,
+  author_id uuid references public.profiles (id) on delete set null default auth.uid(),
+  text text not null check (char_length(text) between 1 and 2000),
+  piece boolean not null default false,
+  fait boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists job_notes_job_idx on public.job_notes (job_id, created_at);
+alter table public.job_notes enable row level security;
+grant select, insert, update, delete on public.job_notes to authenticated;
+drop policy if exists "job_notes_select" on public.job_notes;
+create policy "job_notes_select" on public.job_notes for select to authenticated
+  using ((select private.is_bureau()) or exists (select 1 from public.jobs j where j.id = job_id and j.tech_id = (select auth.uid())));
+drop policy if exists "job_notes_insert" on public.job_notes;
+create policy "job_notes_insert" on public.job_notes for insert to authenticated
+  with check (author_id = (select auth.uid()) and ((select private.is_bureau()) or exists (select 1 from public.jobs j where j.id = job_id and j.tech_id = (select auth.uid()))));
+drop policy if exists "job_notes_update" on public.job_notes;
+create policy "job_notes_update" on public.job_notes for update to authenticated
+  using ((select private.is_bureau())) with check ((select private.is_bureau()));
+drop policy if exists "job_notes_delete" on public.job_notes;
+create policy "job_notes_delete" on public.job_notes for delete to authenticated
+  using ((select private.is_bureau()) or author_id = (select auth.uid()));
