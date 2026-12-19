@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1700';
+const APPV='20261219.1800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -946,8 +946,8 @@ function vBon(){
   const T=techs();const lk=locked(b);
   const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa');
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
-  const H=`${isB()?`<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
-  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>`:''}
+  const H=`<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
+  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
@@ -2825,7 +2825,6 @@ document.addEventListener('click',e=>{
   if(d.day){day=d.day;return render()}
   if(d.tbf){TBF=d.tbf;return render()}
   if(d.tcf){TCF=d.tcf;return render()}
-  if(d.tview){try{localStorage.setItem('tview',d.tview)}catch(e){}return render()}
   if(d.tgo){const el=document.querySelector(d.tgo);if(el){el.scrollIntoView({block:'center',behavior:RM()?'auto':'smooth'});if(el.matches('input:not([type=file]),textarea')&&!el.disabled)setTimeout(()=>el.focus({preventScroll:true}),RM()?0:400)}return}
   if(d.taz){const g=document.getElementById('tcg-'+d.taz);if(g)g.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});return}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
@@ -3462,26 +3461,11 @@ const TSEC={CLIENT:['user','tsi-b','Client'],'MATÉRIEL':['tool','tsi-o','Matér
 const tSH=k=>{const s=TSEC[k]||['file','tsi-g',k];return `<div class="tsh"><span class="tsi ${s[1]}">${ic(s[0])}</span><b>${s[2]}</b></div>`};
 const tLab=x=>x.replace(/\s*:\s*$/,'').replace(/[A-ZÀ-Ý]{3,}/g,w=>w.toLowerCase()).replace(/^\S/,c=>c.toUpperCase());
 function tBon(b,H,lk){
-  const k=b.kind,fact=k==='metro'||k==='lucky',cards=(()=>{try{return localStorage.getItem('tview')==='cartes'}catch(e){return false}})();
-  let h=H.replace(/<div class="row" style="justify-content:space-between;margin-top:10px"><span><\/span>(?:<button type="button" class="btn-y" data-act="send">[^<]*<\/button>)?<\/div>\s*$/,'');
-  if(cards){h=h.replace(/<div class="pside">((?:<b>[^<]<\/b>)+)<\/div>/g,(m,x)=>tSH(x.replace(/<\/?b>/g,'')))
-    .replace(/<div class="side">([^<]+)<\/div>/g,(m,x)=>tSH(x))
-    .replace(/(<label class="pl[^"]*"><span>)([^<]*)(<\/span>)/g,(m,a,x,c)=>a+tLab(x)+c)
-    .replace(/<h4>([^<]*)<\/h4>/g,(m,x)=>`<h4>${tLab(x.toLowerCase())}</h4>`)
-    .replace('📷<br>Prendre une photo',ic('camera')+'<span>Photo</span>').replace('🖼️<br>Depuis la galerie',ic('image')+'<span>Galerie</span>')
-    .replace('+ Ajouter un ticket',ic('camera')+'<span>Photographier un ticket</span>')
-    .replace('<div class="pscroll"><table class="ptab"><thead>','<div class="pscroll"><table class="ptab fl"><thead>')
-    .replace('<div class="pscroll"><table class="ptab pay">','<div class="pscroll tpay">'+tSH('PAY')+'<table class="ptab pay">')
-    .replace(/<div class="pnum"><div class="nbox"><b>N° [^<]*<\/b><\/div><\/div>/,'')
-    .replace('<i></i>DEVIS</label>','<i></i>Devis</label>').replace('<i></i>GARANTIE</label>','<i></i>Garantie</label>').replace('<i></i>HORS GARANTIE</label>','<i></i>Hors garantie</label>');
-  if(fact)h=h.replace('<div class="phd">','<div class="phd">'+tSH('INTER')).replace('<div class="pfoot3">','<div class="pfoot3">'+tSH('SIGN'));
-  else h=h.replace(/<div class="pe( ser)?">/,m=>m.replace('class="pe','class="pe tpcard')+tSH(k==='lrms'?'LIV':'PV'));}
-  const st={brouillon:'tp-cours',envoye:'tp-envoye',traite:'tp-traite'}[b.status]||'tp-type';
-  const c=tChk(b);
-  return `<div class="tbon${cards?' tbcards':''}"><div class="trh"><div class="tbhr"><button type="button" class="tbk" data-go="prog" aria-label="Retour">${ic('back')}</button><div class="tbt"><div><b>N° ${nb(b.num)}</b><span class="tpill ${st}">${esc(STATUS[b.status]||'')}</span></div><span class="tsub" id="tbsub">${esc(tSub(b))}</span></div><button type="button" class="tbk" data-act="preview" aria-label="Aperçu du rapport">${ic('eye')}</button></div>
-  <div class="tsteps" id="tsteps">${tSteps(c)}</div><span class="tsub"><span id="tstn">${tStn(c)}</span> · <span class="sv" id="sv">enregistré automatiquement</span></span></div>
-  <div class="tvw" role="group" aria-label="Affichage du rapport"><button type="button" data-tview="papier" aria-pressed="${!cards}">Rapport d'intervention</button><button type="button" data-tview="cartes" aria-pressed="${cards}">Vue cartes</button></div>
-  ${h}${lk?'':`<div class="tcardx tchk" id="tchk">${c.html}</div><div class="tfoot"><button type="button" class="tsend${c.bad?'':' ready'}" id="tsend" data-act="send">${ic('send')}${b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau'}</button></div>`}</div>`;
+  // seulement le bas du rapport (fluide, photos, copies, dépenses) : la feuille reste comme le papier
+  const h=H.replace(/<div class="side">([^<]+)<\/div>/g,(m,x)=>tSH(x))
+    .replace('📷<br>Prendre une photo',ic('camera')+'<span>Prendre une photo</span>').replace('🖼️<br>Depuis la galerie',ic('image')+'<span>Depuis la galerie</span>')
+    .replace('+ Ajouter un ticket',ic('camera')+'<span>Photographier un ticket</span>');
+  return `<div class="tbsec">${h}</div>`;
 }
 const tSub=b=>kname(b.kind)+' · '+((b.cli.rs||'').trim()||'client à choisir');
 function tChecks(b){
