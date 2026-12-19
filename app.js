@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1500';
+const APPV='20261219.1510';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2600,7 +2600,7 @@ function vHeures(){
   ${recap}${bur}${opt}
   <div class="rnav hnav"><button type="button" data-hnav="-7" aria-label="Semaine précédente">←</button><b>Semaine du ${shF.format(R.w)} au ${shF.format(addD(R.w,6))}</b><button type="button" data-hnav="7" aria-label="Semaine suivante">→</button>${days.includes(td)?'':'<button type="button" data-hnav="0">Cette semaine</button>'}<span class="sv" id="sv"></span></div>
   ${isB()?`<div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>`
-   :`<div class="thsum" data-hring>${tRing(wk)}<div class="thk"><div><span>Semaine · ${esc(who)}</span><b data-hwk class="num">${fmtH(wk)}</b></div>${wk>35*60?`<div><span>Heures sup.</span><b class="num tsup">+ ${fmtH(wk-35*60)}</b></div>`:''}<div><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo class="num">${fmtH(mo)}</b></div></div></div>`}
+   :`<div class="thsum" data-hring>${tRing(wk)}<div class="thk"><div><span>Semaine · ${esc(who)}</span><b data-hwk class="num">${fmtH(wk)}</b></div><div><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo class="num">${fmtH(mo)}</b></div></div></div>`}
   ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
   <div class="hdays">${rows}</div>`;
 }
