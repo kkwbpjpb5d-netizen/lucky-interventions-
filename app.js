@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1410';
+const APPV='20261219.1500';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -12,7 +12,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 
 /* ========= Icônes (traits fins) : remplacent les emojis partout dans l'application ========= */
-const IC={camera:'<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',nav:'<path d="M3 11 21 3l-8 18-2-8z"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',fiche:'<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 16.5c.8-1.6 2.2-2.5 4-2.5s3.2.9 4 2.5"/>',pen:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',clip:'<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15 7"/>',alert:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',down:'<path d="M12 4v12M6 11l6 6 6-6M4 20h16"/>',up:'<path d="M12 20V8M6 13l6-6 6 6M4 4h16"/>',bell:'<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',build:'<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8.5 20 20M8.5 15.5 20 4"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',off:'<path d="M3 3l18 18M8 6h8a2 2 0 0 1 2 2v8M6 8v10a2 2 0 0 0 2 2h8"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 1 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',euro:'<path d="M18 6a7 7 0 1 0 0 12M4 10h10M4 14h10"/>',send:'<path d="M12 16V4M7 9l5-5 5 5M4 14v6h16v-6"/>',receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',print:'<path d="M7 9V3h10v6M7 17H4v-8h16v8h-3"/><rect x="7" y="14" width="10" height="7"/>',zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',file:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',users:'<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.8-3.5 3.5-5.5 7-5.5s6.2 2 7 5.5M16 14.5c3 0 5 1.8 5.6 4.5"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',ok:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',truck:'<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',folder:'<path d="M3 6h6l2 2h10v11H3z"/>',fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8l3 3v6a2 2 0 0 0 4 0V9l-3-3"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',home:'<path d="M3 11 12 4l9 7M5 10v10h14V10"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
+const IC={chev:'<path d="m9 6 6 6-6 6"/>',plus:'<path d="M12 5v14M5 12h14"/>',camera:'<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13" r="3.5"/>',phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',nav:'<path d="M3 11 21 3l-8 18-2-8z"/>',hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',fiche:'<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M8 16.5c.8-1.6 2.2-2.5 4-2.5s3.2.9 4 2.5"/>',pen:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',clip:'<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15 7"/>',alert:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',down:'<path d="M12 4v12M6 11l6 6 6-6M4 20h16"/>',up:'<path d="M12 20V8M6 13l6-6 6 6M4 4h16"/>',bell:'<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/>',build:'<path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/>',image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8.5 20 20M8.5 15.5 20 4"/>',mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',off:'<path d="M3 3l18 18M8 6h8a2 2 0 0 1 2 2v8M6 8v10a2 2 0 0 0 2 2h8"/>',list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1"/>',cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',pin:'<path d="M12 21s-7-6-7-11a7 7 0 1 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',ban:'<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',euro:'<path d="M18 6a7 7 0 1 0 0 12M4 10h10M4 14h10"/>',send:'<path d="M12 16V4M7 9l5-5 5 5M4 14v6h16v-6"/>',receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',print:'<path d="M7 9V3h10v6M7 17H4v-8h16v8h-3"/><rect x="7" y="14" width="10" height="7"/>',zap:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',file:'<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',users:'<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.8-3.5 3.5-5.5 7-5.5s6.2 2 7 5.5M16 14.5c3 0 5 1.8 5.6 4.5"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',ok:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',truck:'<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',tool:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/>',box:'<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',folder:'<path d="M3 6h6l2 2h10v11H3z"/>',fuel:'<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8l3 3v6a2 2 0 0 0 4 0V9l-3-3"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',home:'<path d="M3 11 12 4l9 7M5 10v10h14V10"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
 const ic=(n,c='')=>IC[n]?`<svg class="ic${c?' '+c:''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`:'';
 const EMI={'📷':'camera','📞':'phone','☎':'phone','💬':'msg','🚗':'nav','🧭':'compass','📋':'hist','ℹ':'fiche','✍':'pen','📎':'clip','⚠':'alert','⬇':'down','⬆':'up','🔔':'bell','🏗':'build','🖼':'image','🗺':'map','🔎':'search','🔑':'key','✂':'cut','📧':'mail','✉':'mail','📴':'off','🔢':'list','📅':'cal','📌':'pin','📍':'pin','⛔':'ban','🎤':'mic','💶':'euro','📤':'send','🧾':'receipt','🖨':'print','⚡':'zap','⚙':'gear','📄':'file','👥':'users','✅':'ok','🚚':'truck','🛠':'tool','🔧':'tool','📦':'box','📂':'folder','📁':'folder','⛽':'fuel','🏠':'home','⏳':'clock','⏰':'clock','⏱':'clock'};
 const EMRE=/(?![©®™])\p{Extended_Pictographic}\uFE0F?\u20E3? ?/gu;
@@ -429,6 +429,7 @@ function pjOpen(path){const w=window.open('','_blank');
   sb.storage.from('pj').createSignedUrl(path,3600).then(({data,error})=>{if(error||!data){if(w)w.close();toast(OFF?'Pas de réseau : la pièce jointe ne peut pas s\'ouvrir.':'Pièce jointe introuvable.');return}
     if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
 function jobCard(j){
+  if(!isB())return tJobCard(j);
   const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
   return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
@@ -557,12 +558,13 @@ function vProg(){
       ${unassigned.length?`<h2 style="margin-top:16px">Sans technicien</h2><div class="cols">${unassigned.map(j=>`<div>${jobCard(j)}</div>`).join('')}</div>`:''}
       ${T.length?'':'<p class="note">Aucun compte technicien pour l\'instant : créez-les dans Supabase (Authentication → Users).</p>'}`;
   }else{
-    body=`<div style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free">Aucune intervention prévue ce jour.</div>'}</div>`;
+    body=`<div class="tjl" style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free tfree">Aucune intervention prévue ce jour.</div>'}${tQuick()}</div>`;
   }
   const head=`<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':'')}</p></div>
   ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
   if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>onDay(j,s)&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
     return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
+  if(!isB())return quickReports()+`<div class="head thead"><div><p class="tsub">${cap(longF.format(parse(day)))}</p><h1>Mon programme</h1></div></div>`+hRemind()+`<div class="days tdays" role="group" aria-label="Jour">${tStrip(days,pf,t)}</div>${body}`;
   return head+hRemind()+`${quickReports()}
   ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
 }
@@ -732,7 +734,7 @@ const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'interv
 function quickReports(){
   if(isB())return '';
   const lk=cerfaLock();
-  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`;
+  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}${V==='prog'?'':`<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`}`;
   return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV)</button></section>`;
 }
 function kindPick(job,mode='scan'){
@@ -1074,6 +1076,7 @@ function vBons(){
   if(ftech)list=list.filter(b=>b.tech_id===ftech);
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
+  if(!isB())return tBons(list);
   return `<div class="head"><div><h1>Rapports</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
@@ -1083,6 +1086,7 @@ function vBons(){
 
 /* ========= Clients ========= */
 function vClients(){
+  if(!isB())return tClients();
   let list=[...CL];
   if(q)list=cliFind(q,1e9);
   return `<div class="head"><div><h1>Clients</h1><p>${CL.length} client${CL.length>1?'s':''} recensé${CL.length>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
@@ -2579,23 +2583,24 @@ function vHeures(){
   const me=isB()?(PROF.find(x=>x.id===t)||{}).name||'':ME.name;
   const names=hNames(t);
   const who=HS.mode==='interim'?(p||'intérimaire'):me;
-  const opt=`<div class="hopt" role="group" aria-label="Horaire de qui ?">
+  const opt=`<div class="hopt${isB()?'':' tseg'}" role="group" aria-label="Horaire de qui ?">
     <button type="button" data-hmode="moi" aria-pressed="${HS.mode==='moi'}"><b>Horaire</b><span>${esc(me)}</span></button>
     <button type="button" data-hmode="interim" aria-pressed="${HS.mode==='interim'}"><b>Horaire intérimaire</b><span>${HS.mode==='interim'&&p?esc(p):'La personne qui travaille avec vous'}</span></button></div>
    ${HS.mode==='interim'?`<label class="f hname">Nom et prénom de l'intérimaire<input id="hname" list="hnl" value="${esc(HS.p)}" placeholder="ex. : Martin Dupont" autocomplete="off" maxlength="80"><datalist id="hnl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
     ${names.length?`<div class="rchips">${names.map(n=>`<button type="button" data-hname="${esc(n)}" aria-pressed="${n===p}">${esc(n)}</button>`).join('')}</div>`:''}`:''}`;
   const rows=days.map(d=>{const r=HR[hKey(t,d,p)]||{};const dis=HS.mode==='interim'&&!p;
-    return `<div class="hday${d===td?' tod':''}"><div class="hd"><b>${cap(dayLongF.format(parse(d)))}</b><span data-htd="${d}">${fmtH(hTot(r))}</span></div>
+    return `<div class="hday${d===td?' tod':''}${!isB()&&!hTot(r)&&d<=td?' hvide':''}"><div class="hd"><b>${cap(dayLongF.format(parse(d)))}</b><span data-htd="${d}">${fmtH(hTot(r))}</span></div>${isB()?'':tFrise(r)}
      <div class="hin"><span class="hp">Matin</span>${HI(d,'debut',r,dis,'arrivée')}<span class="ha">à</span>${HI(d,'pause_debut',r,dis,'pause')}
       <span class="hp">Après-midi</span>${HI(d,'pause_fin',r,dis,'reprise')}<span class="ha">à</span>${HI(d,'fin',r,dis,'départ')}</div></div>`}).join('');
   const bur=isB()?`<h2 style="margin-top:22px">Voir ou corriger les horaires de :</h2><div class="rchips" role="group" aria-label="Technicien">${T.map(x=>`<button type="button" data-htech="${x.id}" aria-pressed="${x.id===t}">${esc(x.name)}</button>`).join('')}</div>`:'';
   const recap=isB()?hRecap(R,days):'';
-  return `<div class="head"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Tapez vos heures de la journée, par exemple 8h30 à 12h et 13h30 à 17h.'}</p></div>
+  return `<div class="head${isB()?'':' thead'}"><div><h1>Heures</h1><p>${isB()?'Horaires saisis par l\'équipe et leurs intérimaires.':'Tapez vos heures, par exemple 8h30 à 12h et 13h30 à 17h.'}</p></div>
    ${isB()?'<div class="row"><button type="button" data-act="hcsv">⬇ Export du mois (CSV)</button></div>':''}</div>
   ${HL==='sql'?'<p class="mailko">Le bureau doit d\'abord lancer le fichier SQL « heures » dans Supabase.</p>':HL?`<p class="mailko">${esc(HL)}</p>`:''}
   ${recap}${bur}${opt}
   <div class="rnav hnav"><button type="button" data-hnav="-7" aria-label="Semaine précédente">←</button><b>Semaine du ${shF.format(R.w)} au ${shF.format(addD(R.w,6))}</b><button type="button" data-hnav="7" aria-label="Semaine suivante">→</button>${days.includes(td)?'':'<button type="button" data-hnav="0">Cette semaine</button>'}<span class="sv" id="sv"></span></div>
-  <div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>
+  ${isB()?`<div class="hsum"><div class="kpi"><span>Total de la semaine · ${esc(who)}</span><b data-hwk>${fmtH(wk)}</b></div><div class="kpi"><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo>${fmtH(mo)}</b></div></div>`
+   :`<div class="thsum" data-hring>${tRing(wk)}<div class="thk"><div><span>Semaine · ${esc(who)}</span><b data-hwk class="num">${fmtH(wk)}</b></div>${wk>35*60?`<div><span>Heures sup.</span><b class="num tsup">+ ${fmtH(wk-35*60)}</b></div>`:''}<div><span>Total ${esc(monF.format(R.m0))}</span><b data-hmo class="num">${fmtH(mo)}</b></div></div></div>`}
   ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
   <div class="hdays">${rows}</div>`;
 }
@@ -2615,6 +2620,8 @@ function hUpd(){
   const sum=(a,b)=>Object.values(HR).filter(r=>r.tech_id===t&&(r.personne||'')===p&&r.date>=a&&r.date<b).reduce((s,r)=>s+hTot(r),0);
   const w=document.querySelector('[data-hwk]');if(w)w.textContent=fmtH(sum(iso(R.w),iso(addD(R.w,7))));
   const m=document.querySelector('[data-hmo]');if(m)m.textContent=fmtH(sum(iso(R.m0),iso(R.m1)));
+  const rg=document.querySelector('[data-hring] .tring');if(rg)rg.outerHTML=tRing(sum(iso(R.w),iso(addD(R.w,7))));
+  document.querySelectorAll('[data-htd]').forEach(e=>{const fr=e.closest('.hday')?.querySelector('.tfr');if(fr)fr.outerHTML=tFrise(HR[hKey(t,e.dataset.htd,p)]||{})});
 }
 function hCsv(){
   const R=hRange(),a=iso(R.m0),b=iso(R.m1);
@@ -2797,6 +2804,9 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl]');if(!t||t.disabled)return;const d=t.dataset;
   if(d.go){q='';if(!isB()||!['prog','agenda','bons','frais','bl'].includes(d.go)||!['prog','agenda','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
+  if(d.tbf){TBF=d.tbf;return render()}
+  if(d.tcf){TCF=d.tcf;return render()}
+  if(d.taz){const g=document.getElementById('tcg-'+d.taz);if(g)g.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});return}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
   if(d.plmap)return plMap(d.plmap);
   if(d.pmap)return progMap(d.pmap,day);
@@ -3341,5 +3351,85 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,a,input,t
   if(d.pfexp){e.stopImmediatePropagation();return pfExport()}
   if(d.pfx){e.stopImmediatePropagation();const [k,m]=d.pfx.split('|');return pfExportDo(k,m)}
 },true);
+
+/* ========= Écrans technicien épurés (design seulement : mêmes boutons, mêmes actions) ========= */
+let TBF='tous',TCF='tous';
+const tInit=n=>{const w=String(n||'?').replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/);return ((w[0]||'?')[0]+((w[1]||w[0]||'')[w[1]?0:1]||'')).toUpperCase()};
+const TAV=['av-g','av-b','av-o','av-v','av-c'];
+const tAv=s=>{let h=0;for(const ch of String(s||''))h=(h*31+ch.charCodeAt(0))>>>0;return TAV[h%TAV.length]};
+function tJobState(j){const st=jobStatus(j);if(st==='prevue')return j.sms_at?['route','En route',25]:['prevue','Prévue',0];if(st==='brouillon')return ['cours','En cours',55];return [st,st==='traite'?'Traité':'Envoyé',100]}
+function tJobCard(j){
+  const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);const [sk,sl,pc]=tJobState(j);
+  const adr=[c.adresse,c.ville].filter(Boolean).join(' · ');const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;
+  const mates=(j.equipe||[]).filter(id=>id!==j.tech_id);const nn=notesOf(j.id).length;
+  const A=(cls,attrs,icn,lab)=>`<${attrs.startsWith('href')?'a':'button type="button"'} class="tja ${cls}" ${attrs}><span class="tjr">${ic(icn)}</span><span class="tjl">${lab}</span></${attrs.startsWith('href')?'a':'button'}>`;
+  const has=j.client_id&&client(j.client_id);
+  const acts=has?[c.tel?A('ta-tel',`href="tel:${esc(c.tel.split('/')[0].replace(/\s/g,''))}"`,'phone','Appeler'):'',
+    c.tel?A('ta-sms',`href="${esc(smsHref(c.tel,`Bonjour, ici ${ME?ME.name:'le technicien'} de Lucky Installations. Je serai chez vous dans environ 15 minutes pour l'intervention prévue.`))}"`,'msg','SMS'):'',
+    c.adresse||c.ville?A('ta-waze',`data-route="${j.id}"`,'nav','Waze'):'',
+    A('ta-hist',`data-hist="${j.client_id}"`,'hist','Historique'),
+    A('ta-fiche',`data-cli="${j.client_id}"`,'fiche','Fiche'),
+    A('ta-bur jnb',`data-notes="${j.id}"`,'mail','Bureau'+(nn?` <b class="nbad">${nn}</b>`:''))].filter(Boolean).join(''):'';
+  const main=st==='prevue'?`<button type="button" class="btn-k jmain" data-job="${j.id}">${ic('pen')} Faire le rapport</button><button type="button" class="lnk jscan" data-jobscan="${j.id}">ou scanner le papier rempli</button>`
+    :st==='brouillon'?`<button type="button" class="btn-k jmain" data-job="${j.id}">${ic('pen')} Continuer le rapport</button>`
+    :`<button type="button" class="jmain" data-job="${j.id}">${ic('file')} Ouvrir le rapport</button>`;
+  return `<article class="job tj st-${st} tj-${sk}" data-jid="${j.id}"><div class="tjp" aria-hidden="true"><i style="width:${pc}%"></i></div><div class="tjb">
+  <div class="tjh"><span class="tm">${esc(j.time||'--:--')}</span><span class="tpill tp-${sk}"><i></i>${sl}</span></div>
+  <div class="tjc"><b class="cl">${esc(c.rs)}</b>${adr?`<span>${esc(adr)}</span>`:''}</div>
+  <div class="tjm">${j.type?`<span class="tpill tp-type">${esc(j.type)}</span>`:''}${n?`<span class="mut">Déjà venu ${n} fois</span>`:''}</div>
+  ${j.date_fin&&j.date_fin!==j.date?`<p class="jchan">Chantier du ${fd(j.date).slice(0,5)} au ${fd(j.date_fin).slice(0,5)}</p>`:''}
+  ${j.defaut?`<p class="jdef">${esc(j.defaut)}</p>`:''}
+  ${mates.length?`<p class="jteam tjt">${mates.slice(0,3).map(id=>`<span class="tav ${tAv(tname(id))}">${esc(tInit(tname(id)))}</span>`).join('')}<span>En équipe avec <b>${esc(mates.map(tname).join(', '))}</b> · un seul rapport</span></p>`:''}
+  ${pjList(j)}
+  ${acts?`<div class="tjacts">${acts}</div>`:''}
+  ${main}</div></article>`;
+}
+function tStrip(days,pf,t){
+  return days.map(d=>{const s=iso(d);const n=JB.filter(j=>onDay(j,s)&&pf(j)).length;
+    return `<button type="button" data-day="${s}" aria-pressed="${s===day}" class="${s===iso(t)?'tod':''}" aria-label="${esc(cap(longF.format(d)))} · ${n} intervention${n>1?'s':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><span class="tdots">${'<i></i>'.repeat(Math.min(n,4))}</span></button>`}).join('')}
+function tQuick(){return `<div class="tquick"><button type="button" data-act="newbon">${ic('pen')} Nouveau rapport</button><button type="button" data-act="newscan">${ic('camera')} Scanner</button></div>`}
+/* Rapports */
+function tBons(list){
+  const m0=iso(today()).slice(0,7);
+  const F={tous:()=>true,cours:b=>b.status==='brouillon',env:b=>b.status==='envoye'||b.status==='traite',mois:b=>(b.date||'').slice(0,7)===m0};
+  const l=list.filter(F[TBF]||F.tous);const nc=list.filter(F.cours).length;
+  const card=b=>{const cur=b.status==='brouillon';const sk=cur?'cours':b.status;
+    return `<article class="tbc${cur?' cur':''}" data-bon="${b.id}" role="button" tabindex="0"><div class="tbh"><span><b class="num">N° ${nb(b.num)}</b><span class="mut num"> · ${fd(b.date).slice(0,5)}</span></span><span class="tpill tp-${sk}">${cur?'<i></i>':ic('ok')}${cur?'En cours':b.status==='traite'?'Traité':'Envoyé'}</span></div>
+     <div class="tbm"><b>${esc(b.cli.rs||'Client')}</b><span class="kd k-${b.kind}">${kname(b.kind)}</span></div>
+     ${cerfaMiss(b)?'<span class="tpill tp-warn">CERFA à scanner</span>':''}
+     ${cur?`<button type="button" class="btn-k tbgo" data-bon="${b.id}">${ic('pen')} Continuer</button>`:''}</article>`};
+  const cur=l.filter(b=>b.status==='brouillon'),rest=l.filter(b=>b.status!=='brouillon');
+  const chips=[['tous','Tous'],['cours','En cours'+(nc?' · '+nc:'')],['env','Envoyés'],['mois','Ce mois']].map(([k,v])=>`<button type="button" class="tchip" data-tbf="${k}" aria-pressed="${TBF===k}">${v}</button>`).join('');
+  return `<div class="head thead"><div><p class="tsub">${BN.length} rapport${BN.length>1?'s':''}</p><h1>Rapports</h1></div><div class="row"><button type="button" class="tib" data-act="newscan" aria-label="Scanner un rapport papier">${ic('camera')}</button><button type="button" class="tib tplus" data-act="newbon" aria-label="Nouveau rapport sans rendez-vous">${ic('pen')}</button></div></div>
+  <label class="tsearch">${ic('search')}<input type="search" id="q" placeholder="Client, N°…" value="${esc(q)}"></label>
+  <div class="tchips" role="group" aria-label="Filtre">${chips}</div>
+  ${cur.length?`<h3 class="tsec">À terminer</h3>${cur.map(card).join('')}`:''}
+  ${rest.length?`<h3 class="tsec">${cur.length?'Déjà envoyés':'Rapports'}</h3>${rest.map(card).join('')}`:''}
+  ${l.length?'':'<p class="free tfree">Aucun rapport ici.</p>'}`;
+}
+/* Clients */
+const tBadCli=c=>/\d{5}|\b\d+\s*(rue|avenue|av\.?|place|bd|boulevard|chemin|route|impasse)\b/i.test(c.rs||'');
+function tClients(){
+  let list=q?cliFind(q,1e9):[...CL];
+  const mine=new Set(BN.filter(b=>b.tech_id===ME.id).map(b=>b.client_id));
+  const nbad=CL.filter(tBadCli).length;
+  if(TCF==='rec')list=list.filter(c=>mine.has(c.id));if(TCF==='bad')list=list.filter(tBadCli);
+  list.sort((a,b)=>fold(a.rs||'').localeCompare(fold(b.rs||'')));
+  const L=c=>{const x=fold(c.rs||'').trim()[0]||'#';return /[a-z]/.test(x)?x.toUpperCase():'#'};
+  const groups=[];for(const c of list){const k=L(c);if(!groups.length||groups.at(-1)[0]!==k)groups.push([k,[]]);groups.at(-1)[1].push(c)}
+  const chips=[['tous','Tous'],['rec','Mes clients'],...(nbad?[['bad','À corriger · '+nbad]]:[])].map(([k,v])=>`<button type="button" class="tchip" data-tcf="${k}" aria-pressed="${TCF===k}">${v}</button>`).join('');
+  const row=c=>`<button type="button" class="tcr" data-cli="${c.id}"><span class="tav big ${tAv(c.rs)}">${esc(tInit(c.rs))}</span><span class="tcn"><b>${esc(c.rs||'Sans nom')}</b><span class="mut">${esc(c.ville||'Ville non renseignée')}${tBadCli(c)?' <span class="tpill tp-warn">à corriger</span>':''}</span></span>${ic('chev')}</button>`;
+  return `<div class="head thead"><div><p class="tsub">${CL.length} client${CL.length>1?'s':''}</p><h1>Clients</h1></div><button type="button" class="tib tplus" data-act="newclient" aria-label="Ajouter un client">${ic('plus')}</button></div>
+  <label class="tsearch">${ic('search')}<input type="search" id="q" placeholder="Nom, ville, téléphone…" value="${esc(q)}"></label>
+  <div class="tchips" role="group" aria-label="Filtre">${chips}</div>
+  <div class="tcl"><div class="tcards">${groups.map(([k,cs])=>`<div class="tcg" id="tcg-${k}"><h3 class="tsec">${k}</h3><div class="tcbox">${cs.map(row).join('')}</div></div>`).join('')||'<p class="free tfree">Aucun client.</p>'}</div>
+  ${groups.length>6?`<nav class="taz" aria-label="Aller à la lettre">${groups.map(([k])=>`<button type="button" data-taz="${k}">${k}</button>`).join('')}</nav>`:''}</div>`;
+}
+/* Heures : anneau et frise */
+function tRing(min){const goal=35*60,r=46,C=2*Math.PI*r,p=Math.min(1,min/goal);
+  return `<div class="tring"><svg viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="${r}" class="trb"/><circle cx="56" cy="56" r="${r}" class="trf" stroke-dasharray="${(C*p).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 56 56)"/></svg><div><b class="num">${fmtH(min)}</b><span>sur 35 h</span></div></div>`}
+function tFrise(r){const m=v=>{const x=String(v||'').match(/^(\d{1,2}):(\d{2})/);return x?+x[1]*60+ +x[2]:null};const f=v=>Math.max(0,Math.min(100,(v-420)/720*100));
+  const seg=(a,b)=>{a=m(a);b=m(b);return a!=null&&b!=null&&b>a?`<i style="left:${f(a).toFixed(1)}%;width:${(f(b)-f(a)).toFixed(1)}%"></i>`:''};
+  return `<div class="tfr" aria-hidden="true">${seg(r.debut,r.pause_debut)}${seg(r.pause_fin,r.fin)}${r.debut&&!r.pause_debut&&r.fin?seg(r.debut,r.fin):''}</div>`}
 
 }
