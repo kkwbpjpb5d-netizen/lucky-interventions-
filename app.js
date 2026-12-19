@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1900';
+const APPV='20261219.2000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2012,12 +2012,19 @@ function vPf(){
    ${T.lines.map((l,i)=>`<tr><td><input data-pfl="${i}.ref" value="${esc(l.ref)}" aria-label="Référence"></td><td><input data-pfl="${i}.des" value="${esc(l.des)}" aria-label="Désignation"></td><td><input data-pfl="${i}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-pfl="${i}.unit" aria-label="Unité">${UNITS.map(([k,lb])=>`<option value="${k}" ${l.unit===k?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-pfl="${i}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n${num(l.pu)?'':' warn'}" aria-label="Prix unitaire HT"></td><td><input data-pfl="${i}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-pflt="${i}">${eur(l.tot)}</td><td><button type="button" data-pfdel="${i}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
    </tbody></table></div>
    <div class="row" style="margin-top:8px"><button type="button" data-act="pfadd">+ Ligne</button><button type="button" data-act="pfcat" class="btn-k">+ Depuis le catalogue</button><button type="button" data-act="pfregen">↺ Recalculer depuis le rapport</button></div>
+   ${pfQuick(b,D)}
    ${(()=>{const tl=PFT.filter(t=>t.bon_id===b.id);return tl.length?`<div class="pftk"><b>🧾 Tickets liés à ce rapport</b>${tl.map(t=>{const done=D.lines.some(l=>l.tk===t.id);return `<div class="row" style="justify-content:space-between;gap:8px"><span>${fd(t.date)} · ${esc(t.category||'Carburant')}${t.station?' · '+esc(t.station):''} · <b>${eur(num(t.montant))} TTC</b></span>${done?'<span class="mailok" style="margin:0">✓ ajouté</span>':`<button type="button" data-pftk="${t.id}">+ Ajouter à la facture</button>`}</div>`}).join('')}</div>`:''})()}
    <div class="tot" id="pftot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention / description (apparaît sur la facture)<textarea data-pfh="note" rows="3">${esc(D.note)}</textarea></label>
    <label class="f" style="max-width:220px">Acompte déjà reçu (€ TTC)<input data-pfh="acompte" value="${esc(D.acompte||'')}" inputmode="decimal"></label></div></div>
   <div class="sheetf"><div class="side">EXPORT</div><div class="sec"><p style="margin:0 0 8px">Le fichier <b>XML Factur-X (CII, norme européenne EN 16931)</b> s'importe dans la plupart des plateformes agréées et logiciels de facturation (Chorus Pro, Pennylane, Sage, Cegid…). Le numéro de facture définitif doit suivre la numérotation de votre logiciel.</p>
    <div class="row"><button type="button" class="btn-y" data-act="pfxml">⬇ XML Factur-X (EN 16931)</button><button type="button" data-act="pfcsv">⬇ CSV (Excel)</button><button type="button" data-act="pfprint">🖨 Imprimer / PDF</button></div></div></div>`;
+}
+/* préfacture : cases à cocher rapides (forfait zone 1/2/3, taux horaire) */
+function pfQuick(b,D){
+  const zs=['z1','z2','z3'].map(z=>{const on=D.lines.some(l=>l.ref==='DIAG-'+z.toUpperCase());return `<button type="button" class="pfqk" data-pfz="${z}" aria-pressed="${on}"><i></i>Zone ${z[1]} <small>${eur(tf(b.kind,z))}</small></button>`}).join('');
+  const mo=b.kind==='lrms'?'':(()=>{const on=D.lines.some(l=>l.ref==='MO');return `<button type="button" class="pfqk" data-pfz="mo" aria-pressed="${on}"><i></i>Taux horaire <small>${eur(tf(b.kind,'taux'))} / h</small></button>`})();
+  return `<div class="pfq"><b>Ajout rapide</b><span class="pfqr">${zs}${mo}</span>${mo?'<small class="note">Taux horaire : changez la quantité (nombre d\'heures) sur la ligne ajoutée.</small>':''}</div>`;
 }
 function pfMentions(){const s=SOC();return {pmd:s.penalites??"En cas de retard de paiement, pénalités au taux de 3 fois le taux d'intérêt légal.",pmt:s.recouvrement??'Indemnité forfaitaire pour frais de recouvrement en cas de retard de paiement : 40 €.',aab:s.escompte??"Pas d'escompte pour paiement anticipé."}}
 function pfTotHtml(T){return `<span>Total HT</span><span>${eur(T.ht)}</span>${T.taxes.map(t=>`<span>TVA ${String(t.rate).replace('.',',')} % sur ${eur(t.base)}</span><span>${eur(t.amount)}</span>`).join('')}<span class="big">Total TTC</span><span class="big">${eur(T.ttc)}</span>${T.acompte?`<span>Acompte reçu</span><span>− ${eur(T.acompte)}</span><span><b>Net à payer</b></span><span><b>${eur(T.net)}</b></span>`:''}`}
@@ -2931,6 +2938,10 @@ document.addEventListener('click',e=>{
   if(d.cat)return catForm(catOf(d.cat));
   if(d.dcat){if(!confirm('Supprimer cet article du catalogue ?'))return;return busy(t,async()=>{await must(sb.from('catalogue').delete().eq('code',d.dcat));close();await loadCat();render()})}
   if(d.csig){const b=bon(cur);if(locked(b))return;b[d.csig]='';touchBon();return render()}
+  if(d.pfz){const b=bon(cur);const D=pfDoc(b);const tv=num(S.tva)||20;
+    if(d.pfz==='mo'){const i=D.lines.findIndex(l=>l.ref==='MO');if(i>=0)D.lines.splice(i,1);else D.lines.push({ref:'MO',des:"Main d'œuvre"+(b.mat&&b.mat.design?' – '+b.mat.design:''),q:num(b.temps)||1,unit:'h',pu:tf(b.kind,'taux'),tva:tv})}
+    else{const R='DIAG-'+d.pfz.toUpperCase();const had=D.lines.some(l=>l.ref===R);D.lines=D.lines.filter(l=>!/^DIAG-Z[123]$/.test(l.ref));if(!had)D.lines.push({ref:R,des:'Forfait diagnostic zone '+d.pfz[1],q:1,unit:'forfait',pu:tf(b.kind,d.pfz),tva:tv})}
+    pfSave(b);return render()}
   const a=d.act;if(!a)return;
   if(a==='close')return close();
   if(a==='svnow')return busy(t,async()=>{const {error}=await sb.rpc('sauvegarde_maintenant');if(error)throw error;await new Promise(r=>{SVG=null;sb.rpc('sauvegardes_liste').then(({data,error})=>{SVG=error?{err:error.message}:(data||[]);r()})});render();toast('Sauvegarde faite')});
