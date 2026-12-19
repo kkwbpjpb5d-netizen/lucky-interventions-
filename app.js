@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.3300';
+const APPV='20261219.3400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -268,7 +268,7 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['bl','BL'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
-const GRP={equipe:['accueil','equipe','heures'],prog:['agenda','semaine','prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
+const GRP={equipe:['equipe','heures'],prog:['agenda','semaine','prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
 const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
 const SUBL={accueil:'Cockpit',semaine:'Semaine par technicien',equipe:"Aujourd'hui",heures:'Heures',prog:'Planning par technicien',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
@@ -340,6 +340,7 @@ function statBand(){
 function statCount(){if(RM())return;document.querySelectorAll('.stband [data-cnt]').forEach(el=>{const n=+el.dataset.cnt;if(!(n>0))return;const t0=performance.now(),D=700;
   const f=now=>{const k=Math.min(1,(now-t0)/D),e=1-Math.pow(1-k,3);el.textContent=Math.round(n*e);if(k<1&&el.isConnected)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
 async function go(v,id){
+  if(v==='accueil')v='equipe';
   V=v;cur=id??null;if(v==='reglages')PUSHW=null;
   try{
     if(v==='frais')await loadTickets();
@@ -415,7 +416,7 @@ async function start(session){
   await qLoad();
   try{await loadAll()}catch(e){if(isNet(e)&&await offStart(session.user.id))return;$('main').innerHTML=`<p style="color:var(--red)">${esc(errMsg(e))}</p><button type="button" data-act="refresh">Réessayer</button>`;return}
   if(!ME.name){$('main').innerHTML='<p>Ce compte n\'a pas de profil. Le bureau doit vérifier sa création dans Supabase.</p><button type="button" data-act="logout">Sortir</button>';return}
-  if(isB()){eqDay=iso(today());return go('accueil')}
+  if(isB()){eqDay=iso(today());return go('equipe')}
   PUSHON=null;PUSHERR='';if(PUSH_OK()&&Notification.permission==='granted')pushSub(false).then(ok=>{if(!ok)PUSHON=false;render()}).catch(e=>{PUSHON=false;PUSHERR=errMsg(e);render()});
   const gq=new URLSearchParams(location.search).get('go');if(gq){history.replaceState(null,'',location.pathname);if(gq==='heures')return go('heures')}
   render();
@@ -1156,14 +1157,10 @@ function vBon(){
   ${lk?'':paperTools(b)}
   ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):b.kind==='be'?paperBe(b):b.kind==='previsite'?paperPrev(b):paperFact(b)}
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-  <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
-   <label class="addph">📷<br>Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="bon"></label></div>
-   <p class="note">Les photos sont aussi rangées dans la fiche du client.</p></div></div>
+  ${rxPhotos(b,photos)}
   ${ccBox(b)}
   </fieldset>
-  <div class="sheetf"><div class="side">DÉPENSES</div><div class="sec"><p class="note" style="margin-top:0">Tickets liés à cette intervention (pièces achetées, carburant, péage…). Ils apparaissent aussi dans les dépenses.</p>
-   <div class="tks">${BT.map(tkCard).join('')}${lk?'':'<button type="button" class="addph" data-act="bonticket" style="min-height:150px">+ Ajouter un ticket</button>'}</div>
-   ${BT.length?`<p style="margin:8px 0 0">Total des dépenses : <b>${eur(tkSum(BT))}</b></p>`:''}</div></div>
+  ${rxDep(BT,lk)}
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
   return isB()?H:tBon(b,H,lk);
 }
@@ -1965,25 +1962,41 @@ const mails=x=>String(x||'').split(/[;,\s]+/).map(e=>e.trim()).filter(e=>MAILRE.
 const ENVC=()=>S.envoi_client&&typeof S.envoi_client==='object'?S.envoi_client:{};
 const COPIES=()=>S.copies&&typeof S.copies==='object'?S.copies:{};
 let CCG=null; // entrepôt ouvert dans la liste des copies
+// --- bas du rapport (photos, envoi du mail, dépenses) : même présentation pour le bureau et les techniciens ---
+const rxH=(icn,t,sub='',right='')=>`<div class="rxh"><span class="rxi">${ic(icn)}</span><div><b>${t}</b>${sub?`<small>${sub}</small>`:''}</div>${right}</div>`;
+function rxPhotos(b,photos){
+  return `<section class="rxc" aria-label="Photos">${rxH('image','Photos','Rangées aussi dans la fiche du client',photos.length?`<span class="rxn">${photos.length}</span>`:'')}
+  ${photos.length?`<div class="rxph">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}</div>`:''}
+  <div class="rxact"><label class="rxb pri">${ic('camera')}<span>Prendre une photo</span><input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="rxb">${ic('image')}<span>Depuis la galerie</span><input type="file" accept="image/*" multiple data-addph="bon"></label></div></section>`;
+}
+function rxDep(BT,lk){
+  return `<section class="rxc" aria-label="Dépenses">${rxH('receipt','Dépenses','Tickets de cette intervention : pièces, carburant, péage…',BT.length?`<span class="rxn">${eur(tkSum(BT))}</span>`:'')}
+  ${BT.length?`<div class="tks rxtks">${BT.map(tkCard).join('')}</div>`:''}
+  ${lk?'':`<div class="rxact"><button type="button" class="rxb" data-act="bonticket">${ic('camera')}<span>Photographier un ticket</span></button></div>`}</section>`;
+}
 function ccBox(b){
   const pre=[...new Set([...mails(COPIES()[b.kind]),...(pvBE(b)?mails(COPIES().pv):[])])];const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
-  return `<div class="sheetf"><div class="side">COPIE</div><div class="sec"><p style="margin:0 0 8px">Ce rapport part par mail à l'exploitation${S.email&&isB()?' ('+esc(S.email)+')':''}${pre.length||plus.length?', et en copie à :':'.'}</p>
-  ${pre.map(e=>`<label class="cbl"><input type="checkbox" data-ccoff="${esc(e)}" ${off.includes(e)?'':'checked'} ${can?'':'disabled'}> ${esc(e)} <span class="note">(copie ${esc(kname(b.kind))})</span></label>`).join('')}
-  ${plus.map((e,i)=>`<div class="cbl"><span>✉ ${esc(e)}</span>${can?`<button type="button" class="sclr" data-ccdel="${i}" aria-label="Retirer">✕</button>`:''}</div>`).join('')}
-  ${can?(()=>{const have=new Set([...pre,...plus].map(x=>x.toLowerCase()));const sg=[];const seen=new Set();
+  const nOn=pre.filter(e=>!off.includes(e)).length+plus.length;
+  const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false;
+  const cli=b.client_mailed_at?`<div class="rxok">${ic('ok')}<span>Rapport envoyé au client le ${fd(b.client_mailed_at.slice(0,10))}</span></div>`
+    :!on?'':ce?`<label class="rxsw"><span><b>Envoyer aussi le PDF au client</b><small>${esc(ce)}</small></span><input type="checkbox" role="switch" data-noclient="1" ${b.noClient?'':'checked'} ${can?'':'disabled'}></label>`
+    :b.client_id?`<p class="rxnote">Pas d'email dans la fiche client : le rapport ne lui sera pas envoyé.</p>`:'';
+  const dest=`<div class="rxto"><span class="rxchip fix">${ic('mail')}<span>Exploitation${S.email&&isB()?' · '+esc(S.email):''}</span></span>
+    ${pre.map(e=>`<label class="rxchip tog"><input type="checkbox" data-ccoff="${esc(e)}" ${off.includes(e)?'':'checked'} ${can?'':'disabled'}><span>${esc(e)}</span><small>copie ${esc(kname(b.kind))}</small></label>`).join('')}
+    ${plus.map((e,i)=>`<span class="rxchip add"><span>${esc(e)}</span>${can?`<button type="button" data-ccdel="${i}" aria-label="Retirer ${esc(e)}">✕</button>`:''}</span>`).join('')}</div>`;
+  const addp=can?(()=>{const have=new Set([...pre,...plus].map(x=>x.toLowerCase()));const sg=[];const seen=new Set();
     const addS=(e,l)=>{const k=e.toLowerCase();if(have.has(k)||seen.has(k))return;seen.add(k);sg.push([e,l])};
     ENTS().forEach(x=>mails(x.email).forEach(e=>addS(e,x.nom||'Entrepôt')));
     KINDS.forEach(([k])=>mails(COPIES()[k]).forEach(e=>addS(e,'Autres copies')));
     const G=[];sg.forEach(([e,l])=>{let g=G.find(x=>x[0]===l);if(!g)G.push(g=[l,[]]);g[1].push(e)});
     const og=G.find(g=>g[0]===CCG);
-    return `${G.length?`<p class="note" style="margin:8px 0 4px">Ajouter quelqu'un en copie : touchez un entrepôt pour voir ses adresses.</p><div class="ccsug">${G.map(([l,es])=>`<button type="button" data-ccg="${esc(l)}" aria-pressed="${l===CCG}">${l===CCG?'▾':'▸'} ${esc(l)} <small>${es.length}</small></button>`).join('')}</div>
-    ${og?`<div class="ccsug" style="margin-top:8px;padding:8px;border:1px solid var(--rule);border-radius:6px">${og[1].map(e=>`<button type="button" data-ccquick="${esc(e)}">+ ${esc(e)}</button>`).join('')}</div>`:''}`:''}
-    <div class="inl" style="margin-top:6px"><input type="email" id="ccnew" list="cclist" placeholder="Ou tapez un autre mail" autocomplete="email"><button type="button" data-act="ccadd">+ Ajouter</button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist>`})():''}
-  ${(()=>{const c=client(b.client_id);const ce=c&&mails(c.email)[0];const on=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false;
-    if(b.client_mailed_at)return `<p class="mailok" style="margin:8px 0 0">📧 Rapport envoyé au client le ${fd(b.client_mailed_at.slice(0,10))}.</p>`;
-    if(!on)return '';
-    return ce?`<label class="cbl cclient"><input type="checkbox" data-noclient="1" ${b.noClient?'':'checked'} ${can?'':'disabled'}> 📧 Envoyer aussi le rapport en PDF au client : <b>${esc(ce)}</b></label>`:b.client_id?`<p class="note" style="margin:8px 0 0">📧 Pas d'email dans la fiche client : le rapport ne lui sera pas envoyé.</p>`:''})()}
-  ${isB()&&!pre.length?`<p class="note" style="margin:6px 0 0">Astuce : réglez des copies automatiques pour chaque type de rapport dans Réglages → Copies.</p>`:''}</div></div>`;
+    return `<div class="rxadd"><p class="rxlab">Ajouter en copie</p>
+    ${G.length?`<div class="rxents" role="group" aria-label="Entrepôts">${G.map(([l,es])=>`<button type="button" data-ccg="${esc(l)}" aria-pressed="${l===CCG}">${ic('pin')}<span>${esc(l)}</span><small>${es.length}</small></button>`).join('')}</div>
+    ${og?`<div class="rxsug">${og[1].map(e=>`<button type="button" data-ccquick="${esc(e)}">${ic('plus')}<span>${esc(e)}</span></button>`).join('')}</div>`:''}`:''}
+    <div class="rxin"><input type="email" id="ccnew" list="cclist" placeholder="Taper une adresse mail" autocomplete="email" aria-label="Adresse mail à ajouter en copie"><button type="button" class="rxb" data-act="ccadd">${ic('plus')}<span>Ajouter</span></button></div><datalist id="cclist">${sg.map(([e,l])=>`<option value="${esc(e)}">${esc(l)}</option>`).join('')}</datalist></div>`})():'';
+  return `<section class="rxc" aria-label="Envoi du mail">${rxH('send','Envoi du mail',nOn?`À l'exploitation et ${nOn} copie${nOn>1?'s':''}`:"À l'exploitation")}
+  <div class="rxcc"><div><p class="rxlab">Destinataires</p>${dest}${cli}</div>${addp}</div>
+  ${isB()&&!pre.length?`<p class="rxnote">Astuce : réglez des copies automatiques pour chaque type de rapport dans Réglages → Copies.</p>`:''}</section>`;
 }
 const ENTS=()=>Array.isArray(S.entrepots)?S.entrepots:[];
 const entMail=n=>{const e=ENTS().find(x=>fold(x.nom)===fold(n));return e?e.email:''};
@@ -3393,7 +3406,7 @@ m.addEventListener('change',e=>{
   if(d.h){const [dd,k]=d.h.split('|');const v=hParse(t.value);
     if(v===null){t.classList.add('bad');return toast('Heure non comprise : tapez par exemple 8h30 ou 1730')}
     t.classList.remove('bad');t.value=hShow(v);hRow(hWho(),dd,hPers())[k]=v;hSave(hWho(),dd,hPers());hUpd();return}
-  if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return}
+  if(d.ccoff){const b=bon(cur);const e=d.ccoff;b.ccOff=(b.ccOff||[]).filter(x=>x!==e);if(!t.checked)b.ccOff.push(e);touchBon();return render()}
   if(d.fcq!==undefined){if(t.value)facAddCat(+d.fcq,t.value);return}
   if(d.fsent!==undefined){if(t.value)facMove(d.fsent.split(','),t.value);return}
   if(d.facpaye&&t.value){FAC[cur].data.paye=t.value;facSave(cur);toast('Facture marquée payée');return render()}

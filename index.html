@@ -1367,6 +1367,74 @@ body.bside .lside{display:flex;position:fixed;left:16px;top:16px;bottom:16px;z-i
 .pvprow>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted #ccc;padding:2px 0}
 .pvprow b.y{color:#8a6a00}.pvprow b.r{color:#c62828}
 @media (max-width:640px){.pprev .two{grid-template-columns:1fr}.pvrow>span:not(.tri){flex-basis:100%}.tri span{padding:6px 9px}}
+
+/* Bas du rapport : photos, envoi du mail, dépenses (bureau et techniciens) */
+.rxc{--l:light-dark(#e4e4de,#2d3238);background:var(--paper);border:1px solid var(--l);border-radius:14px;padding:16px 18px;margin:0 0 12px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rxh{display:flex;align-items:center;gap:12px;min-width:0}
+.rxh>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rxh b{font:600 16px Inter,sans-serif}
+.rxh small{font-size:12.5px;color:var(--mute)}
+.rxi{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:light-dark(#eef1f7,#232a36);color:var(--blue)}
+.rxi svg.ic{width:18px;height:18px;margin:0}
+.rxn{flex:none;font:600 13px Inter,sans-serif;font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:999px;background:var(--panel);color:var(--ink)}
+.rxph{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+.rxph figure{position:relative;margin:0;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--panel)}
+.rxph img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.rxph button{position:absolute;top:6px;right:6px;width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;border:0;background:rgba(17,17,17,.72);color:#fff;font-size:13px}
+.rxact{display:flex;flex-wrap:wrap;gap:8px}
+.rxb{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--l);background:var(--paper);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.rxb svg.ic{width:18px;height:18px;margin:0}
+.rxb:hover{background:var(--panel)}
+.rxb.pri{background:var(--yel);border-color:var(--yel);color:#14161a}
+.rxb.pri:hover{filter:brightness(.96);background:var(--yel)}
+.rxb input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.rxb:focus-within,.rxb:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.rxtks{margin:0}
+.rxcc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.rxlab{margin:0 0 8px;font:600 12px Inter,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.rxto{display:flex;flex-wrap:wrap;gap:6px}
+.rxchip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--l);background:var(--paper);font-size:13.5px;max-width:100%;min-width:0}
+.rxchip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.rxchip small{color:var(--mute);font-size:11.5px;white-space:nowrap}
+.rxchip svg.ic{width:15px;height:15px;margin:0;flex:none}
+.rxchip.fix{background:var(--accbg);border-color:var(--accbg);color:light-dark(#fff,#111)}
+.rxchip.tog{cursor:pointer}
+.rxchip.tog input{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:18px;height:18px;min-height:18px;border-radius:50%;border:1.5px solid var(--mute);background:none;display:grid;place-items:center}
+.rxchip.tog input:checked{background:var(--yel);border-color:var(--yel)}
+.rxchip.tog input:checked::after{content:'';width:5px;height:9px;border:solid #14161a;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.rxchip.tog:has(input:not(:checked))>span{text-decoration:line-through;color:var(--mute)}
+.rxchip.tog input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.rxchip.add{background:var(--yelsoft);border-color:transparent}
+.rxchip.add button{width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.08);color:var(--ink);font-size:12px;margin-right:-6px}
+.rxsw{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--panel);cursor:pointer}
+.rxsw>span{display:flex;flex-direction:column;min-width:0}
+.rxsw b{font-size:14px;font-weight:600}
+.rxsw small{font-size:12.5px;color:var(--mute);overflow-wrap:anywhere}
+.rxsw input{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:28px;min-height:28px;border-radius:14px;margin:0;padding:0;border:0;background:radial-gradient(circle at 14px 50%,#fff 0 10px,transparent 10.5px),#9ba2ab;cursor:pointer}
+.rxsw input:checked{background:radial-gradient(circle at 32px 50%,#14161a 0 10px,transparent 10.5px),var(--yel)}
+.rxsw input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.rxok{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13.5px;color:var(--green)}
+.rxok svg.ic{width:16px;height:16px;margin:0}
+.rxnote{margin:0;font-size:12.5px;color:var(--mute)}
+.rxadd{display:flex;flex-direction:column;min-width:0}
+.rxents{display:flex;flex-wrap:wrap;gap:6px}
+.rxents button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--l);background:var(--paper);color:var(--ink);font:500 13.5px Inter,sans-serif}
+.rxents button svg.ic{width:14px;height:14px;margin:0;color:var(--mute)}
+.rxents button small{color:var(--mute);font-size:12px}
+.rxents button[aria-pressed=true]{background:var(--accbg);border-color:var(--accbg);color:light-dark(#fff,#111)}
+.rxents button[aria-pressed=true] svg.ic,.rxents button[aria-pressed=true] small{color:inherit;opacity:.8}
+.rxsug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;padding:8px;border-radius:10px;background:var(--panel)}
+.rxsug button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border-radius:8px;border:1px dashed var(--mute);background:var(--paper);color:var(--ink);font:500 13px Inter,sans-serif;max-width:100%}
+.rxsug button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rxsug button svg.ic{width:14px;height:14px;margin:0;flex:none}
+.rxin{display:flex;gap:6px;margin-top:10px}
+.rxin input{flex:1;min-width:0;min-height:44px;border-radius:10px}
+@media (max-width:760px){.rxcc{grid-template-columns:1fr;gap:16px}.rxc{padding:14px}}
+.rxc .rxb,.rxc .rxents button,.rxc .rxsug button{gap:8px}
+.rxc .rxents button,.rxc .rxsug button{gap:6px}
+.rxc .rxchip.tog input,.rxc .rxsw input{padding:0}
+.rxc .rxchip.add button{gap:0}
+@media (max-width:420px){.rxc .rxact{flex-direction:column}.rxc .rxact .rxb{flex:none;width:100%}}
 </style>
 </head>
 <body>
@@ -1384,8 +1452,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612193300"></script>
-<script src="supabase.js?v=202612193300"></script>
-<script src="app.js?v=202612193300"></script>
+<script src="config.js?v=202612193400"></script>
+<script src="supabase.js?v=202612193400"></script>
+<script src="app.js?v=202612193400"></script>
 </body>
 </html>
