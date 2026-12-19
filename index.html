@@ -655,6 +655,12 @@ button:has(>svg.ic),a.btnl{display:inline-flex;align-items:center;justify-conten
 .bot button[aria-current=true]{box-shadow:inset 0 3px var(--yel);color:#fff}
 .nav button svg.ic{display:none}
 .subnav button{border-radius:0}
+/* couleurs des boutons de la carte (design seulement) */
+.job .jact>a[href^="tel:"]{color:light-dark(#157a43,#5fd394);background:light-dark(#eaf6ef,#16291f);border-color:light-dark(#cbe9d7,#24452f)}
+.job .jact>a[href^="sms:"],.job .jact>[data-jmsg]{color:light-dark(#1c58c9,#8fb0ff);background:light-dark(#ecf2fd,#18233a);border-color:light-dark(#cfdcf7,#2a3b5e)}
+.job .jact>[data-route]{color:light-dark(#0a7fb0,#6fd3ff);background:light-dark(#e6f7fd,#132a33);border-color:light-dark(#bfe9f8,#1f4553)}
+.job .jact>[data-hist]{color:light-dark(#6a46b8,#b9a3f0);background:light-dark(#f2eefb,#241d36);border-color:light-dark(#ddd3f4,#3a2f57)}
+.job .jact>[data-cli]{color:light-dark(#b4501c,#f3a678);background:light-dark(#fdf1ea,#33221a);border-color:light-dark(#f6d9c7,#53372a)}
 </style>
 </head>
 <body>
@@ -672,8 +678,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612191000"></script>
-<script src="supabase.js?v=202612191000"></script>
-<script src="app.js?v=202612191000"></script>
+<script src="config.js?v=202612191100"></script>
+<script src="supabase.js?v=202612191100"></script>
+<script src="app.js?v=202612191100"></script>
 </body>
 </html>
