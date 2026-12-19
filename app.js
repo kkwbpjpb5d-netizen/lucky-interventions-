@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2200';
+const APPV='20261219.2300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -500,6 +500,58 @@ async function jdDrop(j,t,after){
   });
 }
 
+/* ---- agenda (bureau) : prendre une intervention et la glisser plus haut / plus bas dans la journée, ou sur un autre jour ---- */
+let AGD=null,AGDX=0;
+const hm2m=t=>{const m=String(t||'').match(/^(\d{1,2}):(\d{2})/);return m?+m[1]*60+ +m[2]:null};
+const m2hm=m=>{m=Math.max(6*60,Math.min(21*60,Math.round(m/15)*15));return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+function agdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return null;
+  const it=el.closest('.agw [data-ejob]');if(it&&it.dataset.ejob!==AGD.id&&it.closest('[data-agdrop]'))return it;
+  return el.closest('.agw [data-agdrop]')}
+function agdMark(t,y){document.querySelectorAll('.dropon,.dropbef,.dropaft').forEach(e=>e.classList.remove('dropon','dropbef','dropaft'));if(!t)return;
+  if(t.dataset.ejob){const r=t.getBoundingClientRect();AGD.after=y>r.top+r.height/2;t.classList.add(AGD.after?'dropaft':'dropbef')}else t.classList.add('dropon')}
+function agdStart(D,e){D.on=true;const j=JB.find(x=>x.id===D.id),c=client(j.client_id)||{};
+  const g=document.createElement('div');g.className='jghost';g.textContent=`${agHm(j.time)||''} · ${c.rs||'Client'}`;document.body.appendChild(g);D.g=g;
+  document.body.classList.add('dragging');D.el.classList.add('aglift');g.style.left=(e.clientX+12)+'px';g.style.top=(e.clientY+12)+'px';if(navigator.vibrate)try{navigator.vibrate(15)}catch(x){}}
+document.addEventListener('pointerdown',e=>{if(e.button||!isB()||V!=='agenda')return;const el=e.target.closest('.agw [data-ejob]');if(!el||!el.closest('[data-agdrop]'))return;
+  const j=JB.find(x=>x.id===el.dataset.ejob);if(!j)return;
+  const D=AGD={id:j.id,el,x0:e.clientX,y0:e.clientY,on:false,t:null,touch:e.pointerType!=='mouse'};
+  // au doigt : appui long pour prendre l'intervention (sinon on fait défiler la page normalement)
+  if(D.touch)D.lp=setTimeout(()=>{if(AGD===D)agdStart(D,{clientX:D.x0,clientY:D.y0})},380);
+  const mv=ev=>{if(AGD!==D)return;const far=Math.hypot(ev.clientX-D.x0,ev.clientY-D.y0)>6;
+    if(!D.on){if(!far)return;if(D.touch){clearTimeout(D.lp);end();AGD=null;return}agdStart(D,ev)}
+    ev.preventDefault();D.g.style.left=(ev.clientX+12)+'px';D.g.style.top=(ev.clientY+12)+'px';D.t=agdTarget(ev.clientX,ev.clientY);agdMark(D.t,ev.clientY);
+    if(ev.clientY<70)window.scrollBy(0,-14);else if(ev.clientY>innerHeight-90)window.scrollBy(0,14)};
+  const end=()=>{clearTimeout(D.lp);document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);document.removeEventListener('touchmove',tm)};
+  const up=ev=>{end();if(AGD!==D)return;AGD=null;if(!D.on)return;D.g.remove();D.el.classList.remove('aglift');document.body.classList.remove('dragging');agdMark(null);
+    AGDX=Date.now();if(ev.type==='pointercancel'||!D.t)return;agdDrop(j,D.t,D.after)};
+  const tm=ev=>{if(D.on)ev.preventDefault()};
+  document.addEventListener('pointermove',mv,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);document.addEventListener('touchmove',tm,{passive:false});
+});
+// après un glisser, on n'ouvre pas la fiche de l'intervention
+document.addEventListener('click',e=>{if(Date.now()-AGDX<400&&e.target.closest('.agw')){e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener('contextmenu',e=>{if(AGD&&AGD.touch)e.preventDefault()});
+async function agdDrop(j,t,after){
+  const all=JB.filter(x=>x.client_id===j.client_id&&x.date===j.date&&(x.date_fin||'')===(j.date_fin||'')&&(x.time||'')===(j.time||''));
+  const nm=(client(j.client_id)||{}).rs||'Client';
+  if(all.some(x=>jobStatus(x)!=='prevue')){toast('Cette intervention a déjà son rapport : elle ne se déplace plus.');return}
+  const day=t.dataset.ejob?t.closest('[data-agdrop]').dataset.agdrop:t.dataset.agdrop;
+  if(day<HMIN()){toast('Jour trop ancien.');return}
+  const patch={};
+  if(day!==j.date){patch.date=day;if(j.date_fin)patch.date_fin=iso(addD(parse(j.date_fin),Math.round((parse(day)-parse(j.date))/864e5)))}
+  if(t.dataset.ejob&&!j.date_fin){
+    // on se place avant / après l'intervention visée : l'heure est prise entre ses voisines
+    const L=[...t.closest('[data-agdrop]').querySelectorAll('[data-ejob]')].map(x=>JB.find(y=>y.id===x.dataset.ejob)).filter(x=>x&&x.id!==j.id&&!x.date_fin&&hm2m(x.time)!=null&&!all.includes(x));
+    const seen=new Set(),U=L.filter(x=>{const k=x.time;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>hm2m(a.time)-hm2m(b.time));
+    const o=JB.find(y=>y.id===t.dataset.ejob),i=U.findIndex(x=>x.time===o.time);
+    if(i>=0){const a=after?U[i]:U[i-1],b=after?U[i+1]:U[i];
+      const m=a&&b?(hm2m(a.time)+hm2m(b.time))/2:a?hm2m(a.time)+60:hm2m(b.time)-60;let tt=m2hm(m);
+      if(a&&tt<=a.time.slice(0,5))tt=m2hm(hm2m(a.time)+15);if(b&&tt>=b.time.slice(0,5)&&(!a||hm2m(b.time)-hm2m(a.time)>15))tt=m2hm(hm2m(b.time)-15);
+      if(tt!==String(j.time||'').slice(0,5))patch.time=tt}}
+  if(!Object.keys(patch).length)return;
+  busy(null,async()=>{for(const x of all){const r=await must(sb.from('jobs').update(patch).eq('id',x.id).select().single());JB=JB.filter(y=>y.id!==x.id).concat(r)}
+    render();toast(`${nm} → ${fd(patch.date||j.date)}${patch.time?' à '+agHm(patch.time):''}`)});
+}
+
 /* ---- bureau : changer l'ordre de la tournée d'un technicien avec des numéros 1, 2, 3… ---- */
 // les heures restent à leur place (1re heure, 2e heure…) : ce sont les clients qui changent de rang
 function ordSheet(tid,dt){
@@ -618,13 +670,13 @@ function vAgenda(){
   if(agMode==='mois'){
     const d0=parse(day),m0=new Date(d0.getFullYear(),d0.getMonth(),1),st=wkStart(m0);let cells='';
     for(let i=0;i<42;i++){const x=addD(st,i);if(i%7===0&&i&&x.getMonth()!==m0.getMonth()&&x>m0)break;const s=iso(x),out=x.getMonth()!==m0.getMonth();
-      cells+=`<div class="agd${out?' out':''}${s===ts?' tod':''}"><div class="agn"><button type="button" class="agdn" data-agday="${s}" title="Voir la journée"><b>${x.getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${agList(s).map(g=>agChip(g,s)).join('')}</div>`}
+      cells+=`<div class="agd${out?' out':''}${s===ts?' tod':''}" data-agdrop="${s}"><div class="agn"><button type="button" class="agdn" data-agday="${s}" title="Voir la journée"><b>${x.getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" title="Ajouter une intervention le ${fd(s)}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${agList(s).map(g=>agChip(g,s)).join('')}</div>`}
     body=`<div class="cal ag"><div class="calh">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<span>${x}</span>`).join('')}</div><div class="calg">${cells}</div></div>`;
   }else if(agMode==='liste'){
     const rows=R.map(s=>[s,agList(s)]).filter(([,l])=>l.length);
-    body=rows.length?`<div class="agls">${rows.map(([s,l])=>`<div class="aglr${s===ts?' tod':''}"><div class="agld"><button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small><b>${parse(s).getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div><div class="agli">${l.map(g=>agCard(g,s)).join('')}</div></div>`).join('')}</div>`:'<p class="col free">Aucune intervention ce mois-ci avec ces filtres.</p>';
+    body=rows.length?`<div class="agls">${rows.map(([s,l])=>`<div class="aglr${s===ts?' tod':''}" data-agdrop="${s}"><div class="agld"><button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small><b>${parse(s).getDate()}</b></button><button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div><div class="agli">${l.map(g=>agCard(g,s)).join('')}</div></div>`).join('')}</div>`:'<p class="col free">Aucune intervention ce mois-ci avec ces filtres.</p>';
   }else{
-    body=`<div class="agcols" style="--n:${R.length}">${R.map(s=>{const l=agList(s);return `<div class="agcol${s===ts?' tod':''}"><div class="agch">${agMode==='jour'?`<b>${l.length} intervention${l.length>1?'s':''}</b>`:`<button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small> <b>${parse(s).getDate()}</b></button>`}<button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${l.map(g=>agCard(g,s,agMode!=='semaine')).join('')||'<p class="agfree">Rien de prévu</p>'}</div>`}).join('')}</div>`;
+    body=`<div class="agcols" style="--n:${R.length}">${R.map(s=>{const l=agList(s);return `<div class="agcol${s===ts?' tod':''}" data-agdrop="${s}"><div class="agch">${agMode==='jour'?`<b>${l.length} intervention${l.length>1?'s':''}</b>`:`<button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small> <b>${parse(s).getDate()}</b></button>`}<button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${l.map(g=>agCard(g,s,agMode!=='semaine')).join('')||'<p class="agfree">Rien de prévu</p>'}</div>`}).join('')}</div>`;
   }
   const side=`<aside class="agside">
     <button type="button" class="btn-k agnew" data-act="newjob">＋ Créer une intervention</button>
@@ -2152,6 +2204,8 @@ function facDoc(key,ds){
   const D=f.data;if(f.status==='brouillon'&&!D.manual&&ds.length){const s=ds.map(facSection);if(JSON.stringify(s)!==JSON.stringify(D.sections)){D.sections=s;if(!f._new)facSave(key)}}
   return D;
 }
+// tous les forfaits du catalogue (camion, véhicule, technicien…), sauf ceux déjà dans la liste des gaz
+const FORF=()=>{const f=new Set(FLU().map(c=>c.code));return CAT.filter(c=>c.actif!==false&&!f.has(c.code)&&/forfait/i.test(c.designation)).sort((a,b)=>a.designation.localeCompare(b.designation))};
 const FLU=()=>CAT.filter(c=>c.actif!==false&&/azote|recharge|fluide|pipe de charge|forfait (gaz|r\d)|^charge fluide/i.test(c.designation)).sort((a,b)=>a.designation.localeCompare(b.designation));
 function facAddCat(i,code){const c=catOf(code),D=FAC[cur]&&FAC[cur].data;if(!c||!D||!D.sections[i])return;const P=PRIX[c.code];D.sections[i].lines.push({ref:c.code,des:String(c.designation).toUpperCase(),q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P&&P.prix_ht!=null?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});D.manual=true;facSave(cur);render();toast('Ajouté : '+c.designation.slice(0,40))}
 const ageJ=s=>Math.round((today()-parse(s))/864e5);
@@ -2243,9 +2297,9 @@ function vFac(){
    <label class="f" style="margin-top:8px">Titre<input data-fch="titre" value="${esc(D.titre)}"></label></div></div>
   <div class="sheetf"><div class="side">CLIENT</div><div class="sec"><p class="note" style="margin:0 0 6px">Adresse de facturation (retenue pour les mois suivants).</p><div class="grid">${I('Raison sociale','buyer.rs')}${I('Adresse','buyer.adresse')}${I('Code postal','buyer.cp',{im:'numeric'})}${I('Ville','buyer.ville')}${I('SIRET','buyer.siret',{im:'numeric'})}${I('N° de TVA','buyer.tva')}${I('Email','buyer.email',{type:'email'})}</div></div></div>
   <div class="sheetf"><div class="side">LIGNES</div><div class="sec"><div class="scroll"><table class="pft fact"><thead><tr><th>Libellé</th><th>Quantité</th><th>Unité</th><th>P.U HT</th><th>TVA %</th><th class="num">Total HT</th><th></th></tr></thead><tbody>
-   ${D.sections.map((s,i)=>`<tr class="fsec"><td colspan="6"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier"></td><td><button type="button" class="sclr" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></td></tr>
+   ${D.sections.map((s,i)=>`<tr class="fsec"><td colspan="6"><div class="fsh"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier">${(s.bons||[]).map(id=>{const b=bon(id);return b?`<button type="button" class="fsr" data-fcbon="${id}" title="Ouvrir le rapport du technicien">Voir le rapport${s.bons.length>1?' du '+fd(b.date):''}</button>`:''}).join('')}</div></td><td><button type="button" class="sclr" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></td></tr>
     ${s.lines.map((l,j)=>`<tr><td><input data-fcl="${i}.${j}.des" value="${esc(l.des)}" aria-label="Libellé"></td><td><input data-fcl="${i}.${j}.q" value="${esc(l.q)}" inputmode="decimal" class="n" aria-label="Quantité"></td><td><select data-fcl="${i}.${j}.unit" aria-label="Unité">${UNITS.map(([u,lb])=>`<option value="${u}" ${u===l.unit?'selected':''}>${lb}</option>`).join('')}</select></td><td><input data-fcl="${i}.${j}.pu" value="${esc(l.pu)}" inputmode="decimal" class="n" aria-label="Prix unitaire HT"></td><td><input data-fcl="${i}.${j}.tva" value="${esc(l.tva)}" inputmode="decimal" class="n" aria-label="TVA"></td><td class="num" data-fclt="${i}.${j}">${eur(r2(num(l.q)*num(l.pu)))}</td><td><button type="button" class="sclr" data-fcdel="${i}.${j}" aria-label="Supprimer la ligne">✕</button></td></tr>`).join('')}
-    <tr><td colspan="7"><div class="row fadd"><button type="button" data-fcadd="${i}">+ Ligne libre</button><button type="button" data-fccat="${i}">+ Depuis le catalogue</button>${FLU().length?`<select data-fcq="${i}" aria-label="Ajouter un fluide ou de l'azote"><option value="">⚡ Gaz, azote, recharge…</option>${FLU().map(c=>`<option value="${esc(c.code)}">${esc(c.designation)}${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?' – '+eur(PRIX[c.code].prix_ht):''}</option>`).join('')}</select>`:''}</div></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
+    <tr><td colspan="7"><div class="row fadd"><button type="button" data-fcadd="${i}">+ Ligne libre</button><button type="button" data-fccat="${i}">+ Depuis le catalogue</button>${[[FLU(),'Gaz, azote, recharge…',"Ajouter un fluide ou de l'azote"],[FORF(),'Forfaits (camion, véhicule, technicien…)','Ajouter un forfait']].map(([L,t,al])=>L.length?`<select class="fqs" data-fcq="${i}" aria-label="${al}"><option value="">${t}</option>${L.map(c=>`<option value="${esc(c.code)}">${esc(c.designation)}${PRIX[c.code]&&PRIX[c.code].prix_ht!=null?' – '+eur(PRIX[c.code].prix_ht):''}</option>`).join('')}</select>`:'').join('')}</div></td></tr>`).join('')||'<tr><td colspan="7" class="note">Aucun dossier ce mois-ci.</td></tr>'}
    </tbody></table></div>
    <div class="tot" id="factot" style="margin-top:12px">${pfTotHtml(T)}</div>
    <label class="f" style="margin-top:10px">Mention (facultatif)<textarea data-fch="note" rows="2">${esc(D.note)}</textarea></label></div></div>
@@ -2950,6 +3004,8 @@ document.addEventListener('click',e=>{
   if(d.chdel){CH.lignes.splice(+d.chdel,1);return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.fac)return go('fac',d.fac);
+  if(d.fcbon){const k=cur,id=d.fcbon;cur=id;try{preview()}finally{cur=k}
+    const sh=$('sheet');if(sh&&sh.firstElementChild)sh.firstElementChild.insertAdjacentHTML('afterend',`<p class="note" style="margin:0 0 10px">Aperçu du rapport envoyé par ${esc(tname(bon(id).tech_id)||'le technicien')}. <button type="button" class="lnk" data-bon="${id}">Ouvrir le rapport complet (photos, signatures)</button></p>`);return}
   if(d.facent){const [ids,e]=d.facent.split('|');const L=ids.split(',').map(id=>BN.find(b=>b.id===id)).filter(Boolean);
     L.forEach(b=>b.cli.entrepot='Métro '+e);(async()=>{for(const b of L){try{await saveBon(b)}catch(er){toast(errMsg(er))}}})();
     const c=L[0]&&client(L[0].client_id);if(c&&!String(c.entrepot||'').trim()){c.entrepot='Métro '+e;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)))}

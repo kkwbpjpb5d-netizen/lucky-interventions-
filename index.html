@@ -1185,6 +1185,16 @@ html:has(.tfoot){scroll-padding-top:180px;scroll-padding-bottom:150px}
 .pfqk[aria-pressed=true] i{background:var(--navy);border-color:var(--navy)}
 .pfqk[aria-pressed=true] i:after{content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 
+/* facture du mois : listes rapides et lien vers le rapport */
+.fadd .fqs{height:32px;min-height:32px;font-size:12.5px;padding:0 8px;max-width:260px;width:auto}
+.fsh{display:flex;gap:8px;align-items:center}.fsh input{flex:1 1 auto;min-width:0}
+.fsh .fsr{flex:none;height:30px;min-height:30px;padding:0 10px;font-size:12px;font-weight:600;border-radius:7px;border:1px solid var(--rule);background:var(--paper);color:var(--navy);white-space:nowrap;cursor:pointer}
+.fsh .fsr:hover{border-color:var(--navy)}
+@media (max-width:640px){.fsh{flex-wrap:wrap}.fsh .fsr{flex:1 1 auto}}
+/* agenda : glisser une intervention */
+.agw [data-agdrop] [data-ejob]{touch-action:manipulation}.agw [data-ejob].aglift{opacity:.35}
+.agw .dropbef{box-shadow:0 -3px 0 0 var(--yel)!important}.agw .dropaft{box-shadow:0 3px 0 0 var(--yel)!important}
+.agw [data-agdrop].dropon{outline:3px dashed var(--yel)!important;outline-offset:-3px;background:light-dark(#fbfde9,#232b12)}
 /* factures du mois : nouvelle page */
 .fpage .fmon{gap:6px}.fpage .fmon b{min-width:120px;text-align:center;font-size:14px}
 .fpage .fch2{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 18px;background:var(--navy);border-color:var(--navy);color:#fff}
@@ -1228,8 +1238,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612192200"></script>
-<script src="supabase.js?v=202612192200"></script>
-<script src="app.js?v=202612192200"></script>
+<script src="config.js?v=202612192300"></script>
+<script src="supabase.js?v=202612192300"></script>
+<script src="app.js?v=202612192300"></script>
 </body>
 </html>
