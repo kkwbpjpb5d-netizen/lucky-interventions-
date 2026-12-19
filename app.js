@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2900';
+const APPV='20261219.3000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -352,6 +352,7 @@ async function go(v,id){
     if(v==='compta'){render();await loadR()}
     if(v==='heures')await loadH();
     if(v==='facs'||v==='fac')await loadFac();
+    if(v==='facs')await loadFacX();
     if(v==='pfs'||v==='pf')await loadPFT();
   }catch(e){if(isNet(e))setOff(true);else toast(errMsg(e))}
   render();window.scrollTo(0,0);
@@ -2251,6 +2252,20 @@ function pfPrint(b){
 // puis le forfait déplacement de la zone cochée, la main d'œuvre au taux Métro ou Lucky, les pièces.
 const FK={metro:{l:'SAV Métro',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE -SAV NANTERRE"},lrms:{l:'LRMS (livraisons Métro)',t:'LIVRAISON / INSTALLATION',mo:"FORFAIT MAIN D'OEUVRE"},lucky:{l:'SAV Lucky',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE"},be:{l:"Bureau d'études",t:"BUREAU D'ETUDES - INSTALLATION",mo:"FORFAIT MAIN D'OEUVRE"}};
 let FAC={},FACERR='',facM=iso(today()).slice(0,7),facT='',facK='',FCH=[],FCHF=false;
+/* Tickets et BL du mois affiché dans « Factures du mois » (catégories Tickets / BL) */
+let FTK=[],FBL=[],facCat='',FXM='';
+async function loadFacX(force){
+  if(OFF||(!force&&FXM===facM))return;const [y,m]=facM.split('-').map(Number);const a=facM+'-01',b=iso(new Date(y,m,1));
+  const [t,l]=await Promise.all([sb.from('tickets').select('*').gte('date',a).lt('date',b).order('date',{ascending:false}),sb.from('bls').select('*').gte('date',a).lt('date',b).order('date',{ascending:false})]);
+  FTK=t.error?[]:t.data;FBL=l.error?[]:l.data;FXM=facM;
+  await signUrls('tickets',[...FTK.flatMap(x=>[x.path,cptOf(x)]),...FBL.flatMap(x=>x.pages||[])].filter(Boolean));
+}
+function facXList(kind,k){
+  if(kind==='tk'){const L=FTK.filter(t=>(t.tech_id||'')===k);
+    open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Tickets · ${esc(tname(k)||'Bureau')}</h2><p class="note" style="margin-top:0">${cap(monF.format(parse(facM+'-01')))} · ${L.length} ticket${L.length>1?'s':''} · ${eur(tkSum(L))}</p><div class="tks">${L.map(tkCard).join('')||'<p class="note">Aucun ticket.</p>'}</div>`);return}
+  const L=FBL.filter(l=>(l.fournisseur||'').trim().toLowerCase()===k);
+  open(`<button class="x" type="button" data-act="close">Fermer</button><h2>BL · ${esc(L[0]&&L[0].fournisseur||'Sans fournisseur')}</h2><p class="note" style="margin-top:0">${cap(monF.format(parse(facM+'-01')))} · ${L.length} BL</p><div class="tks">${L.map(blCard).join('')||'<p class="note">Aucun BL.</p>'}</div>`);
+}
 const facKey=(k,p,g)=>k+'|'+p+'|'+g;
 let FACPEND={};
 // enregistre tout de suite les factures modifiées il y a moins d'une seconde, avant de relire la base
@@ -2396,7 +2411,23 @@ function vFacs(){
   const K=I.filter(x=>x.g.kind==='lucky');
   const secK=K.length?`<section class="fsec2">${b6h('SAV Lucky · nos clients',`${K.length} facture${K.length>1?'s':''} · ${sum(K)} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Client</th><th class="num">Dossiers</th><th class="ftk">Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${K.map(x=>`<tr data-fac="${esc(x.key)}"><td><b>${esc(x.D.buyer.rs||'— à compléter —')}</b>${facTid(x.g.groupe)!==null?`<span class="b6blk b6mut">${esc(tname(facTid(x.g.groupe))||'Sans technicien')}</span>`:''}</td><td class="num">${x.D.sections.length}</td><td class="ftk">${facAvs(x.g.ds)}</td><td>${facPill(x.f)}</td><td class="num"><b>${eur(x.ht)}</b></td></tr>`).join('')}</tbody></table></div></div></section>`:'';
   const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM);
-  const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE']];
+  // Tickets : une carte par technicien
+  const TKx=FTK.filter(t=>!facT||t.tech_id===facT);const tkG={};TKx.forEach(t=>{(tkG[t.tech_id||'']=tkG[t.tech_id||'']||[]).push(t)});
+  const xPill=n=>n?`<span class="b6pill b6-warn">${n} à vérifier</span>`:'<span class="b6pill b6-ok">Complet</span>';
+  const secT=`<section class="fsec2">${b6h('Tickets · une carte par technicien',TKx.length?`${TKx.length} ticket${TKx.length>1?'s':''} · ${eur(tkSum(TKx))} TTC`:'')}${TKx.length?`<div class="fcards">${Object.entries(tkG).map(([k,l])=>{const nP=l.filter(t=>t.path).length,bad=l.filter(t=>!t.path||!num(t.montant)).length;
+    return `<button type="button" class="b6card fcard" data-factk="${esc(k)}"><span class="b6row b6sb"><b class="fcn">Tickets · ${esc(tname(k)||'Bureau')}</b>${xPill(bad)}</span><span class="fml">${esc([...new Set(l.map(t=>t.category||'Carburant'))].join(' · '))}</span><span class="b6row b6sb fcb"><span class="b6sub">${l.length} ticket${l.length>1?'s':''} · ${nP} photo${nP>1?'s':''}</span>${k?facAvs([l]):''}</span><span class="fct">${eur(tkSum(l))} <small>TTC</small></span></button>`}).join('')}</div>`:'<div class="b6card b6pad"><p class="b6mut">Aucun ticket ce mois-ci.</p></div>'}</section>`;
+  // BL : une carte par fournisseur
+  const BLx=FBL.filter(l=>!facT||l.tech_id===facT);const blG={};BLx.forEach(l=>{const k=(l.fournisseur||'').trim().toLowerCase();(blG[k]=blG[k]||[]).push(l)});
+  const secBL=`<section class="fsec2">${b6h('BL · une carte par fournisseur',BLx.length?`${BLx.length} BL`:'')}${BLx.length?`<div class="fcards">${Object.entries(blG).map(([k,l])=>{const pg=l.reduce((s,x)=>s+(x.pages||[]).length,0),nm=l.filter(x=>!x.mailed_at).length;
+    return `<button type="button" class="b6card fcard" data-facbl="${esc(k)}"><span class="b6row b6sb"><b class="fcn">BL · ${esc(l[0].fournisseur||'Sans fournisseur')}</b>${nm?`<span class="b6pill b6-warn">${nm} mail à renvoyer</span>`:'<span class="b6pill b6-env">Envoyés</span>'}</span><span class="fml">${esc(l.map(x=>x.numero).filter(Boolean).slice(0,4).map(n=>'N° '+n).join(' · ')||'Sans numéro')}</span><span class="b6row b6sb fcb"><span class="b6sub">${l.length} BL · ${pg} page${pg>1?'s':''}</span>${facAvs([l])}</span></button>`}).join('')}</div>`:'<div class="b6card b6pad"><p class="b6mut">Aucun BL ce mois-ci.</p></div>'}</section>`;
+  // Prévisite : catégorie prête pour les futurs rapports de prévisite
+  const PVx=inM.filter(b=>b.kind==='previsite'&&has([b]));
+  const secP=`<section class="fsec2">${b6h('Prévisite',PVx.length?`${PVx.length} prévisite${PVx.length>1?'s':''}`:'')}${PVx.length?`<div class="fcards">${PVx.map(b=>`<button type="button" class="b6card fcard" data-bon="${b.id}"><span class="b6row b6sb"><b class="fcn">${esc(b.cli.rs||'Sans nom')}</b><span class="b6pill b6-warn">Devis à faire</span></span><span class="fml">${esc(b.cli.ville||'')}</span><span class="b6row b6sb fcb"><span class="b6sub">${fd(b.date)}</span>${facAvs([[b]])}</span></button>`).join('')}</div>`:'<div class="b6card b6pad fpvide"><p class="b6mut">Le rapport de prévisite arrive bientôt : dès qu\'un technicien en envoie un, il se range ici automatiquement.</p></div>'}</section>`;
+  const nOf={lrms:L.length+R.length,metro:M.length+W.length,lucky:K.length,be:BQ.length,tk:TKx.length,bl:BLx.length,pv:PVx.length};
+  const CATB=[['','Tout'],['lrms','LRMS'],['metro','SAV Métro'],['lucky','SAV Lucky'],['be',"Bureau d'études"],['tk','Tickets'],['bl','BL'],['pv','Prévisite']];
+  const catbar=`<div class="b6row b6wrap fcat" role="group" aria-label="Catégorie">${CATB.map(([k,l])=>`<button type="button" class="b6chip${facCat===k?' on':''}" data-faccat="${k}" aria-pressed="${facCat===k}">${l}${k?` <span class="fcatn">${nOf[k]}</span>`:''}</button>`).join('')}</div>`;
+  const sh=k=>!facCat||facCat===k;
+  const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE'],['previsite','Prévisite']];
   const grid=facT?'':`<details class="b6card fwait"><summary><b>Rapports du mois par technicien</b><span class="b6sub">${inM.length} rapport${inM.length>1?'s':''}</span></summary><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Technicien</th>${cats.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">CA estimé HT</th></tr></thead><tbody>${[...T,{id:null,name:'Bureau / non attribué'}].map(p=>{const bs=inM.filter(b=>p.id?b.tech_id===p.id:!T.some(t=>t.id===b.tech_id));if(!bs.length&&!p.id)return '';
     return `<tr${p.id?` data-fact="${p.id}"`:''}><td><span class="b6r">${p.id?b6av(p.id,'s'):''}<b>${esc(p.name)}</b></span></td>${cats.map(([k])=>`<td class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div></details>`;
   // détail d'un technicien
@@ -2406,8 +2437,8 @@ function vFacs(){
   return `<div class="b6 fpage">${b6head('Comptabilité','Factures du mois',nav+seg)}
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
   ${alerts.length?`<div class="b6card b6pad fal">${alerts.map(x=>`<p>${x}</p>`).join('')}</div>`:''}
-  ${chips}${kpis}${chain}${perso()}${secL}${secM}${secB}${secK}
-  ${!I.length&&!R.length?'<div class="b6card b6pad"><p class="b6mut">Aucune facture pour ce choix ce mois-ci.</p></div>':''}
+  ${chips}${kpis}${chain}${catbar}${perso()}${sh('lrms')?secL:''}${sh('metro')?secM:''}${sh('lucky')?secK:''}${sh('be')?secB:''}${sh('tk')?secT:''}${sh('bl')?secBL:''}${sh('pv')?secP:''}
+  ${!facCat&&!I.length&&!R.length?'<div class="b6card b6pad"><p class="b6mut">Aucune facture pour ce choix ce mois-ci.</p></div>':''}
   ${grid}
   <p class="b6sub">Les factures se préparent toutes seules à partir des rapports envoyés. Tant qu'une facture n'est pas validée ni retouchée, elle se complète à chaque nouveau rapport. Un dossier SAV Métro est facturé une fois clôturé, le mois du dernier passage.</p></div>`;
 }
@@ -3098,9 +3129,9 @@ document.addEventListener('click',e=>{
   if(d.bon){close();if(cerfaStop(d.bon))return;return go('bon',d.bon)}
   if(d.cli)return go('client',d.cli);
   if(d.blm)return busy(t,async()=>{const r=await mailIt({bl_id:d.blm});toast('BL envoyé par mail à '+r.to);close();await loadBL();render()});
-  if(d.bl)return blForm(BLS.find(x=>x.id===d.bl)||PFB.find(x=>x.id===d.bl));
+  if(d.bl)return blForm(BLS.find(x=>x.id===d.bl)||FBL.find(x=>x.id===d.bl)||PFB.find(x=>x.id===d.bl));
   if(d.dbl)return busy(t,async()=>{if(!confirm('Supprimer ce BL ?'))return;const l=BLS.find(x=>x.id===d.dbl);await must(sb.from('bls').delete().eq('id',d.dbl));if(l&&l.pages.length)await sb.storage.from('tickets').remove(l.pages);close();await loadBL();if(V==='pfs')await loadPFT();render();toast('BL supprimé')});
-  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk)||(RD&&RD.fuel||[]).find(x=>x.id===d.tk));
+  if(d.tk)return ticketForm(TK.find(x=>x.id===d.tk)||FTK.find(x=>x.id===d.tk)||BT.find(x=>x.id===d.tk)||PFT.find(x=>x.id===d.tk)||(RD&&RD.fuel||[]).find(x=>x.id===d.tk));
   if(d.tech)return go('tech',d.tech);
   if(d.tday){tDay=d.tday;return render()}
   if(d.eqday){const ch=d.eqday.slice(0,7)!==eqDay.slice(0,7);eqDay=d.eqday;if(ch){month=eqDay.slice(0,7);return busy(null,async()=>{await loadTickets();render()})}return render()}
@@ -3140,6 +3171,9 @@ document.addEventListener('click',e=>{
     const sh=$('sheet');if(sh&&sh.firstElementChild)sh.firstElementChild.insertAdjacentHTML('afterend',`<p class="note" style="margin:0 0 10px">Aperçu du rapport envoyé par ${esc(tname(bon(id).tech_id)||'le technicien')}. <button type="button" class="lnk" data-bon="${id}">Ouvrir le rapport complet (photos, signatures)</button></p>`);return}
   if(d.facent){const [ids,e]=d.facent.split('|');return facMove(ids.split(','),e)}
   if(d.fact!==undefined){facT=d.fact;return render()}
+  if(d.faccat!==undefined){facCat=d.faccat;return render()}
+  if(d.factk!==undefined)return facXList('tk',d.factk);
+  if(d.facbl!==undefined)return facXList('bl',d.facbl);
   if(d.fack!==undefined){facK=d.fack;return render()}
   if(d.facsep!==undefined){try{localStorage.setItem('lucky-facsep',d.facsep)}catch(e){}return render()}
   if(d.facchain){FCH=JSON.parse(d.facchain);FCHF=true;return go('fac',FCH[0])}
@@ -3147,7 +3181,7 @@ document.addEventListener('click',e=>{
     if(n===1){const f=FAC[cur];if(f&&f.status==='brouillon')facSave(cur,'prete')}
     const j=i+n;if(j>=FCH.length){const k=FCH.length;FCH=[];go('facs');return toast(k+' facture'+(k>1?'s':'')+' validée'+(k>1?'s':'')+' : elles sont « Prêtes ».')}
     if(j<0)return;FCHF=true;return go('fac',FCH[j])}
-  if(d.facm){const [y,mm]=facM.split('-').map(Number);facM=iso(new Date(y,mm-1+(+d.facm),1)).slice(0,7);return render()}
+  if(d.facm){const [y,mm]=facM.split('-').map(Number);facM=iso(new Date(y,mm-1+(+d.facm),1)).slice(0,7);render();return loadFacX().then(()=>{if(V==='facs')render()}).catch(()=>{})}
   if(d.fsdel!==undefined){const D=FAC[cur].data;if(!confirm('Retirer ce dossier de la facture ?'))return;D.sections.splice(+d.fsdel,1);D.manual=true;facSave(cur);return render()}
   if(d.fcdel!==undefined){const [i,j]=d.fcdel.split('.').map(Number);const D=FAC[cur].data;D.sections[i].lines.splice(j,1);D.manual=true;facSave(cur);return render()}
   if(d.fcadd!==undefined){const D=FAC[cur].data;const L=D.sections[+d.fcadd].lines;L.push({ref:'',des:'',q:1,unit:'U',pu:0,tva:num(S.tva)||20});D.manual=true;facSave(cur);render();const e=document.querySelector(`[data-fcl="${d.fcadd}.${L.length-1}.des"]`);if(e)e.focus();return}
@@ -3214,7 +3248,7 @@ document.addEventListener('click',e=>{
     await must(sb.from('charges').upsert({id:1,data,updated_at:new Date().toISOString()}));CH=data;CHX=null;render();toast('Charges enregistrées')});
   if(a==='pushon')return busy(t,async()=>{PUSHERR='';try{const ok=await pushSub(true);if(ok){render();toast('🔔 Notifications activées');const reg=await navigator.serviceWorker.ready;reg.showNotification('🔔 Notifications activées',{body:'Vous recevrez ici les rappels des heures et des rapports.',icon:'icon2-192.png'}).catch(()=>{})}else render()}catch(e){PUSHERR=errMsg(e);render()}});
   if(a==='pushre')return location.reload();
-  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();render();toast('À jour')});
+  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();if(V==='facs')await loadFacX(1);render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
