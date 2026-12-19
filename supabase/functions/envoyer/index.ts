@@ -10,8 +10,8 @@ const CO = {
   addr: '10 rue des Pyrénées - DIDENHEIM 68350',
   tel: '03 89 45 72 23 - 06 34 84 37 12',
 }
-const KLONG: Record<string, string> = { metro: "Bon d'intervention Métro", lucky: "Bon d'intervention Lucky SAV", lrms: "Rapport d'intervention LRMS", pv: 'PV de réception Métro' }
-const KFILE: Record<string, string> = { metro: 'Bon_Metro', lucky: 'Bon_Lucky_SAV', lrms: 'Rapport_LRMS', pv: 'PV_reception_Metro' }
+const KLONG: Record<string, string> = { metro: "Bon d'intervention Métro", lucky: "Bon d'intervention Lucky SAV", lrms: "Rapport d'intervention LRMS", pv: 'PV de réception Métro', be: "Rapport d'intervention - Bureau d'études" }
+const KFILE: Record<string, string> = { metro: 'Bon_Metro', lucky: 'Bon_Lucky_SAV', lrms: 'Rapport_LRMS', pv: 'PV_reception_Metro', be: 'Rapport_Bureau_etudes' }
 const MAX_ATTACH = 30 * 1024 * 1024 // reste sous la limite de 40 Mo du service d'envoi
 
 const cors = {
@@ -384,6 +384,101 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     y -= 18
     foot1 = 'Rapport rempli en ligne · ' + CO.name + ' · N° ' + nb(b.num)
     foot2 = CO.name + ' - ' + CO.addr + ' - 06 34 84 37 12'
+  } else if (kind === 'be') {
+    // Rapport d'intervention · Bureau d'études (5 étapes)
+    const E = b.be || {}, NAVY = rgb(0.13, 0.2, 0.37), LIME = rgb(0.67, 0.78, 0), LN = rgb(0.79, 0.8, 0.82), MUT = rgb(0.33, 0.36, 0.39)
+    const Q = (Array.isArray(E.equip) ? E.equip : []).filter((p: any) => String(p.nom || '').trim())
+    const on = (o: any, k: string) => !!o && o[k] === 'oui'
+    page.drawRectangle({ x: M, y: y - 58, width: CW, height: 58, color: NAVY })
+    t(M + 12, y - 16, CO.name, 8.5, B, rgb(1, 1, 1))
+    t(M + 12, y - 34, "Rapport d'intervention · Bureau d'études", 14, B, rgb(1, 1, 1))
+    t(M + 12, y - 48, '10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12', 8, R, rgb(0.85, 0.87, 0.92))
+    const bw = 150, bx = W - M - bw - 10
+    page.drawRectangle({ x: bx, y: y - 48, width: bw, height: 38, color: rgb(1, 1, 1) })
+    t(bx + 8, y - 21, 'N° DE DOSSIER BE', 7, B, rgb(0.31, 0.37, 0))
+    t(bx + 8, y - 38, E.dossier || '', 12, B)
+    page.drawLine({ start: { x: bx + 8, y: y - 41 }, end: { x: bx + bw - 8, y: y - 41 }, thickness: 1.2, color: LIME })
+    y -= 74
+    const dates = fd(b.date) + (E.dateFin && E.dateFin !== b.date ? ' au ' + fd(E.dateFin) : '')
+    const cw3 = CW / 3
+    const g3 = (items: [string, unknown][]) => {
+      ensure(30)
+      let h = 0
+      items.forEach(([l, v], i) => {
+        const x = M + i * cw3
+        t(x, y, l, 7.5, R, MUT)
+        const ls = wrap(v, cw3 - 10, 9, B)
+        ls.forEach((s, j) => t(x, y - 11 - j * 11, s, 9, B))
+        h = Math.max(h, 11 + ls.length * 11)
+      })
+      y -= h + 6
+    }
+    g3([['Raison sociale', cli.rs], ['Adresse', [cli.adresse, [cli.cp, cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')], ['Contact sur place', [cli.contact, cli.tel].filter(Boolean).join(' · ')]])
+    g3([['Rapport n°', nb(b.num)], ["Entrepôt / donneur d'ordre", cli.entrepot || "Bureau d'études"], ["Date(s) d'intervention", dates]])
+    y -= 2
+    // une étape : pastille + titre, puis cases sur 1 ou 2 colonnes
+    const step = (n: number, title: string, boxes: [boolean, string][], cols: number, note = '') => {
+      const colW = (CW - 44) / cols, rows = Math.ceil(boxes.length / cols)
+      const noteL = note ? wrap(note, CW - 44, 9) : []
+      const h = 24 + Math.max(rows, boxes.length ? 1 : 0) * 14 + noteL.length * 12 + 8
+      ensure(h + 6)
+      page.drawRectangle({ x: M, y: y - h, width: CW, height: h, borderColor: LN, borderWidth: 0.8 })
+      page.drawCircle({ x: M + 18, y: y - 16, size: 9, color: NAVY })
+      const ns = String(n)
+      t(M + 18 - B.widthOfTextAtSize(ns, 9) / 2, y - 19, ns, 9, B, rgb(1, 1, 1))
+      t(M + 36, y - 19, title, 10, B)
+      let yy = y - 36
+      boxes.forEach(([o, l], i) => {
+        const c = i % cols, r = Math.floor(i / cols)
+        const lab = wrap(l, colW - 26, 9)[0] || ''
+        chk(M + 36 + c * colW, yy - r * 14, o, lab)
+      })
+      yy -= rows * 14
+      noteL.forEach((s) => { t(M + 36, yy, s, 9, R, n === 5 ? pen : MUT); yy -= 12 })
+      y -= h + 6
+    }
+    step(1, 'Livraison et pose des équipements', Q.map((p: any) => [p.pose === 'oui', String(p.nom)] as [boolean, string]), 2)
+    step(2, 'Raccordements', [['elec', 'Électricité'], ['eau', 'Eau'], ['evac', 'Évacuation'], ['gaz', 'Gaz'], ['extr', 'Extraction / hotte'], ['froid', 'Froid']].map(([k, l]) => [on(E.racc, k), l] as [boolean, string]), 3, E.raccNote ? 'Remarque : ' + E.raccNote : '')
+    step(3, 'Essais et mise en service', Q.map((p: any) => [p.ess === 'oui', String(p.nom)] as [boolean, string]), 2)
+    step(4, 'Contrôles avant départ', [['gaz', 'Étanchéité gaz contrôlée'], ['essais', 'Essais de fonctionnement'], ['form', "Formation du client à l'utilisation"], ['notice', 'Notice et garanties remises'], ['net', 'Chantier nettoyé, déchets évacués']].map(([k, l]) => [on(E.ctrl, k), l] as [boolean, string]), 2)
+    step(5, 'Réserves et travaux restants', [], 1, E.reserves || ' ')
+    // commentaires
+    {
+      const hw = CW / 2 - 6
+      const a = wrap(E.comTech || '', hw - 16, 9), c = wrap(E.comCli || '(facultatif)', hw - 16, 9)
+      const h = 26 + Math.max(a.length, c.length, 2) * 12
+      ensure(h + 6)
+      ;[[M, 'Commentaire du technicien', a, pen], [M + hw + 12, 'Commentaire du client', c, E.comCli ? pen : MUT]].forEach(([x, l, ls, col]: any) => {
+        page.drawRectangle({ x, y: y - h, width: hw, height: h, borderColor: LN, borderWidth: 0.8 })
+        t(x + 8, y - 14, l, 9, B)
+        ls.forEach((s: string, i: number) => t(x + 8, y - 28 - i * 12, s, 9, R, col))
+      })
+      y -= h + 8
+    }
+    ensure(26)
+    page.drawRectangle({ x: M, y: y - 20, width: CW, height: 22, color: rgb(0.95, 0.96, 0.89) })
+    {
+      let x = M + 8
+      t(x, y - 13, 'Réception du client :', 9, B); x += B.widthOfTextAtSize('Réception du client :', 9) + 12
+      ;[['conf', 'Conforme'], ['res', 'Avec réserves'], ['form', 'Formation reçue']].forEach(([k, l]) => { x = chk(x, y - 13, on(E.recep, k), l) })
+    }
+    y -= 30
+    // signatures : technicien, client, cachet
+    ensure(110)
+    const w3 = (CW - 20) / 3
+    const sgb = async (x: number, label: string, name: string, d: string) => {
+      page.drawRectangle({ x, y: y - 100, width: w3, height: 100, borderColor: LN, borderWidth: 0.8 })
+      wrap(label, w3 - 12, 8.5).forEach((s, i) => t(x + 6, y - 12 - i * 10, s, 8.5))
+      if (name) t(x + 6, y - 34, name, 9, B, pen)
+      const u = dataUrlBytes(d)
+      if (u) { try { const img = await pdf.embedPng(u); const s = Math.min((w3 - 12) / img.width, 54 / img.height); page.drawImage(img, { x: x + 6, y: y - 96, width: img.width * s, height: img.height * s }) } catch { /* ignorée */ } }
+    }
+    await sgb(M, 'Nom et signature du technicien', tech, b.sigTech)
+    await sgb(M + w3 + 10, 'Nom et signature du client, en toutes lettres', b.nomClient || '', b.sigClient)
+    await sgb(M + 2 * (w3 + 10), "Cachet de l'entreprise", '', '')
+    y -= 110
+    foot1 = 'Rapport rempli en ligne · ' + CO.name + ' · N° ' + nb(b.num) + (E.dossier ? ' · Dossier BE ' + E.dossier : '')
+    foot2 = CO.name + ' - ' + CO.addr + ' - 06 34 84 37 12'
   } else {
     // PV de réception Métro
     const P = b.pv || {}
@@ -583,7 +678,7 @@ export default {
           }
           // Prix du catalogue : lus avec la clé du serveur, car les techniciens n'y ont pas accès.
           // Ils ne vont que dans le mail adressé au bureau, jamais dans la réponse renvoyée à l'appli.
-          const codes = [...new Set([...(b.lignes || []), ...((b.liv || {}).produits || [])].map((l: any) => l?.code).filter(Boolean))]
+          const codes = [...new Set([...(b.lignes || []), ...((b.liv || {}).produits || []), ...((b.be || {}).equip || [])].map((l: any) => l?.code).filter(Boolean))]
           const P: Prix = {}
           if (codes.length) {
             const { data: pr } = await ctx.supabaseAdmin.from('catalogue_prix').select('code,prix_ht').in('code', codes)
@@ -608,6 +703,10 @@ export default {
             ? [['Métro de', L.metroDe], ['Produits', (L.produits || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom} (livré ${yn(p.livre)}, raccordé ${yn(p.racc)}, mis en service ${yn(p.serv)}, expliqué ${yn(p.expl)})`).join('\n')],
                ['Commentaires technicien', L.comTech], ['Fourniture facturée', L.fourniture], ['Commentaires client', L.comClient],
                ['Client satisfait', yn(L.avis?.qual)], ['Dégâts à la livraison', yn(L.avis?.degats)], ['Paiement au livreur', L.paye ? (L.payeMode || 'oui') : '']]
+            : K === 'be'
+            ? [['N° dossier BE', b.be?.dossier || ''], ["Entrepôt / donneur d'ordre", b.cli.entrepot], ['Jusqu\'au', b.be?.dateFin && b.be.dateFin !== b.date ? fd(b.be.dateFin) : ''],
+               ['Équipements', (b.be?.equip || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom} (posé ${yn(p.pose)}, mis en service ${yn(p.ess)})`).join('\n')],
+               ['Réserves', b.be?.reserves || ''], ['Commentaire technicien', b.be?.comTech || ''], ['Commentaire client', b.be?.comCli || '']]
             : K === 'pv'
             ? [['Enseigne', PV.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', PV.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [PV.repNom || tech, PV.repFonction].filter(Boolean).join(', ')]]
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
@@ -625,7 +724,7 @@ export default {
               photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '',
               ].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
-          const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro' }
+          const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro', be: "Rapport Bureau d'études" }
           // copies : celles réglées par le bureau pour ce type de rapport, moins celles décochées, plus celles ajoutées sur le bon
           const MRE = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i
           const split = (x: unknown) => String(x || '').split(/[;,\s]+/).map((e) => e.trim()).filter((e) => MRE.test(e))
@@ -650,7 +749,7 @@ export default {
             const ce = split(cr?.email)[0] || ''
             if (ce && !toL.has(ce.toLowerCase())) {
               try {
-                const lab: Record<string, string> = { metro: "le bon d'intervention du SAV Métro", lucky: "le bon d'intervention de notre SAV", lrms: 'le rapport de livraison et de mise en service', pv: 'le procès-verbal de réception' }
+                const lab: Record<string, string> = { metro: "le bon d'intervention du SAV Métro", lucky: "le bon d'intervention de notre SAV", lrms: 'le rapport de livraison et de mise en service', pv: 'le procès-verbal de réception', be: "le rapport d'intervention (bureau d'études)" }
                 const chtml = mailHtml(`Votre rapport d'intervention`, [
                   ['Client', b.cli.rs || cr?.rs || ''],
                   [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],

@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2600';
+const APPV='20261219.2700';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -54,7 +54,7 @@ const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Achat BE','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide','be'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -98,8 +98,8 @@ function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
-const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv','PV réception Métro']];
-const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro'};
+const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv','PV réception Métro'],['be',"Bureau d'études"]];
+const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro',be:"Rapport d'intervention · Bureau d'études"};
 const kname=k=>(KINDS.find(x=>x[0]===k)||KINDS[1])[1];
 const isFact=b=>b.kind==='lucky'||b.kind==='metro';
 const ttcOf=(b,withCat=true)=>isFact(b)?calc(b,withCat).ttc:0;
@@ -107,11 +107,16 @@ const money=b=>isFact(b)?eur(calc(b).ttc):'—';
 const PRODK=[['livre','Livré / déballé'],['racc','Raccordé'],['serv','Mis en service'],['expl','Explication fonctionnement']];
 const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma demande)'],['racc','Raccordement effectué'],['expl','Explication du fonctionnement'],['qual','Qualité de la prestation, satisfait'],['degats','Dégâts subis lors de la livraison']];
 const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
-const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''}});
+const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''},be:{dossier:'',dateFin:'',equip:[blankEq()],racc:{},raccNote:'',ctrl:{},reserves:'',recep:{},comTech:'',comCli:''}});
+const blankEq=()=>({nom:'',code:'',pose:'',ess:''});
+const BERAC=[['elec','Électricité'],['eau','Eau'],['evac','Évacuation'],['gaz','Gaz'],['extr','Extraction / hotte'],['froid','Froid']];
+const BECTL=[['gaz','Étanchéité gaz contrôlée'],['essais','Essais de fonctionnement'],['form',"Formation du client à l'utilisation"],['notice','Notice et garanties remises'],['net','Chantier nettoyé, déchets évacués']];
+const BEREC=[['conf','Conforme'],['res','Avec réserves'],['form','Formation reçue']];
+const isBE=s=>/bureau\s*d.?\s*[ée]tudes?/i.test(String(s||''));
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
 function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[],fluide:{recharge:false,gaz:'',autre:'',kg:''}}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});b.fluide=Object.assign({recharge:false,gaz:'',autre:'',kg:''},b.fluide||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
+function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});b.fluide=Object.assign({recharge:false,gaz:'',autre:'',kg:''},b.fluide||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.be=Object.assign(X.be,b.be||{});['racc','ctrl','recep'].forEach(k=>{if(!b.be[k]||typeof b.be[k]!=='object')b.be[k]={}});if(!Array.isArray(b.be.equip))b.be.equip=[];b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -800,13 +805,13 @@ function jobForm(j){
     if(!pl)day=main.date;close();render();toast(pl?'Ajouté aux RDV à planifier':'Intervention enregistrée'+(want.length?' pour '+want.map(tname).join(' + '):' (sans technicien)'));
   })};
 }
-const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro'};
-const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR'};
+const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro',be:"rapport Bureau d'études"};
+const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR',be:'Livraison, pose et mise en service (cuisine pro)'};
 function quickReports(){
   if(isB())return '';
   const lk=cerfaLock();
-  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}${V==='prog'?'':`<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS ou PV</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`}`;
-  return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV)</button></section>`;
+  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}${V==='prog'?'':`<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS, PV ou Bureau d'études</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`}`;
+  return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV, BE)</button></section>`;
 }
 function kindPick(job,mode='scan'){
   const fill=mode==='fill';
@@ -818,7 +823,7 @@ async function openJob(id,btn,scan,kind){
   const ex=BN.find(b=>b.job_id===id);if(ex){await go('bon',ex.id);if(scan)scanSheet();return}
   await busy(btn,async()=>{
     const c=client(j.client_id)||{};
-    const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;if(j.entrepot){if(d.liv&&!d.liv.metroDe)d.liv.metroDe=j.entrepot;if(d.cli&&!d.cli.entrepot)d.cli.entrepot=j.entrepot}
+    const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;if(d.kind==='be'&&!d.cli.entrepot)d.cli.entrepot="Bureau d'études";if(j.entrepot){if(d.liv&&!d.liv.metroDe)d.liv.metroDe=j.entrepot;if(d.cli&&!d.cli.entrepot)d.cli.entrepot=j.entrepot}
     const id=await newBon({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d});
     await go('bon',id);if(scan)scanSheet();
   });
@@ -946,6 +951,43 @@ function paperPv(b){
    <div><b>Le client :</b><div class="pvb">${L_('Date :','date',b.date,{type:'date'})}${L_('Nom :','nomClient',b.nomClient)}<span class="slab">Signature Bon pour accord :</span>${SIG('sigClient')}<span class="slab">Cachet Commercial :</span><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
   </div></div>`;
 }
+/* ========= Rapport d'intervention · Bureau d'études ========= */
+const beStep=(n,t,inner,id='')=>`<div class="bestep"${id?` id="${id}"`:''}><i>${n}</i><div><h4>${t}</h4>${inner}</div></div>`;
+function paperBe(b){
+  const E=b.be,Q=E.equip;
+  const eq=Q.map((p,i)=>`<div class="beeq">${p.code?`<span class="been"><span class="cc">${esc(p.code)}</span> ${esc(p.nom)}${isB()&&PRIX[p.code]&&PRIX[p.code].prix_ht!=null?` <b class="note">${eur(num(PRIX[p.code].prix_ht))} HT</b>`:''}</span>`:`<input class="ln" data-b="be.equip.${i}.nom" value="${esc(p.nom)}" placeholder="Équipement ${i+1} (ex. four mixte 10 niveaux)" aria-label="Équipement ${i+1}">`}${CB('be.equip.'+i+'.pose','oui',p.pose,'Livré et posé')}<button type="button" class="bedel" data-dbe="${i}" aria-label="Supprimer l'équipement">✕</button></div>`).join('');
+  const named=Q.map((p,i)=>[p,i]).filter(([p])=>String(p.nom||'').trim());
+  return `<div class="pe pbe">
+  <div class="behd"><div><small>${CO.name}</small><h3>Rapport d'intervention · Bureau d'études</h3><span>10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12</span></div>
+   <div class="bedos"><small>N° DE DOSSIER BE</small>${isB()?`<input class="ln" data-b="be.dossier" value="${esc(E.dossier)}" placeholder="BE-…" aria-label="N° de dossier BE">`:`<b>${E.dossier?esc(E.dossier):'<span class="note">rempli par le bureau</span>'}</b>`}</div></div>
+  <div class="three">${L_('Raison sociale :','cli.rs',b.cli.rs)}${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Contact sur place :','cli.contact',b.cli.contact)}${L_('Téléphone :','cli.tel',b.cli.tel,{im:'tel'})}${L_("Entrepôt / donneur d'ordre :",'cli.entrepot',b.cli.entrepot,{ph:"Bureau d'études"})}${L_("Date d'intervention :",'date',b.date,{type:'date'})}${L_('Jusqu\'au (si plusieurs jours) :','be.dateFin',E.dateFin,{type:'date'})}<div class="pl"><span>Rapport n° :</span><b class="bern">${nb(b.num)}</b></div></div>
+  ${beStep(1,'Livraison et pose des équipements',`<div class="beeqs">${eq||'<p class="note" style="margin:0">Ajoutez les équipements installés.</p>'}</div><div class="padd"><button type="button" class="btn-k" data-act="catpick" data-for="beq">+ Depuis le catalogue</button><button type="button" data-act="addbeq">+ Équipement libre</button></div>`,'beq')}
+  ${beStep(2,'Raccordements',`<div class="becks">${BERAC.map(([k,l])=>CB('be.racc.'+k,'oui',E.racc[k],l)).join('')}</div>${L_('Non concerné / remarque :','be.raccNote',E.raccNote,{w:1,ph:'ex. gaz : cuisson électrique'})}`)}
+  ${beStep(3,'Essais et mise en service',named.length?`<div class="becks c2">${named.map(([p,i])=>CB('be.equip.'+i+'.ess','oui',p.ess,esc(p.nom))).join('')}</div>`:'<p class="note" style="margin:0">Les équipements de l\'étape 1 apparaissent ici : cochez ceux mis en service.</p>')}
+  ${beStep(4,'Contrôles avant départ',`<div class="becks c2">${BECTL.map(([k,l])=>CB('be.ctrl.'+k,'oui',E.ctrl[k],l)).join('')}</div>`)}
+  ${beStep(5,'Réserves et travaux restants',L_('','be.reserves',E.reserves,{area:1,rows:2,w:1}))}
+  <div class="two becom">${L_('Commentaire du technicien','be.comTech',E.comTech,{area:1,rows:3,w:1})}${L_('Commentaire du client (facultatif)','be.comCli',E.comCli,{area:1,rows:3,w:1})}</div>
+  <div class="berec"><b>Réception du client :</b> ${BEREC.map(([k,l])=>CB('be.recep.'+k,'oui',E.recep[k],l)).join('')}</div>
+  <div class="three pbot"><div><b>Nom et signature du technicien</b><div class="note">${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signature du technicien')}</div><div><b>Nom et signature du client, en toutes lettres</b><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div><div><b>Cachet de l'entreprise</b><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
+  </div>`;
+}
+function previewBe(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const E=b.be;const bx=(on,l)=>`<span class="bebx">${on?'☒':'☐'} ${esc(l)}</span>`;
+  const st=(n,t,inner)=>`<div class="bepvs"><i>${n}</i><div><b>${t}</b>${inner}</div></div>`;
+  const Q=E.equip.filter(p=>String(p.nom||'').trim());
+  const dates=fd(b.date)+(E.dateFin&&E.dateFin!==b.date?' au '+fd(E.dateFin):'');
+  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.be}</h2><button type="button" data-act="close">Fermer</button></div>
+  <div class="paper bepv"><div class="bepvh"><div><small>${CO.name}</small><b>Rapport d'intervention · Bureau d'études</b><span>10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12</span></div><div class="bepvd"><small>N° DE DOSSIER BE</small><b>${esc(E.dossier||' ')}</b></div></div>
+   <div class="bepvg"><div><small>Raison sociale</small>${v(b.cli.rs)}</div><div><small>Adresse</small>${v([b.cli.adresse,[b.cli.cp,b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</div><div><small>Contact sur place</small>${v([b.cli.contact,b.cli.tel].filter(Boolean).join(' · '))}</div><div><small>Rapport n°</small>${v(nb(b.num))}</div><div><small>Entrepôt / donneur d'ordre</small>${v(b.cli.entrepot||"Bureau d'études")}</div><div><small>Date(s) d'intervention</small>${v(dates)}</div></div>
+   ${st(1,'Livraison et pose des équipements',`<div class="bepvc c2">${Q.map(p=>bx(p.pose==='oui',p.nom)).join('')||'&nbsp;'}</div>`)}
+   ${st(2,'Raccordements',`<div class="bepvc">${BERAC.map(([k,l])=>bx(E.racc[k]==='oui',l)).join('')}</div>${E.raccNote?`<div class="note">${esc(E.raccNote)}</div>`:''}`)}
+   ${st(3,'Essais et mise en service',`<div class="bepvc c2">${Q.map(p=>bx(p.ess==='oui',p.nom)).join('')||'&nbsp;'}</div>`)}
+   ${st(4,'Contrôles avant départ',`<div class="bepvc c2">${BECTL.map(([k,l])=>bx(E.ctrl[k]==='oui',l)).join('')}</div>`)}
+   ${st(5,'Réserves et travaux restants',`<div class="bepvl">${v(E.reserves)||'&nbsp;'}</div>`)}
+   <div class="bepv2"><div><b>Commentaire du technicien</b><div>${v(E.comTech)}</div></div><div><b>Commentaire du client</b><div>${E.comCli?v(E.comCli):'<span class="note">(facultatif)</span>'}</div></div></div>
+   <div class="bepvr"><b>Réception du client :</b> ${BEREC.map(([k,l])=>bx(E.recep[k]==='oui',l)).join('')}</div>
+   <div class="bepv3"><div>Nom et signature du technicien<br>${v(tname(b.tech_id))}${b.sigTech?`<img src="${b.sigTech}" alt="Signature du technicien">`:''}</div><div>Nom et signature du client, en toutes lettres<br>${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div><div>Cachet de l'entreprise</div></div>
+   ${pvScans(b)}</div>`,true);
+}
 const yn=(path,val,labels=['Oui','Non'])=>`<span class="yn" role="radiogroup">${['oui','non'].map((v,i)=>`<label><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}>${labels[i]}</label>`).join('')}</span>`;
 function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}
 /* ========= Recharge de gaz : fiche CERFA obligatoire (sauf R290 et R600a) ========= */
@@ -1005,10 +1047,10 @@ function vBon(){
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
   ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Le formulaire ci-dessous est facultatif, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
-  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'?'rapport':'bon'} papier</button></div>`)}
+  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'?'rapport':'bon'} papier</button></div>`)}
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${lk?'':paperTools(b)}
-  ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):paperFact(b)}
+  ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):b.kind==='be'?paperBe(b):paperFact(b)}
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">📷<br>Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="bon"></label></div>
@@ -1046,7 +1088,7 @@ function initSigs(){
   });
 }
 function preview(){
-  const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);
+  const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);if(b.kind==='be')return previewBe(b);
   const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa').length;
   open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG[b.kind]}</h2><button type="button" data-act="close">Fermer</button></div>
   <div class="paper"><div class="ph">${M?'<div><div class="wm2 metro">METRO</div></div>':'<div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>'}
@@ -1126,6 +1168,7 @@ async function send(btn){
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
   if(scans){if(!b.cli.rs)miss.push('le client');if(!b.tech_id)miss.push('le technicien')}
   else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
+  else if(b.kind==='be'){if(!b.cli.rs)miss.push('la raison sociale');if(!b.be.equip.some(p=>String(p.nom||'').trim()))miss.push('au moins un équipement');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&(!b.fluide.gaz||(b.fluide.gaz==='Autre'&&!String(b.fluide.autre||'').trim()))){toast('Recharge de fluide : choisissez le fluide rechargé.');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
@@ -1686,6 +1729,7 @@ function addFromCat(code){
   if(String(catFor).startsWith('fac:')){close();return facAddCat(+catFor.slice(4),code)}
   if(catFor==='pf'){const b0=bon(cur);if(b0&&c){const P=PRIX[c.code];pfDoc(b0).lines.push({ref:c.code,des:c.designation,q:1,unit:/h/i.test(c.unite)?'h':'U',pu:P?num(P.prix_ht):0,tva:num(c.tva)||num(S.tva)||20});pfSave(b0);toast('Ajouté : '+c.designation.slice(0,40))}return}
   if(!b||!c||locked(b))return;
+  if(catFor==='beq'){const ix=b.be.equip.findIndex(p=>!p.nom&&!p.code);const p=Object.assign(blankEq(),{nom:c.designation,code:c.code});if(ix>=0)b.be.equip[ix]=p;else b.be.equip.push(p);touchBon();render();return toast('Ajouté : '+c.designation.slice(0,40))}
   if(catFor==='prod'){const ix=b.liv.produits.findIndex(p=>!p.nom&&!p.code);const p=Object.assign(blankProd(),{nom:c.designation,code:c.code});if(ix>=0)b.liv.produits[ix]=p;else b.liv.produits.push(p)}
   else b.lignes.push({code:c.code,ref:c.code,des:c.designation,q:'1',pu:''});
   touchBon();toast('Ajouté : '+c.designation.slice(0,40));
@@ -1770,7 +1814,7 @@ function vReglages(){
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label><label class="f">Copie de TOUS les mails envoyés par l'appli (rapports, mails aux clients, programmes, relances, rappels)<input type="email" multiple data-set="copie_globale" value="${esc(S.copie_globale??'exploitation@lucky-installations.fr')}" placeholder="exploitation@lucky-installations.fr"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
-   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
+   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':k==='be'?'rapports Bureau d\'études':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
    <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> (SAV Métro et SAV Lucky) : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport. Les rapports LRMS et les PV ne sont jamais envoyés au client.</p>
    <div class="row">${KINDS.filter(([k])=>k==='metro'||k==='lucky').map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">PENNYLANE</div><div class="sec"><p style="margin:0 0 8px">Le bouton « 📤 Envoyer à Pennylane » d'une facture du mois la crée dans Pennylane <b>en brouillon</b>, avec le client et toutes les lignes ; vous la vérifiez et la finalisez dans Pennylane.</p>
@@ -1863,7 +1907,7 @@ function vPlan(){
      <button type="button" class="plx" data-pldel="${k}" aria-label="Supprimer la ligne">✕</button>
      <div class="plpj">${(PLF.get(r)||[]).map((f,j)=>`<span>📎 ${esc(f.name)} <button type="button" data-plfx="${k}|${j}" aria-label="Retirer">✕</button></span>`).join('')}<label class="pjadd sm">📎 ${(PLF.get(r)||[]).length?'Autre pièce jointe':'Pièce jointe (bordereau…)'}<input type="file" data-plf="${k}" accept="application/pdf,image/*" multiple hidden></label></div></div>`}).join('')}</div>
    <div class="row"><button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button><button type="button" class="btn-y" data-plmap="${dt}">🗺️ Tournée sur la carte</button></div></section>`}).join('')}
-  <datalist id="entlist">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
+  <datalist id="entlist"><option value="Bureau d'études">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
   </div><div class="b6col b6stick"><section class="b6card b6pad plsend">${b6h('Avant d’envoyer')}${b6PlanChk(ds)}
    <label class="cbl"><input type="checkbox" id="plnotify" ${P.notify?'checked':''}> Prévenir automatiquement chaque client par email (quand son email est connu)</label>
    <label class="cbl"><input type="checkbox" id="plents" ${P.ents?'checked':''}> Envoyer le programme à chaque entrepôt concerné (adresses dans Réglages → Entrepôts)</label>
@@ -1879,8 +1923,8 @@ function plSug(k){
   box.innerHTML=list.map(c=>`<button type="button" data-plpick="${k}|${c.id}">${plCli(c)}<small>${esc([c.adresse,c.cp].filter(Boolean).join(' '))}</small></button>`).join('')+(/^\d+$/.test(v)&&!list.length?'<span class="note">Aucun client avec ce numéro</span>':(!list.length?`<span class="note">Nouveau client : sa fiche sera créée à l'envoi${cliPrev(v)?'<br>✓ '+esc(cliPrev(v)):''}</span>`:''));
 }
 /* ===== type de rapport prévu pour une intervention ===== */
-const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service']];
-const jobKind=j=>j.kind||(/m[eé]tro/i.test(j.entrepot||'')?'metro':'lucky');
+const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service'],['be',"Bureau d'études"]];
+const jobKind=j=>j.kind||(isBE(j.entrepot)?'be':/m[eé]tro/i.test(j.entrepot||'')?'metro':'lucky');
 // messages pré-écrits du bureau : demande de confirmation du rendez-vous, adaptée au type de rapport
 function jobMsg(j,k){
   const t=today(),d=parse(j.date),dd=Math.round((d-t)/864e5);
@@ -1888,7 +1932,8 @@ function jobMsg(j,k){
   const qui={lrms:'Bonjour, ici Lucky Installations, partenaire Métro, pour la livraison de votre produit.',
     metro:'Bonjour, ici Lucky Installations, technicien SAV Métro, pour l\'intervention sur votre appareil.',
     pv:'Bonjour, ici Lucky Installations, SAV Métro, pour la mise en service de vos appareils.',
-    lucky:'Bonjour, ici le SAV Lucky Installations, pour l\'intervention sur votre appareil.'}[k]||'';
+    lucky:'Bonjour, ici le SAV Lucky Installations, pour l\'intervention sur votre appareil.',
+    be:'Bonjour, ici Lucky Installations, pour l\'installation de votre matériel (bureau d\'études).'}[k]||'';
   const quoi=k==='lrms'?`Nous pouvons vous livrer ${quand}.`:`Nous pouvons passer chez vous ${quand}.`;
   const tp=PROF.find(p=>p.id===j.tech_id),tt=tp&&tp.tel?`\nVotre technicien : ${tp.name} (${tp.tel}).`:'';
   return `${qui}\n${quoi}${tt}\nMerci de bien vouloir nous confirmer ce rendez-vous en répondant à ce message.\nSans votre confirmation, le rendez-vous ne pourra pas être maintenu et la prestation ne sera pas réalisée.\nLucky Installations - 03 89 45 72 23`;
@@ -1897,7 +1942,7 @@ function jobMsgForm(id){
   const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};let k=jobKind(j);
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>💬 Message au client</h2>
   <p class="note" style="margin-top:0"><b>${esc(c.rs||'')}</b> · ${esc(c.tel||'pas de téléphone')}</p>
-  <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
+  <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
   <textarea id="jmt" rows="9" style="width:100%;margin-top:10px;font-size:16px">${esc(jobMsg(j,k))}</textarea>
   <p class="note">Vous pouvez modifier le texte avant d'envoyer. Le SMS part depuis votre téléphone (gratuit).</p>
   <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" id="jmc">📋 Copier (WhatsApp…)</button><a class="btnl btn-k" id="jms" href="#">💬 Ouvrir dans SMS</a></div>`);
@@ -1960,7 +2005,7 @@ function plBtn(){const b=document.querySelector('[data-act=plsend]');if(!b)retur
 /* ========= Préfacturation (bureau) ========= */
 // Les préfactures sont dans une table lisible UNIQUEMENT par le bureau : les techniciens ne voient jamais les prix.
 let PF={};
-const PFK=['lucky','lrms','metro'];
+const PFK=['lucky','lrms','metro','be'];
 const PFST={brouillon:'À vérifier',prete:'Prête',exportee:'Transmise'};
 const UNITS=[['U','Unité','C62'],['h','Heure','HUR'],['km','Km','KMT'],['forfait','Forfait','C62']];
 const SOC=()=>S.societe&&typeof S.societe==='object'?S.societe:{};
@@ -1972,6 +2017,9 @@ function pfGen(b){
     b.liv.produits.filter(p=>p.nom.trim()).forEach(p=>{const st=[p.livre==='oui'?'livré':'',p.racc==='oui'?'raccordé':'',p.serv==='oui'?'mis en service':'',p.expl==='oui'?'explication fonctionnement':''].filter(Boolean).join(', ');
       L.push({ref:p.code||'',des:p.nom+(st?' ('+st+')':''),q:1,unit:'U',pu:p.code&&PRIX[p.code]?num(PRIX[p.code].prix_ht):0,tva:p.code&&cat(p.code)?num(cat(p.code).tva):tv})});
     if(b.liv.fourniture.trim())L.push({ref:'',des:'Fourniture : '+b.liv.fourniture.trim(),q:1,unit:'U',pu:0,tva:tv});
+  }else if(b.kind==='be'){
+    (b.be.equip||[]).filter(p=>String(p.nom||'').trim()).forEach(p=>{const st=[p.pose==='oui'?'livré et posé':'',p.ess==='oui'?'mis en service':''].filter(Boolean).join(', ');
+      L.push({ref:p.code||'',des:p.nom+(st?' ('+st+')':''),q:1,unit:'U',pu:p.code&&PRIX[p.code]?num(PRIX[p.code].prix_ht):0,tva:p.code&&cat(p.code)?num(cat(p.code).tva):tv})});
   }else{
     b.lignes.forEach(l=>L.push({ref:l.code||l.ref||'',des:l.des||'',q:num(l.q),unit:l.code&&cat(l.code)&&/h/i.test(cat(l.code).unite)?'h':'U',pu:r2(lpu(l)),tva:l.code&&cat(l.code)?num(cat(l.code).tva):tv}));
     if(b.diag)L.push({ref:'DIAG-'+b.diag,des:'Forfait diagnostic '+b.diag.replace('Z','zone '),q:1,unit:'forfait',pu:tf(b.kind,b.diag.toLowerCase()),tva:tv});
@@ -1983,8 +2031,8 @@ function pfGen(b){
 }
 function pfNew(b){
   const c=client(b.client_id)||{};const d=iso(today());const dl=num(SOC().delai)||30;
-  const ref=b.kind==='metro'?[b.metro.num&&'Bon Métro '+b.metro.num,b.metro.dossier&&'Dossier SAV '+b.metro.dossier].filter(Boolean).join(' – '):b.kind==='lrms'?(b.liv.metroDe?'Métro de '+b.liv.metroDe:''):'';
-  const note=b.kind==='lrms'?`Livraison / installation du ${fd(b.date)} – rapport LRMS N° ${nb(b.num)}`:`Intervention du ${fd(b.date)} – bon N° ${nb(b.num)}${b.mat.design?' – '+[b.mat.design,b.mat.marque].filter(Boolean).join(' '):''}${b.mat.travaux?'\nTravaux : '+b.mat.travaux:''}`;
+  const ref=b.kind==='metro'?[b.metro.num&&'Bon Métro '+b.metro.num,b.metro.dossier&&'Dossier SAV '+b.metro.dossier].filter(Boolean).join(' – '):b.kind==='lrms'?(b.liv.metroDe?'Métro de '+b.liv.metroDe:''):b.kind==='be'?(b.be.dossier?'Dossier BE '+b.be.dossier:''):'';
+  const note=b.kind==='be'?`Bureau d'études : installation du ${fd(b.date)}${b.be.dateFin&&b.be.dateFin!==b.date?' au '+fd(b.be.dateFin):''} – rapport N° ${nb(b.num)}${b.be.reserves?'\nRéserves : '+b.be.reserves:''}`:b.kind==='lrms'?`Livraison / installation du ${fd(b.date)} – rapport LRMS N° ${nb(b.num)}`:`Intervention du ${fd(b.date)} – bon N° ${nb(b.num)}${b.mat.design?' – '+[b.mat.design,b.mat.marque].filter(Boolean).join(' '):''}${b.mat.travaux?'\nTravaux : '+b.mat.travaux:''}`;
   return {numero:'PF-'+nb(b.num),date:d,echeance:iso(addD(parse(d),dl)),livraison:b.date,ref,note,acompte:num(b.acompte),
     buyer:{client_id:b.client_id||'',rs:b.cli.rs||c.rs||'',adresse:b.cli.adresse||c.adresse||'',cp:b.cli.cp||c.cp||'',ville:b.cli.ville||c.ville||'',siret:c.siret||'',tva:'',email:c.email||''},
     lines:pfGen(b)};
@@ -1998,7 +2046,7 @@ function pfTot(D){
   return {lines,ht,taxes,tva,ttc,acompte:ac,net:r2(ttc-ac)};
 }
 // dossiers de préfacturation : LRMS (par entrepôt Métro), SAV Métro, SAV Lucky
-const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky'],['tickets','🧾','Tickets'],['bl','📦','BL']];
+const PFDIRS=[['lrms','🚚','LRMS'],['metro','🛠️','SAV Métro'],['lucky','🔧','SAV Lucky'],['be','📐',"Bureau d'études"],['tickets','🧾','Tickets'],['bl','📦','BL']];
 // tickets des 6 derniers mois pour la préfacturation (triés par technicien et par mois)
 let PFT=[],PFB=[];
 async function loadPFT(){if(!isB())return;
@@ -2048,8 +2096,8 @@ function vPfs(){
   <div class="row"><button type="button" data-act="pfcsvall">⬇ Export CSV (préfactures prêtes)</button></div></div>
   ${soc.siret?'':'<p class="mailko" style="margin:0 0 10px">Complétez d\'abord les informations de facturation de l\'entreprise (SIRET, n° de TVA, IBAN…) dans <button type="button" data-go="reglages">Réglages → Facturation</button></p>'}
   ${dirs}
-  ${PFD==='bl'?vPfBL():PFD==='tickets'?pfBE()+vPfTickets():`${pfCtrl(list0)}<div class="scroll"><table class="tbl stack"><thead><tr><th><span class="sr-only">Choisir</span></th><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':'Type'}</th><th>Client</th><th>Technicien</th><th>Contrôle</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
-  ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="9">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click${bonOk(b)?'':' pfbad'}" data-pf="${b.id}"><td data-l="Choisir"><input type="checkbox" data-pfsel="${b.id}" ${PFSEL.has(b.id)?'checked':''} ${bonOk(b)?'':'disabled'} aria-label="Choisir le rapport ${nb(b.num)}"></td><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Contrôle"><span class="chks">${chkHtml(b)}</span></td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="9" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
+  ${PFD==='bl'?vPfBL():PFD==='tickets'?pfBE()+vPfTickets():`${pfCtrl(list0)}<div class="scroll"><table class="tbl stack"><thead><tr><th><span class="sr-only">Choisir</span></th><th>Bon</th><th>Date</th><th>${PFD==='lrms'?'Entrepôt':PFD==='be'?'Dossier BE':'Type'}</th><th>Client</th><th>Technicien</th><th>Contrôle</th><th>Préfacture</th><th class="num">Total HT</th></tr></thead><tbody>
+  ${list.map(b=>{const m=(b.date||'').slice(0,7);const mh=m!==lastM?(lastM=m,`<tr class="pfm"><td colspan="9">${m?cap(MF.format(parse(m+'-01'))):'Sans date'}</td></tr>`):'';const p0=PF[b.id];const p=p0&&!p0._new?p0:null;const t=p?pfTot(p.data):null;return `${mh}<tr class="click${bonOk(b)?'':' pfbad'}" data-pf="${b.id}"><td data-l="Choisir"><input type="checkbox" data-pfsel="${b.id}" ${PFSEL.has(b.id)?'checked':''} ${bonOk(b)?'':'disabled'} aria-label="Choisir le rapport ${nb(b.num)}"></td><td data-l="Bon"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="${PFD==='lrms'?'Entrepôt':PFD==='be'?'Dossier BE':'Type'}">${PFD==='lrms'?(pfEnt(b)?'Métro '+esc(pfEnt(b)):'<span class="mailko">à préciser</span>'):PFD==='be'?(String(b.be.dossier||'').trim()?esc(b.be.dossier):'<span class="mailko">N° BE à mettre</span>'):esc(b.type||kname(b.kind))}</td><td data-l="Client">${esc(b.cli.rs)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="Contrôle"><span class="chks">${chkHtml(b)}</span></td><td data-l="Préfacture"><span class="tag pf-${p?p.status:'none'}">${p?PFST[p.status]||p.status:'À préparer'}</span></td><td data-l="Total HT" class="num">${t?eur(t.ht):'—'}</td></tr>`}).join('')||'<tr><td colspan="9" class="free">Aucun rapport dans ce dossier pour l\'instant.</td></tr>'}
   </tbody></table></div>`}`;
 }
 function pfDoc(b){if(!PF[b.id])PF[b.id]={bon_id:b.id,data:pfNew(b),status:'brouillon',_new:true};return PF[b.id].data}
@@ -2137,7 +2185,7 @@ function pfPrint(b){
 /* ========= Factures du mois (bureau) : préparées automatiquement à partir des rapports ========= */
 // Même présentation que les factures faites à la main : une ligne titre par dossier (dates, numéro, client, adresse),
 // puis le forfait déplacement de la zone cochée, la main d'œuvre au taux Métro ou Lucky, les pièces.
-const FK={metro:{l:'SAV Métro',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE -SAV NANTERRE"},lrms:{l:'LRMS (livraisons Métro)',t:'LIVRAISON / INSTALLATION',mo:"FORFAIT MAIN D'OEUVRE"},lucky:{l:'SAV Lucky',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE"}};
+const FK={metro:{l:'SAV Métro',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE -SAV NANTERRE"},lrms:{l:'LRMS (livraisons Métro)',t:'LIVRAISON / INSTALLATION',mo:"FORFAIT MAIN D'OEUVRE"},lucky:{l:'SAV Lucky',t:'SAV DEPANNAGE',mo:"FORFAIT MAIN D'OEUVRE"},be:{l:"Bureau d'études",t:"BUREAU D'ETUDES - INSTALLATION",mo:"FORFAIT MAIN D'OEUVRE"}};
 let FAC={},FACERR='',facM=iso(today()).slice(0,7),facT='',facK='',FCH=[],FCHF=false;
 const facKey=(k,p,g)=>k+'|'+p+'|'+g;
 let FACPEND={};
@@ -2145,8 +2193,8 @@ let FACPEND={};
 async function facFlush(){const P=Object.entries(FACPEND);FACPEND={};for(const [key,row] of P){clearTimeout(timers['fac'+key]);const {error}=await sb.from('factures').upsert(row,{onConflict:'kind,periode,groupe'});if(error){toast(errMsg(error))}}}
 async function loadFac(){await facFlush();FAC={};FACERR='';if(!isB())return;const {data,error}=await sb.from('factures').select('*');if(error){FACERR=/factures/.test(error.message)?'sql':errMsg(error);return}data.forEach(r=>FAC[facKey(r.kind,r.periode,r.groupe)]=r)}
 const moisDe=p=>{const m=monF.format(parse(p+'-01')).split(' ')[0];return (/^[aeiouyâéèh]/i.test(m)?"D'":'DE ')+m.toUpperCase()+' '+p.slice(0,4)};
-const dosKey=b=>b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim()||'R'+nb(b.num)):'R'+b.id;
-const dosNum=bs=>{const b=bs[bs.length-1];return b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim()||nb(b.num)):nb(b.num)};
+const dosKey=b=>b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim()||'R'+nb(b.num)):b.kind==='be'&&String(b.be.dossier||'').trim()?'BE'+fold(b.be.dossier).replace(/\s/g,''):'R'+b.id;
+const dosNum=bs=>{const b=bs[bs.length-1];return b.kind==='metro'?(String(b.metro.dossier||b.metro.num||'').trim()||nb(b.num)):b.kind==='be'?(String((bs.find(x=>String(x.be.dossier||'').trim())||b).be.dossier||'').trim()||nb(b.num)):nb(b.num)};
 const cliKey=b=>b.client_id||('rs:'+fold(b.cli.rs||'sans nom'));
 // dossiers facturés ce mois-ci : un dossier est facturé le mois de sa dernière intervention
 function facAll(kind){const m={};BN.filter(b=>b.kind===kind&&b.status!=='brouillon'&&b.date).forEach(b=>{(m[dosKey(b)]=m[dosKey(b)]||[]).push(b)});return Object.values(m).map(bs=>bs.sort((a,b)=>a.date.localeCompare(b.date)))}
@@ -2162,20 +2210,20 @@ function facSection(bs){
   const dates=[...new Set(bs.map(b=>fd(b.date)))];
   const L=[];const add=l=>{l.q=num(l.q);if(!l.q&&!num(l.pu))return;const ex=L.find(x=>x.ref===l.ref&&x.des===l.des&&num(x.pu)===num(l.pu)&&x.unit===l.unit);if(ex)ex.q=r2(num(ex.q)+l.q);else L.push(l)};
   bs.forEach(b=>{
-    if(kind==='lrms'){pfGen(b).forEach(l=>add({...l,des:String(l.des).toUpperCase()}));return}
+    if(kind==='lrms'||kind==='be'){pfGen(b).forEach(l=>add({...l,des:String(l.des).toUpperCase()}));return}
     if(b.diag)add({ref:'DEPL-'+b.diag,des:'FORFAIT DEPLACEMENT ZONE '+b.diag.replace(/\D/g,''),q:1,unit:'U',pu:tf(kind,b.diag.toLowerCase()),tva:tv});
     if(b.horsZone&&num(b.km))add({ref:'KM',des:'DEPLACEMENT HORS ZONE',q:num(b.km),unit:'km',pu:tf(kind,'km'),tva:tv});
     if(num(b.temps))add({ref:'MO',des:FK[kind].mo,q:num(b.temps),unit:'h',pu:num(b.taux)||tf(kind,'taux'),tva:tv});
     b.lignes.forEach(l=>add({ref:l.code||l.ref||'',des:String(l.des||'').toUpperCase(),q:num(l.q),unit:'U',pu:r2(lpu(l)),tva:l.code&&catOf(l.code)?num(catOf(l.code).tva):tv}));
   });
-  return {titre:(kind==='lrms'?`${dates.join(' - ')}- ${rs} ${adr}`:`${dates.join(' - ')} - NUMERO ${dosNum(bs)} / ${rs} / ${adr}`).toUpperCase(),bons:bs.map(b=>b.id),lines:L};
+  return {titre:(kind==='lrms'?`${dates.join(' - ')}- ${rs} ${adr}`:kind==='be'?`${dates.join(' - ')} - DOSSIER BE ${dosNum(bs)} / ${rs} / ${adr}`:`${dates.join(' - ')} - NUMERO ${dosNum(bs)} / ${rs} / ${adr}`).toUpperCase(),bons:bs.map(b=>b.id),lines:L};
 }
 // toutes les factures du mois : une pour Métro SAV, une pour les LRMS, une par client pour le SAV Lucky
 function facGroups(periode){
   const out=[];
   // SAV Métro : une facture ; LRMS : une par entrepôt ; SAV Lucky : une par client. Option : une facture par technicien.
   const saved=Object.values(FAC).filter(f=>f.periode===periode&&!f._new);
-  ['metro','lrms','lucky'].forEach(k=>{
+  ['metro','lrms','lucky','be'].forEach(k=>{
     // un dossier déjà dans une facture enregistrée (autre regroupement) n'est pas refacturé
     const done=new Set(saved.filter(f=>f.kind===k&&!facAutre(f)).flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
     const ds=facDossiers(k,periode);const by={};
@@ -2277,11 +2325,14 @@ function vFacs(){
   const M=I.filter(x=>x.g.kind==='metro');const W=facT?[]:facWait();
   const secM=M.length||W.length?`<section class="fsec2">${b6h('SAV Métro',M.length?`${sum(M)} HT`:'')}${M.length?`<div class="fcards">${M.map(x=>{const t=facTid(x.g.groupe);return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">SAV Métro${t!==null?' · '+esc(tname(t)||'Sans technicien'):''}</b>${facPill(x.f)}</span><span class="fml">${esc(x.D.buyer.email||x.D.buyer.rs||'Facture du mois')}</span><span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} dossier${x.D.sections.length>1?'s':''}</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`}).join('')}</div>`:''}
     ${W.length?`<details class="b6card fwait"${A.old.length?' open':''}><summary><b>${W.length} dossier${W.length>1?'s':''} en attente de clôture</b><span class="b6sub">Ils partiront sur la facture du mois où ils seront clôturés.</span></summary><div class="b6scroll"><table class="b6tbl"><tbody>${W.map(bs=>{const l=bs[bs.length-1];const ag=ageJ(l.date);return `<tr${ag>15?' class="old"':''}><td><b>${esc(dosNum(bs))}</b></td><td>${esc(l.cli.rs||'')}</td><td>${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td>${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td class="${ag>15?'b6wa':'b6mut'}">${ag} j</td><td class="b6act"><span><button type="button" class="b6btn" data-fclos="${l.id}">Clôturer</button></span></td></tr>`}).join('')}</tbody></table></div></details>`:''}</section>`:'';
+  // Bureau d'études : une facture, un dossier BE par section
+  const BQ=I.filter(x=>x.g.kind==='be');
+  const secB=BQ.length?`<section class="fsec2">${b6h("Bureau d'études",`${sum(BQ)} HT`)}<div class="fcards">${BQ.map(x=>{const t=facTid(x.g.groupe);return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">Bureau d'études${t!==null?' · '+esc(tname(t)||'Sans technicien'):''}</b>${facPill(x.f)}</span><span class="fml${x.D.buyer.rs||x.D.buyer.email?'':' no'}">${esc(x.D.buyer.email||x.D.buyer.rs||'Client facturé à compléter')}</span><span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} dossier${x.D.sections.length>1?'s':''} BE</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`}).join('')}</div></section>`:'';
   // SAV Lucky : nos clients, une facture chacun
   const K=I.filter(x=>x.g.kind==='lucky');
   const secK=K.length?`<section class="fsec2">${b6h('SAV Lucky · nos clients',`${K.length} facture${K.length>1?'s':''} · ${sum(K)} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Client</th><th class="num">Dossiers</th><th class="ftk">Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${K.map(x=>`<tr data-fac="${esc(x.key)}"><td><b>${esc(x.D.buyer.rs||'— à compléter —')}</b>${facTid(x.g.groupe)!==null?`<span class="b6blk b6mut">${esc(tname(facTid(x.g.groupe))||'Sans technicien')}</span>`:''}</td><td class="num">${x.D.sections.length}</td><td class="ftk">${facAvs(x.g.ds)}</td><td>${facPill(x.f)}</td><td class="num"><b>${eur(x.ht)}</b></td></tr>`).join('')}</tbody></table></div></div></section>`:'';
   const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM);
-  const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV']];
+  const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE']];
   const grid=facT?'':`<details class="b6card fwait"><summary><b>Rapports du mois par technicien</b><span class="b6sub">${inM.length} rapport${inM.length>1?'s':''}</span></summary><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Technicien</th>${cats.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">CA estimé HT</th></tr></thead><tbody>${[...T,{id:null,name:'Bureau / non attribué'}].map(p=>{const bs=inM.filter(b=>p.id?b.tech_id===p.id:!T.some(t=>t.id===b.tech_id));if(!bs.length&&!p.id)return '';
     return `<tr${p.id?` data-fact="${p.id}"`:''}><td><span class="b6r">${p.id?b6av(p.id,'s'):''}<b>${esc(p.name)}</b></span></td>${cats.map(([k])=>`<td class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div></details>`;
   // détail d'un technicien
@@ -2291,7 +2342,7 @@ function vFacs(){
   return `<div class="b6 fpage">${b6head('Comptabilité','Factures du mois',nav+seg)}
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
   ${alerts.length?`<div class="b6card b6pad fal">${alerts.map(x=>`<p>${x}</p>`).join('')}</div>`:''}
-  ${chips}${kpis}${chain}${perso()}${secL}${secM}${secK}
+  ${chips}${kpis}${chain}${perso()}${secL}${secM}${secB}${secK}
   ${!I.length&&!R.length?'<div class="b6card b6pad"><p class="b6mut">Aucune facture pour ce choix ce mois-ci.</p></div>':''}
   ${grid}
   <p class="b6sub">Les factures se préparent toutes seules à partir des rapports envoyés. Tant qu'une facture n'est pas validée ni retouchée, elle se complète à chaque nouveau rapport. Un dossier SAV Métro est facturé une fois clôturé, le mois du dernier passage.</p></div>`;
@@ -2813,7 +2864,7 @@ const rtTel=c=>{const l=String(c.tel||'').split(/[\/;,]/).map(x=>x.replace(/[^\d
 const rtWaze=c=>`https://waze.com/ul?q=${encodeURIComponent(addrOf(c))}&navigate=yes`;
 const rtAt=m=>{const d=new Date(Date.now()+m*60000);return d.getHours()+'h'+pad(d.getMinutes())};
 const rtTxt=m=>`${m} minutes (vers ${rtAt(m)})`;
-function rtKind(j,c){const k=localStorage.getItem('lucky-rk-'+j.id);if(RK[k])return k;const l=lastKind();if(l==='lrms')return 'lrms';if(String(j.entrepot||c.entrepot||'').trim()||l==='metro'||l==='pv')return 'metro';return 'lucky'}
+function rtKind(j,c){const k=localStorage.getItem('lucky-rk-'+j.id);if(RK[k])return k;if(isBE(j.entrepot))return 'lucky';const l=lastKind();if(l==='lrms')return 'lrms';if(String(j.entrepot||c.entrepot||'').trim()||l==='metro'||l==='pv')return 'metro';return 'lucky'}
 function routeOpen(id){
   const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};
   RT={j,c,kind:rtKind(j,c),min:0,state:'calc',edited:false};routeDraw();routeCalc(RT);
@@ -2972,7 +3023,7 @@ document.addEventListener('click',e=>{
   if(d.month){month=d.month;return busy(null,async()=>{if(V==='bl')await loadBL();else await loadTickets();render()})}
   if((d.job||d.jobscan)&&cerfaStop((BN.find(b=>b.job_id===(d.job||d.jobscan))||{}).id))return;
   if(d.cerfago){close();return go('bon',d.cerfago).then(()=>scanSheet('cerfa'))}
-  if(d.job){const jj=JB.find(x=>x.id===d.job);return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):jj&&jj.kind?openJob(d.job,t,false,jj.kind):kindPick(d.job,'fill')}
+  if(d.job){const jj=JB.find(x=>x.id===d.job);return BN.find(b=>b.job_id===d.job)?openJob(d.job,t):jj&&(jj.kind||isBE(jj.entrepot))?openJob(d.job,t,false,jj.kind||'be'):kindPick(d.job,'fill')}
   if(d.jobscan){const ex=BN.find(b=>b.job_id===d.jobscan);return ex?openJob(d.jobscan,t,true):kindPick(d.jobscan)}
   if(d.ft!==undefined){ftech=d.ft;return render()}
   if(d.ejob)return jobForm(JB.find(j=>j.id===d.ejob)||RDV.find(j=>j.id===d.ejob));
@@ -2993,12 +3044,13 @@ document.addEventListener('click',e=>{
   if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);if(p&&p.local){const i=OQ.findIndex(o=>o.t==='photo'&&o.row.path===p.path);if(i>=0){OQ.splice(i,1);qSave()}PH=PH.filter(x=>x!==p);if(p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);return render()}await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);if(p&&p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
-  if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
+  if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;if(d.kind==='be'&&!String(b.cli.entrepot||'').trim())b.cli.entrepot="Bureau d'études";localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
+  if(d.dbe!==undefined){const b=bon(cur);if(locked(b))return;b.be.equip.splice(+d.dbe,1);touchBon();return render()}
   if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
   if(d.newkind&&cerfaStop())return;
   if(d.newkind){const k=d.newkind,job=d.jobid,scan=d.mode!=='fill';localStorage.setItem('lucky-kind',k);close();
     if(job)return openJob(job,null,scan,k);
-    return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k})});await go('bon',id);if(scan)scanSheet()})}
+    return busy(null,async()=>{const id=await newBon({tech_id:isB()?null:ME.id,data:Object.assign(blankBon(),{kind:k},k==='be'?{cli:Object.assign(blankBon().cli,{entrepot:"Bureau d'études"})}:{})});await go('bon',id);if(scan)scanSheet()})}
   if(d.pftk){const b=bon(cur);const t=PFT.find(x=>x.id===d.pftk);if(!b||!t)return;const tv=num(S.tva)||20;pfDoc(b).lines.push({ref:'FRAIS',des:`${t.category||'Achat'}${t.station?' – '+t.station:''} (ticket du ${fd(t.date)})`,q:1,unit:'U',pu:r2(num(t.montant)/(1+tv/100)),tva:tv,tk:t.id});pfSave(b);toast('Ticket ajouté (montant converti en HT)');return render()}
   if(d.pfd){PFD=d.pfd;PFE='';return render()}
   if(d.pfe!==undefined){PFE=d.pfe;return render()}
@@ -3126,6 +3178,7 @@ document.addEventListener('click',e=>{
   if(a==='scancerfa'){close();return scanSheet('cerfa')}
   if(a==='scandone'){close();return render()}
   if(a==='newscan')return kindPick();
+  if(a==='addbeq'){const b=bon(cur);if(locked(b))return;b.be.equip.push(blankEq());touchBon();return render()}
   if(a==='addprod'){const b=bon(cur);if(locked(b))return;b.liv.produits.push(blankProd());touchBon();return render()}
 });
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))close()});
@@ -3240,6 +3293,7 @@ function bonChecks(b){
     if(b.fluide?.recharge&&b.fluide.gaz&&!FL_OK(flName(b.fluide)))c.push([CFX.has(b.id),'CERFA fluides']);
   }
   if(b.kind==='lrms')c.push([(b.liv?.produits||[]).some(p=>String(p.nom||'').trim()),'Produits']);
+  if(b.kind==='be')c.push([(b.be?.equip||[]).some(p=>String(p.nom||'').trim()),'Équipements']);
   return c;
 }
 const bonOk=b=>bonChecks(b).every(x=>x[0]);
@@ -3611,6 +3665,7 @@ function tChecks(b){
   add(String(b.cli.rs||'').trim(),fact?'Raison sociale du client':'Nom du client','[data-b="cli.rs"]');
   if(!scans){
     if(k==='lrms')add(b.liv.produits.some(p=>String(p.nom||'').trim()),'Au moins un produit','.ptab.lr');
+    if(k==='be')add(b.be.equip.some(p=>String(p.nom||'').trim()),'Au moins un équipement','#beq');
     if(fact){add(b.mat.travaux,'Travaux effectués','[data-b="mat.travaux"]');add(b.arrivee,"Heure d'arrivée",'[data-b="arrivee"]','o');add(b.depart,'Heure de départ','[data-b="depart"]')}
     add(b.sigClient,'Signature du client','canvas[data-sig="sigClient"]');
     add(b.sigTech,'Votre signature','canvas[data-sig="sigTech"]','o');
