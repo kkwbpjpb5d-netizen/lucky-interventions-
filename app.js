@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.3000';
+const APPV='20261219.3100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -2409,7 +2409,7 @@ function vFacs(){
   const secB=BQ.length?`<section class="fsec2">${b6h("Bureau d'études",`${sum(BQ)} HT`)}<div class="fcards">${BQ.map(x=>{const t=facTid(x.g.groupe);return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">Bureau d'études${t!==null?' · '+esc(tname(t)||'Sans technicien'):''}</b>${facPill(x.f)}</span><span class="fml${x.D.buyer.rs||x.D.buyer.email?'':' no'}">${esc(x.D.buyer.email||x.D.buyer.rs||'Client facturé à compléter')}</span><span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} dossier${x.D.sections.length>1?'s':''} BE</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`}).join('')}</div></section>`:'';
   // SAV Lucky : nos clients, une facture chacun
   const K=I.filter(x=>x.g.kind==='lucky');
-  const secK=K.length?`<section class="fsec2">${b6h('SAV Lucky · nos clients',`${K.length} facture${K.length>1?'s':''} · ${sum(K)} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Client</th><th class="num">Dossiers</th><th class="ftk">Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${K.map(x=>`<tr data-fac="${esc(x.key)}"><td><b>${esc(x.D.buyer.rs||'— à compléter —')}</b>${facTid(x.g.groupe)!==null?`<span class="b6blk b6mut">${esc(tname(facTid(x.g.groupe))||'Sans technicien')}</span>`:''}</td><td class="num">${x.D.sections.length}</td><td class="ftk">${facAvs(x.g.ds)}</td><td>${facPill(x.f)}</td><td class="num"><b>${eur(x.ht)}</b></td></tr>`).join('')}</tbody></table></div></div></section>`:'';
+  const secK=K.length?`<section class="fsec2">${b6h('SAV Lucky · une facture par client',`${K.length} facture${K.length>1?'s':''} · ${sum(K)} HT`)}<div class="fcards">${K.map(x=>{const t=facTid(x.g.groupe);return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">${esc(x.D.buyer.rs||'Client à compléter')}</b>${facPill(x.f)}</span>${t!==null?`<span class="b6sub">${esc(tname(t)||'Sans technicien')}</span>`:''}<span class="fml${x.D.buyer.email||x.D.buyer.ville||x.D.buyer.cp?'':' no'}">${esc(x.D.buyer.email||[x.D.buyer.cp,x.D.buyer.ville].filter(Boolean).join(' ')||'Mail du client à compléter')}</span><span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} dossier${x.D.sections.length>1?'s':''}</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`}).join('')}</div></section>`:'';
   const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM);
   // Tickets : une carte par technicien
   const TKx=FTK.filter(t=>!facT||t.tech_id===facT);const tkG={};TKx.forEach(t=>{(tkG[t.tech_id||'']=tkG[t.tech_id||'']||[]).push(t)});
