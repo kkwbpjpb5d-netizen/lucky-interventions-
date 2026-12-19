@@ -685,8 +685,20 @@ export default {
             for (const x of pr || []) P[x.code] = x
           }
           // un seul mail, vu aussi par les copies : le PDF est sans prix (les prix se font en préfacturation)
-          const pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P, true)
+          let pdfBytes = await bonPdf(b, S, tech, scans.filter((u) => isJpg(u) || isPng(u)), P, true)
+          // Bureau d'études pour Métro : le PV de réception rempli en dessous part dans le même PDF, et aussi à part
+          const withPv = K === 'be' && !b.be?.noPv
+          let pvBytes: Uint8Array | null = null
+          if (withPv) {
+            const E = b.be || {}, PV0 = b.pv || {}
+            const pvB: Bon = { ...b, kind: 'pv', cli: { ...b.cli, entrepot: PV0.entrepot || '' }, pv: { ...PV0, dossierBE: E.dossier || PV0.dossierBE || '' }, date: PV0.cliDate || E.dateFin || b.date, nomClient: PV0.nomClient || b.nomClient, sigTech: b.sigTechPv || '', sigClient: b.sigClientPv || '' }
+            pvBytes = await bonPdf(pvB, S, tech, [], P, true)
+            const doc = await PDFDocument.load(pdfBytes), pv = await PDFDocument.load(pvBytes)
+            ;(await doc.copyPages(pv, pv.getPageIndices())).forEach((pg) => doc.addPage(pg))
+            pdfBytes = await doc.save()
+          }
           add(`${base}.pdf`, pdfBytes)
+          if (pvBytes) add(`PV_reception_Metro_${nb(row.num)}.pdf`, pvBytes)
           cerfa.forEach(([p, u], i) => add(`${base}_CERFA_fluides${cerfa.length > 1 ? '_page_' + (i + 1) : ''}.${ext(p)}`, u))
           photos.forEach(([p, u], i) => add(`${base}_photo_${i + 1}.${ext(p)}`, u))
           let tkTotal = 0
@@ -706,7 +718,8 @@ export default {
             : K === 'be'
             ? [['N° dossier BE', b.be?.dossier || ''], ["Entrepôt / donneur d'ordre", b.cli.entrepot], ['Jusqu\'au', b.be?.dateFin && b.be.dateFin !== b.date ? fd(b.be.dateFin) : ''],
                ['Équipements', (b.be?.equip || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom} (posé ${yn(p.pose)}, mis en service ${yn(p.ess)})`).join('\n')],
-               ['Réserves', b.be?.reserves || ''], ['Commentaire technicien', b.be?.comTech || ''], ['Commentaire client', b.be?.comCli || '']]
+               ['Réserves', b.be?.reserves || ''], ['Commentaire technicien', b.be?.comTech || ''], ['Commentaire client', b.be?.comCli || ''],
+               ['PV de réception Métro', b.be?.noPv ? 'non' : 'oui, joint' + (b.pv?.entrepot ? ' · ' + b.pv.entrepot : '')]]
             : K === 'pv'
             ? [['Enseigne', PV.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', PV.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [PV.repNom || tech, PV.repFonction].filter(Boolean).join(', ')]]
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
@@ -731,7 +744,7 @@ export default {
           const d: any = row.data || {}
           const off = new Set((Array.isArray(d.ccOff) ? d.ccOff : []).map((e: string) => String(e).toLowerCase()))
           const toL = new Set(split(to).map((e) => e.toLowerCase()))
-          const cc = [...new Set([...split(S?.copies?.[K]).filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
+          const cc = [...new Set([...[...split(S?.copies?.[K]), ...(withPv ? split(S?.copies?.pv) : [])].filter((e) => !off.has(e.toLowerCase())), ...(Array.isArray(d.ccPlus) ? d.ccPlus : []).flatMap(split)].map((e) => e.toLowerCase()))].filter((e) => !toL.has(e)).slice(0, 10)
           const subj = `${K === 'metro' ? savLab(b) : short[K] + ' N° ' + nb(row.num)} · ${b.cli.rs || 'client'} · ${tech}`
           // un seul mail : à l'exploitation, avec les adresses cochées en copie (visibles par tous)
           const id = await sendMail(to, subj, html, files, '', cc, true)

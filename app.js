@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2700';
+const APPV='20261219.2800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -54,7 +54,7 @@ const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Achat BE','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide','be'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide','be','sigTechPv','sigClientPv'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -938,17 +938,24 @@ function paperLrms(b){
   <div class="pline"><label class="cbx"><input type="checkbox" data-b="liv.paye" ${L.paye?'checked':''}><i></i><b>Paiement donné au livreur :</b></label> ${CB('liv.payeMode','Espèce',L.payeMode,'Espèce')} ${CB('liv.payeMode','Chèque',L.payeMode,'Chèque')}</div>
   </div>`;
 }
-function paperPv(b){
-  const P=b.pv;
-  return `<div class="pe">
+// PV de réception Métro ; dans un rapport Bureau d'études (be), il se remplit en dessous, avec ses propres signatures
+const pvBE=b=>b.kind==='be'&&!b.be.noPv;
+function paperPv(b,inBe){
+  const P=b.pv,E=b.be||{};
+  const st=inBe?'sigTechPv':'sigTech',sc=inBe?'sigClientPv':'sigClient';
+  const dos=inBe?`<div class="pl"><span>N° DOSSIER BE</span><b class="bern">${E.dossier?esc(E.dossier):'<span class="note">à mettre en haut du rapport</span>'}</b></div>`:L_('N° DOSSIER BE','pv.dossierBE',P.dossierBE);
+  const ent=inBe?L_('ENTREPOT','pv.entrepot',P.entrepot,{ph:'ex. Métro Mulhouse'}):L_('ENTREPOT','cli.entrepot',b.cli.entrepot);
+  const cliD=inBe?L_('Date :','pv.cliDate',P.cliDate||E.dateFin||b.date,{type:'date'}):L_('Date :','date',b.date,{type:'date'});
+  const cliN=inBe?L_('Nom :','pv.nomClient',P.nomClient||b.nomClient):L_('Nom :','nomClient',b.nomClient);
+  return `<div class="pe${inBe?' pvbe':''}">
   <div class="mhd"><div class="mlogo">METRO</div><div><b>Cash &amp; Carry</b><br><small>FRANCE · Service Après-vente</small></div></div>
   <div class="gbar">Contrôle du Raccordement et de la Mise en Service des appareils CHR</div>
   <p>Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO représenté par le Manager Technique Régional, déclare, la conformité du raccordement et l'opérationnalité des appareils CHR, du dossier suivant :</p>
-  <div class="pvbox two">${L_('N° CARTE CLIENT','cli.carte',b.cli.carte)}${L_('NOM CLIENT','cli.rs',b.cli.rs)}${L_('N° DOSSIER BE','pv.dossierBE',P.dossierBE)}${L_('ENSEIGNE','pv.enseigne',P.enseigne)}${L_('ENTREPOT','cli.entrepot',b.cli.entrepot)}</div>
+  <div class="pvbox two">${L_('N° CARTE CLIENT','cli.carte',b.cli.carte)}${L_('NOM CLIENT','cli.rs',b.cli.rs)}${dos}${L_('ENSEIGNE','pv.enseigne',P.enseigne)}${ent}</div>
   <p>Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p>
   <div class="two pvsig">
-   <div><b>Le représentant du SAV METRO :</b><div class="pvb">${L_('Date :','pv.repDate',P.repDate||b.date,{type:'date'})}${L_('Nom :','pv.repNom',P.repNom||tname(b.tech_id))}${L_('Fonction :','pv.repFonction',P.repFonction)}<span class="slab">Signature :</span>${SIG('sigTech','Signature du représentant')}</div></div>
-   <div><b>Le client :</b><div class="pvb">${L_('Date :','date',b.date,{type:'date'})}${L_('Nom :','nomClient',b.nomClient)}<span class="slab">Signature Bon pour accord :</span>${SIG('sigClient')}<span class="slab">Cachet Commercial :</span><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
+   <div><b>Le représentant du SAV METRO :</b><div class="pvb">${L_('Date :','pv.repDate',P.repDate||b.date,{type:'date'})}${L_('Nom :','pv.repNom',P.repNom||tname(b.tech_id))}${L_('Fonction :','pv.repFonction',P.repFonction)}<span class="slab">Signature :</span>${SIG(st,'Signature du représentant')}</div></div>
+   <div><b>Le client :</b><div class="pvb">${cliD}${cliN}<span class="slab">Signature Bon pour accord :</span>${SIG(sc)}<span class="slab">Cachet Commercial :</span><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
   </div></div>`;
 }
 /* ========= Rapport d'intervention · Bureau d'études ========= */
@@ -959,7 +966,7 @@ function paperBe(b){
   const named=Q.map((p,i)=>[p,i]).filter(([p])=>String(p.nom||'').trim());
   return `<div class="pe pbe">
   <div class="behd"><div><small>${CO.name}</small><h3>Rapport d'intervention · Bureau d'études</h3><span>10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12</span></div>
-   <div class="bedos"><small>N° DE DOSSIER BE</small>${isB()?`<input class="ln" data-b="be.dossier" value="${esc(E.dossier)}" placeholder="BE-…" aria-label="N° de dossier BE">`:`<b>${E.dossier?esc(E.dossier):'<span class="note">rempli par le bureau</span>'}</b>`}</div></div>
+   <div class="bedos"><small>N° DE DOSSIER BE</small><input class="ln" data-b="be.dossier" value="${esc(E.dossier)}" placeholder="BE-…" aria-label="N° de dossier BE"></div></div>
   <div class="three">${L_('Raison sociale :','cli.rs',b.cli.rs)}${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Contact sur place :','cli.contact',b.cli.contact)}${L_('Téléphone :','cli.tel',b.cli.tel,{im:'tel'})}${L_("Entrepôt / donneur d'ordre :",'cli.entrepot',b.cli.entrepot,{ph:"Bureau d'études"})}${L_("Date d'intervention :",'date',b.date,{type:'date'})}${L_('Jusqu\'au (si plusieurs jours) :','be.dateFin',E.dateFin,{type:'date'})}<div class="pl"><span>Rapport n° :</span><b class="bern">${nb(b.num)}</b></div></div>
   ${beStep(1,'Livraison et pose des équipements',`<div class="beeqs">${eq||'<p class="note" style="margin:0">Ajoutez les équipements installés.</p>'}</div><div class="padd"><button type="button" class="btn-k" data-act="catpick" data-for="beq">+ Depuis le catalogue</button><button type="button" data-act="addbeq">+ Équipement libre</button></div>`,'beq')}
   ${beStep(2,'Raccordements',`<div class="becks">${BERAC.map(([k,l])=>CB('be.racc.'+k,'oui',E.racc[k],l)).join('')}</div>${L_('Non concerné / remarque :','be.raccNote',E.raccNote,{w:1,ph:'ex. gaz : cuisson électrique'})}`)}
@@ -968,8 +975,10 @@ function paperBe(b){
   ${beStep(5,'Réserves et travaux restants',L_('','be.reserves',E.reserves,{area:1,rows:2,w:1}))}
   <div class="two becom">${L_('Commentaire du technicien','be.comTech',E.comTech,{area:1,rows:3,w:1})}${L_('Commentaire du client (facultatif)','be.comCli',E.comCli,{area:1,rows:3,w:1})}</div>
   <div class="berec"><b>Réception du client :</b> ${BEREC.map(([k,l])=>CB('be.recep.'+k,'oui',E.recep[k],l)).join('')}</div>
-  <div class="three pbot"><div><b>Nom et signature du technicien</b><div class="note">${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signature du technicien')}</div><div><b>Nom et signature du client, en toutes lettres</b><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div><div><b>Cachet de l'entreprise</b><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
-  </div>`;
+  <div class="three pbot" id="besig"><div><b>Nom et signature du technicien</b><div class="note">${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signature du technicien')}</div><div><b>Nom et signature du client, en toutes lettres</b><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div><div><b>Cachet de l'entreprise</b><div class="cachbox">Photographiez le cachet dans « Photos » ci-dessous</div></div></div>
+  </div>
+  <div class="bepvt" id="bepv"><label class="flr"><input type="checkbox" data-bepv ${b.be.noPv?'':'checked'}> <b>PV de réception Métro à remplir aussi</b></label><span class="note">${b.be.noPv?'Pas de PV pour ce chantier (pas pour Métro).':'Chantier pour Métro : le PV se remplit juste en dessous et part avec le rapport.'}</span></div>
+  ${pvBE(b)?paperPv(b,true):''}`;
 }
 function previewBe(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const E=b.be;const bx=(on,l)=>`<span class="bebx">${on?'☒':'☐'} ${esc(l)}</span>`;
   const st=(n,t,inner)=>`<div class="bepvs"><i>${n}</i><div><b>${t}</b>${inner}</div></div>`;
@@ -986,7 +995,7 @@ function previewBe(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const E=b.b
    <div class="bepv2"><div><b>Commentaire du technicien</b><div>${v(E.comTech)}</div></div><div><b>Commentaire du client</b><div>${E.comCli?v(E.comCli):'<span class="note">(facultatif)</span>'}</div></div></div>
    <div class="bepvr"><b>Réception du client :</b> ${BEREC.map(([k,l])=>bx(E.recep[k]==='oui',l)).join('')}</div>
    <div class="bepv3"><div>Nom et signature du technicien<br>${v(tname(b.tech_id))}${b.sigTech?`<img src="${b.sigTech}" alt="Signature du technicien">`:''}</div><div>Nom et signature du client, en toutes lettres<br>${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div><div>Cachet de l'entreprise</div></div>
-   ${pvScans(b)}</div>`,true);
+   ${pvScans(b)}</div>${pvBE(b)?pvHtml(b,true):''}`,true);
 }
 const yn=(path,val,labels=['Oui','Non'])=>`<span class="yn" role="radiogroup">${['oui','non'].map((v,i)=>`<label><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}>${labels[i]}</label>`).join('')}</span>`;
 function techBox(b){const T=techs();return isB()?`<label class="f">Technicien<select data-act-change="tech"><option value="">—</option>${T.map(t=>`<option value="${t.id}" ${t.id===b.tech_id?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>`:''}
@@ -1123,16 +1132,17 @@ function previewLrms(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const L=b
    <div style="margin-top:8px">${pvBox(L.paye,'Paiement donné au livreur')} : ${pvBox(L.payeMode==='Espèce','Espèce')} &nbsp; ${pvBox(L.payeMode==='Chèque','Chèque')}</div>
    ${pvScans(b)}</div>`,true);
 }
-function previewPv(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const P=b.pv;
-  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.pv}</h2><button type="button" data-act="close">Fermer</button></div>
-  <div class="paper"><div class="ph"><div><div class="wm2 metro">METRO</div><div style="font-size:11px">Cash &amp; Carry France · Service après-vente</div></div><div class="pn">Réf. ${nb(b.num)}</div></div>
+function previewPv(b){open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.pv}</h2><button type="button" data-act="close">Fermer</button></div>${pvHtml(b)}`,true)}
+function pvHtml(b,inBe){const v=x=>`<span class="pv">${esc(x)}</span>`;const P=b.pv,E=b.be||{};
+  const st=inBe?b.sigTechPv:b.sigTech,sc=inBe?b.sigClientPv:b.sigClient,cd=inBe?(P.cliDate||E.dateFin||b.date):b.date,cn=inBe?(P.nomClient||b.nomClient):b.nomClient;
+  return `<div class="paper"${inBe?' style="margin-top:14px"':''}><div class="ph"><div><div class="wm2 metro">METRO</div><div style="font-size:11px">Cash &amp; Carry France · Service après-vente</div></div><div class="pn">Réf. ${nb(b.num)}</div></div>
    <div class="pt" style="background:#555;color:#fff;text-align:center;padding:6px;margin:12px 0;font-size:16px">Contrôle du Raccordement et de la Mise en Service des appareils CHR</div>
    <p>Après avoir procédé sur place aux examens et vérifications nécessaires, le SAV METRO représenté par le Manager Technique Régional, déclare la conformité du raccordement et l'opérationnalité des appareils CHR, du dossier suivant :</p>
-   <div class="blk"><div>N° CARTE CLIENT : ${v(b.cli.carte)}</div><div>NOM CLIENT : ${v(b.cli.rs)}</div><div>N° DOSSIER BE : ${v(P.dossierBE)}</div><div>ENSEIGNE : ${v(P.enseigne)}</div><div>ENTREPOT : ${v(b.cli.entrepot)}</div></div>
+   <div class="blk"><div>N° CARTE CLIENT : ${v(b.cli.carte)}</div><div>NOM CLIENT : ${v(b.cli.rs)}</div><div>N° DOSSIER BE : ${v(inBe?E.dossier:P.dossierBE)}</div><div>ENSEIGNE : ${v(P.enseigne)}</div><div>ENTREPOT : ${v(inBe?P.entrepot:b.cli.entrepot)}</div></div>
    <p>Après avoir été formé sur le fonctionnement et l'entretien des appareils par le représentant du SAV, le client déclare la réception définitive des appareils. Cette réception déclenche le début de la période de garantie.</p>
-   <div class="sg"><div><b>Le représentant du SAV METRO :</b><br>Date : ${v(fd(P.repDate||b.date))}<br>Nom : ${v(P.repNom||tname(b.tech_id))}<br>Fonction : ${v(P.repFonction)}<br>Signature :${b.sigTech?`<img src="${b.sigTech}" alt="Signature du représentant">`:''}</div>
-   <div><b>Le client :</b><br>Date : ${v(fd(b.date))}<br>Nom : ${v(b.nomClient)}<br>Signature bon pour accord :${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}<br>Cachet commercial :</div></div>
-   ${pvScans(b)}<div class="ft">PV rempli en ligne par ${CO.name}</div></div>`,true);
+   <div class="sg"><div><b>Le représentant du SAV METRO :</b><br>Date : ${v(fd(P.repDate||b.date))}<br>Nom : ${v(P.repNom||tname(b.tech_id))}<br>Fonction : ${v(P.repFonction)}<br>Signature :${st?`<img src="${st}" alt="Signature du représentant">`:''}</div>
+   <div><b>Le client :</b><br>Date : ${v(fd(cd))}<br>Nom : ${v(cn)}<br>Signature bon pour accord :${sc?`<img src="${sc}" alt="Signature du client">`:''}<br>Cachet commercial :</div></div>
+   ${inBe?'':pvScans(b)}<div class="ft">PV rempli en ligne par ${CO.name}</div></div>`;
 }
 async function setStatus(b,status,btn){
   await busy(btn,async()=>{clearTimeout(timers.bon);timers.bon=null;
@@ -1168,7 +1178,7 @@ async function send(btn){
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan').length;
   if(scans){if(!b.cli.rs)miss.push('le client');if(!b.tech_id)miss.push('le technicien')}
   else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
-  else if(b.kind==='be'){if(!b.cli.rs)miss.push('la raison sociale');if(!b.be.equip.some(p=>String(p.nom||'').trim()))miss.push('au moins un équipement');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
+  else if(b.kind==='be'){if(!b.cli.rs)miss.push('la raison sociale');if(!b.be.equip.some(p=>String(p.nom||'').trim()))miss.push('au moins un équipement');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client');if(pvBE(b)&&!b.sigClientPv)miss.push('la signature du client sur le PV Métro')}
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&(!b.fluide.gaz||(b.fluide.gaz==='Autre'&&!String(b.fluide.autre||'').trim()))){toast('Recharge de fluide : choisissez le fluide rechargé.');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
@@ -1860,7 +1870,7 @@ const ENVC=()=>S.envoi_client&&typeof S.envoi_client==='object'?S.envoi_client:{
 const COPIES=()=>S.copies&&typeof S.copies==='object'?S.copies:{};
 let CCG=null; // entrepôt ouvert dans la liste des copies
 function ccBox(b){
-  const pre=mails(COPIES()[b.kind]);const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
+  const pre=[...new Set([...mails(COPIES()[b.kind]),...(pvBE(b)?mails(COPIES().pv):[])])];const off=b.ccOff||[],plus=b.ccPlus||[];const can=!locked(b)||isB();
   return `<div class="sheetf"><div class="side">COPIE</div><div class="sec"><p style="margin:0 0 8px">Ce rapport part par mail à l'exploitation${S.email&&isB()?' ('+esc(S.email)+')':''}${pre.length||plus.length?', et en copie à :':'.'}</p>
   ${pre.map(e=>`<label class="cbl"><input type="checkbox" data-ccoff="${esc(e)}" ${off.includes(e)?'':'checked'} ${can?'':'disabled'}> ${esc(e)} <span class="note">(copie ${esc(kname(b.kind))})</span></label>`).join('')}
   ${plus.map((e,i)=>`<div class="cbl"><span>✉ ${esc(e)}</span>${can?`<button type="button" class="sclr" data-ccdel="${i}" aria-label="Retirer">✕</button>`:''}</div>`).join('')}
@@ -3198,6 +3208,7 @@ m.addEventListener('input',e=>{
   if(d.set){S[d.set]=d.set==='email'||d.set==='copie_globale'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,copie_globale:S.copie_globale??'exploitation@lucky-installations.fr',z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
   if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
+  if(d.bepv!==undefined){const b=bon(cur);if(!b||locked(b))return;b.be.noPv=!t.checked;touchBon();return render()}
   if(d.tog){const b=bon(cur);if(!b||locked(b))return;setPath(b,d.tog,t.checked?d.v:'');if(d.tog==='kind')return;touchBon();return render()}
   if(t.id==='catq2'){catQ=t.value;const pos=t.selectionStart;render();const n=$('catq2');n.focus();n.setSelectionRange(pos,pos);return}
   if(d.fch){const D=FAC[cur].data;const ks=d.fch.split('.');let o=D;for(const k of ks.slice(0,-1))o=o[k];o[ks.at(-1)]=t.value;if(d.fch==='titre')D.titreBase=t.value.split(' - PRESTATION')[0];facSave(cur);return}
@@ -3666,6 +3677,7 @@ function tChecks(b){
   if(!scans){
     if(k==='lrms')add(b.liv.produits.some(p=>String(p.nom||'').trim()),'Au moins un produit','.ptab.lr');
     if(k==='be')add(b.be.equip.some(p=>String(p.nom||'').trim()),'Au moins un équipement','#beq');
+    if(pvBE(b))add(b.sigClientPv,'Signature du client sur le PV Métro','canvas[data-sig="sigClientPv"]');
     if(fact){add(b.mat.travaux,'Travaux effectués','[data-b="mat.travaux"]');add(b.arrivee,"Heure d'arrivée",'[data-b="arrivee"]','o');add(b.depart,'Heure de départ','[data-b="depart"]')}
     add(b.sigClient,'Signature du client','canvas[data-sig="sigClient"]');
     add(b.sigTech,'Votre signature','canvas[data-sig="sigTech"]','o');
@@ -3679,7 +3691,7 @@ function tChecks(b){
   return R;
 }
 function tDest(b){
-  const pre=mails(COPIES()[b.kind]),off=b.ccOff||[],n=pre.filter(e=>!off.includes(e)).length+(b.ccPlus||[]).length;
+  const pre=[...new Set([...mails(COPIES()[b.kind]),...(pvBE(b)?mails(COPIES().pv):[])])],off=b.ccOff||[],n=pre.filter(e=>!off.includes(e)).length+(b.ccPlus||[]).length;
   const c=client(b.client_id),ce=c&&mails(c.email)[0],cl=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false&&ce&&!b.noClient&&!b.client_mailed_at;
   return 'Part au bureau'+(n?` + ${n} copie${n>1?'s':''}`:'')+(cl?' + au client':'');
 }
