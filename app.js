@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1600';
+const APPV='20261219.1700';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -315,7 +315,7 @@ function render(){
   if(LASTV!==V){LASTV=V;VINAT=Date.now()}if(Date.now()-VINAT<2500&&!RM()){m.classList.remove('vin');void m.offsetWidth;m.classList.add('vin')}else m.classList.remove('vin');
   if(V==='accueil')setTimeout(ckMap,0);fxKV();
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
-  if(V==='bon'){initSigs();updTot()}
+  if(V==='bon'){initSigs();updTot();tProg()}
   if(cumRO){cumRO.disconnect();cumRO=null}
   if(V==='frais'||V==='tech')drawCum();
   if(V==='compta')drawR();else{rRO.forEach(o=>o.disconnect());rRO=[]}
@@ -946,8 +946,8 @@ function vBon(){
   const T=techs();const lk=locked(b);
   const photos=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa');
   const scans=PH.filter(p=>p.bon_id===b.id&&p.kind==='scan');
-  return `<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
-  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>
+  const H=`${isB()?`<div class="bonbar"><div class="row"><button type="button" data-go="${isB()?'bons':'prog'}">← Retour</button><span class="bonno">N° ${nb(b.num)}</span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="sv" id="sv"></span></div>
+  <div class="row"><button type="button" data-act="preview">Aperçu</button>${isB()&&PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" data-pf="${b.id}">€ Préfacture</button>`:''}${isB()?(b.status==='envoye'?'<button type="button" class="btn-y" data-act="traite">Marquer traité</button>':b.status==='traite'?'<button type="button" data-act="reopen">Rouvrir</button>':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'):(lk?'':'<button type="button" class="btn-y" data-act="send">'+(b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau')+'</button>')}</div></div>`:''}
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
@@ -966,6 +966,7 @@ function vBon(){
    <div class="tks">${BT.map(tkCard).join('')}${lk?'':'<button type="button" class="addph" data-act="bonticket" style="min-height:150px">+ Ajouter un ticket</button>'}</div>
    ${BT.length?`<p style="margin:8px 0 0">Total des dépenses : <b>${eur(tkSum(BT))}</b></p>`:''}</div></div>
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
+  return isB()?H:tBon(b,H,lk);
 }
 const flLab=F=>F.des.replace(/^Recharge de fluide /,'')+(F.unit==='kg'&&F.q>1?' : '+String(F.q).replace('.',',')+' kg × '+eur(F.pu):'');
 function updTot(){
@@ -976,7 +977,7 @@ function updTot(){
   const n=$('catnote');if(n)n.textContent=!isB()&&b.lignes.some(l=>l.code)?'Les articles du catalogue sont chiffrés par le bureau : ils ne sont pas comptés dans les totaux.':'';
 }
 function setPath(o,p,v){const k=p.split('.');let x=o;while(k.length>1)x=x[k.shift()];x[k[0]]=v}
-function touchBon(){const b=bon(cur);later('bon',()=>saveBon(b))}
+function touchBon(){const b=bon(cur);later('bon',()=>saveBon(b));if(V==='bon'&&!isB())tProg()}
 function initSigs(){
   const b=bon(cur);const lk=locked(b);
   document.querySelectorAll('canvas[data-sig]').forEach(cv=>{
@@ -2824,6 +2825,8 @@ document.addEventListener('click',e=>{
   if(d.day){day=d.day;return render()}
   if(d.tbf){TBF=d.tbf;return render()}
   if(d.tcf){TCF=d.tcf;return render()}
+  if(d.tview){try{localStorage.setItem('tview',d.tview)}catch(e){}return render()}
+  if(d.tgo){const el=document.querySelector(d.tgo);if(el){el.scrollIntoView({block:'center',behavior:RM()?'auto':'smooth'});if(el.matches('input:not([type=file]),textarea')&&!el.disabled)setTimeout(()=>el.focus({preventScroll:true}),RM()?0:400)}return}
   if(d.taz){const g=document.getElementById('tcg-'+d.taz);if(g)g.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});return}
   if(d.cmode){if(d.which==='prog')progMode=d.cmode;else{eqMode=d.cmode;if(eqMode==='mois'&&month!==eqDay.slice(0,7)){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}}return render()}
   if(d.plmap)return plMap(d.plmap);
@@ -3452,5 +3455,74 @@ function tRing(min){const goal=35*60,r=46,C=2*Math.PI*r,p=Math.min(1,min/goal);
 function tFrise(r){const m=v=>{const x=String(v||'').match(/^(\d{1,2}):(\d{2})/);return x?+x[1]*60+ +x[2]:null};const f=v=>Math.max(0,Math.min(100,(v-420)/720*100));
   const seg=(a,b)=>{a=m(a);b=m(b);return a!=null&&b!=null&&b>a?`<i style="left:${f(a).toFixed(1)}%;width:${(f(b)-f(a)).toFixed(1)}%"></i>`:''};
   return `<div class="tfr" aria-hidden="true">${seg(r.debut,r.pause_debut)}${seg(r.pause_fin,r.fin)}${r.debut&&!r.pause_debut&&r.fin?seg(r.debut,r.fin):''}</div>`}
+
+/* ========= Rapport côté technicien : cartes, en-tête compact, vérification avant envoi (design seulement) ========= */
+Object.assign(IC,{eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',drop:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',sig:'<path d="M3 17c3-4 5-9 7-9s-1 8 1 8 3-4 4-4 1 3 3 3 3-2 3-2"/><path d="M3 21h18"/>',back:'<path d="m15 6-6 6 6 6"/>'});
+const TSEC={CLIENT:['user','tsi-b','Client'],'MATÉRIEL':['tool','tsi-o','Matériel et travaux'],FACTURATION:['list','tsi-v',"Pièces et main d'œuvre"],PAPIER:['file','tsi-g','Bon papier'],FLUIDE:['drop','tsi-c','Fluide frigorigène'],PHOTOS:['image','tsi-g','Photos'],COPIE:['mail','tsi-b','Copies du mail'],'DÉPENSES':['receipt','tsi-o','Dépenses'],INTER:['clip','tsi-g','Intervention'],SIGN:['sig','tsi-v','Horaires et signatures'],LIV:['truck','tsi-o','Livraison'],PV:['ok','tsi-g','Mise en service'],CHK:['ok','tsi-l',"Avant d'envoyer"],PAY:['euro','tsi-l','Paiement']};
+const tSH=k=>{const s=TSEC[k]||['file','tsi-g',k];return `<div class="tsh"><span class="tsi ${s[1]}">${ic(s[0])}</span><b>${s[2]}</b></div>`};
+const tLab=x=>x.replace(/\s*:\s*$/,'').replace(/[A-ZÀ-Ý]{3,}/g,w=>w.toLowerCase()).replace(/^\S/,c=>c.toUpperCase());
+function tBon(b,H,lk){
+  const k=b.kind,fact=k==='metro'||k==='lucky',cards=(()=>{try{return localStorage.getItem('tview')==='cartes'}catch(e){return false}})();
+  let h=H.replace(/<div class="row" style="justify-content:space-between;margin-top:10px"><span><\/span>(?:<button type="button" class="btn-y" data-act="send">[^<]*<\/button>)?<\/div>\s*$/,'');
+  if(cards){h=h.replace(/<div class="pside">((?:<b>[^<]<\/b>)+)<\/div>/g,(m,x)=>tSH(x.replace(/<\/?b>/g,'')))
+    .replace(/<div class="side">([^<]+)<\/div>/g,(m,x)=>tSH(x))
+    .replace(/(<label class="pl[^"]*"><span>)([^<]*)(<\/span>)/g,(m,a,x,c)=>a+tLab(x)+c)
+    .replace(/<h4>([^<]*)<\/h4>/g,(m,x)=>`<h4>${tLab(x.toLowerCase())}</h4>`)
+    .replace('📷<br>Prendre une photo',ic('camera')+'<span>Photo</span>').replace('🖼️<br>Depuis la galerie',ic('image')+'<span>Galerie</span>')
+    .replace('+ Ajouter un ticket',ic('camera')+'<span>Photographier un ticket</span>')
+    .replace('<div class="pscroll"><table class="ptab"><thead>','<div class="pscroll"><table class="ptab fl"><thead>')
+    .replace('<div class="pscroll"><table class="ptab pay">','<div class="pscroll tpay">'+tSH('PAY')+'<table class="ptab pay">')
+    .replace(/<div class="pnum"><div class="nbox"><b>N° [^<]*<\/b><\/div><\/div>/,'')
+    .replace('<i></i>DEVIS</label>','<i></i>Devis</label>').replace('<i></i>GARANTIE</label>','<i></i>Garantie</label>').replace('<i></i>HORS GARANTIE</label>','<i></i>Hors garantie</label>');
+  if(fact)h=h.replace('<div class="phd">','<div class="phd">'+tSH('INTER')).replace('<div class="pfoot3">','<div class="pfoot3">'+tSH('SIGN'));
+  else h=h.replace(/<div class="pe( ser)?">/,m=>m.replace('class="pe','class="pe tpcard')+tSH(k==='lrms'?'LIV':'PV'));}
+  const st={brouillon:'tp-cours',envoye:'tp-envoye',traite:'tp-traite'}[b.status]||'tp-type';
+  const c=tChk(b);
+  return `<div class="tbon${cards?' tbcards':''}"><div class="trh"><div class="tbhr"><button type="button" class="tbk" data-go="prog" aria-label="Retour">${ic('back')}</button><div class="tbt"><div><b>N° ${nb(b.num)}</b><span class="tpill ${st}">${esc(STATUS[b.status]||'')}</span></div><span class="tsub" id="tbsub">${esc(tSub(b))}</span></div><button type="button" class="tbk" data-act="preview" aria-label="Aperçu du rapport">${ic('eye')}</button></div>
+  <div class="tsteps" id="tsteps">${tSteps(c)}</div><span class="tsub"><span id="tstn">${tStn(c)}</span> · <span class="sv" id="sv">enregistré automatiquement</span></span></div>
+  <div class="tvw" role="group" aria-label="Affichage du rapport"><button type="button" data-tview="papier" aria-pressed="${!cards}">Rapport d'intervention</button><button type="button" data-tview="cartes" aria-pressed="${cards}">Vue cartes</button></div>
+  ${h}${lk?'':`<div class="tcardx tchk" id="tchk">${c.html}</div><div class="tfoot"><button type="button" class="tsend${c.bad?'':' ready'}" id="tsend" data-act="send">${ic('send')}${b.status==='envoye'?'Renvoyer au bureau':'Envoyer au bureau'}</button></div>`}</div>`;
+}
+const tSub=b=>kname(b.kind)+' · '+((b.cli.rs||'').trim()||'client à choisir');
+function tChecks(b){
+  const R=[],k=b.kind,fact=k==='metro'||k==='lucky',scans=PH.some(p=>p.bon_id===b.id&&p.kind==='scan');
+  const add=(ok,lab,sel,lvl='r')=>R.push({ok:!!ok,lab,sel,lvl});
+  add(String(b.cli.rs||'').trim(),fact?'Raison sociale du client':'Nom du client','[data-b="cli.rs"]');
+  if(!scans){
+    if(k==='lrms')add(b.liv.produits.some(p=>String(p.nom||'').trim()),'Au moins un produit','.ptab.lr');
+    if(fact){add(b.mat.travaux,'Travaux effectués','[data-b="mat.travaux"]');add(b.arrivee,"Heure d'arrivée",'[data-b="arrivee"]','o');add(b.depart,'Heure de départ','[data-b="depart"]')}
+    add(b.sigClient,'Signature du client','canvas[data-sig="sigClient"]');
+    add(b.sigTech,'Votre signature','canvas[data-sig="sigTech"]','o');
+  }
+  if(!b.tech_id)add(false,'Technicien : à choisir par le bureau','');
+  if(fact){const F=b.fluide||{};
+    if(F.recharge){add(F.gaz&&!(F.gaz==='Autre'&&!String(F.autre||'').trim()),'Fluide rechargé','#cerfabox');
+      if(F.gaz&&!FL_OK(flName(F)))add(num(F.kg),'Quantité de fluide en kg','[data-b="fluide.kg"]')}
+    if(gasInfo(b))add(!cerfaMiss(b),'Fiche CERFA scannée','#cerfabox')}
+  add(PH.some(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa'),'Photos (conseillé)','[data-addph]','o');
+  return R;
+}
+function tDest(b){
+  const pre=mails(COPIES()[b.kind]),off=b.ccOff||[],n=pre.filter(e=>!off.includes(e)).length+(b.ccPlus||[]).length;
+  const c=client(b.client_id),ce=c&&mails(c.email)[0],cl=(b.kind==='metro'||b.kind==='lucky')&&ENVC()[b.kind]!==false&&ce&&!b.noClient&&!b.client_mailed_at;
+  return 'Part au bureau'+(n?` + ${n} copie${n>1?'s':''}`:'')+(cl?' + au client':'');
+}
+function tChk(b){
+  const R=tChecks(b),bad=R.filter(r=>!r.ok&&r.lvl==='r').length,warn=R.filter(r=>!r.ok&&r.lvl==='o').length,okn=R.filter(r=>r.ok).length;
+  const html=`${tSH('CHK')}<p class="tsub">${bad?`${bad} chose${bad>1?'s':''} à compléter avant l'envoi`:warn?'Prêt à envoyer · '+warn+' conseil'+(warn>1?'s':''):'Tout est prêt'}</p>
+  <div class="tckl">${R.map(r=>{const cl=r.ok?'c-ok':r.lvl==='o'?'c-wa':'c-ko';return r.ok||!r.sel?`<span class="tcli ${cl}"><i></i><span>${esc(r.lab)}</span></span>`:`<button type="button" class="tcli ${cl}" data-tgo='${r.sel}'><i></i><span>${esc(r.lab)}</span>${ic('chev')}</button>`}).join('')}</div>
+  <p class="tdest">${ic('mail')}<span>${esc(tDest(b))}</span></p>`;
+  return {R,bad,warn,okn,html};
+}
+const tSteps=c=>{const s=Math.round(c.okn/Math.max(1,c.R.length)*6);return Array.from({length:6},(_,i)=>`<i class="${i<s?'on':''}"></i>`).join('')};
+const tStn=c=>`${c.okn} sur ${c.R.length} vérifié${c.okn>1?'s':''}`;
+function tProg(){
+  if(V!=='bon'||isB())return;const b=bon(cur);if(!b)return;const c=tChk(b);
+  const st=$('tsteps');if(st)st.innerHTML=tSteps(c);
+  const n=$('tstn');if(n)n.textContent=tStn(c);
+  const sb2=$('tbsub');if(sb2)sb2.textContent=tSub(b);
+  const k=$('tchk');if(k)k.innerHTML=c.html;
+  const sd=$('tsend');if(sd)sd.classList.toggle('ready',!c.bad);
+}
 
 }
