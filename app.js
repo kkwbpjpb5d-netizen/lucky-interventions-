@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2800';
+const APPV='20261219.2900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -283,8 +283,62 @@ function chrome(){
   $('nav').innerHTML=btns;
   $('bot').innerHTML=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${ic(NAVI[g]||NAVI[k]||'file')}<span>${l}</span></button>`).join('');
   $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
+  sideBuild();
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span><button type="button" class="gear" data-go="reglages" aria-label="${isB()?'Réglages':'Mon compte'}" title="${isB()?'Réglages':'Mon compte'}">⚙</button><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
+// --- Menu latéral en verre (bureau, sur ordinateur) ---
+const SIDEI={equipe:'users',prog:'cal',bons:'file',clients:'fiche',argent:'euro'};
+const SIDEC=['#f2b84b','#5fd38d','#e98bb5','#7cb6ff','#c9a7ff','#ffd27a'];
+const sideOn=()=>isB()&&typeof matchMedia==='function'&&matchMedia('(min-width:1100px)').matches;
+function sideBuild(){
+  let el=$('side');
+  if(!isB()){if(el)el.remove();document.body.classList.remove('bside');return}
+  if(!el){el=document.createElement('div');el.id='side';el.className='lside';document.body.insertBefore(el,$('main'))}
+  document.body.classList.add('bside');
+  const g=gOf(V),b=vBase(V),mo=iso(today()).slice(0,7);
+  const todo=BN.filter(x=>x.status==='envoye').length;
+  const badge={prog:RDV.length?[RDV.length,RDV.length+' RDV à planifier']:null,bons:todo?[todo,todo+' rapport'+(todo>1?'s':'')+' à traiter']:null};
+  const subB={pfs:todo?todo+' à chiffrer':''};
+  const grp=Object.keys(GRP).map(k=>{const on=k===g,bd=badge[k];
+    const subs=on&&GRP[k].length>1?`<div class="sdsubs">${GRP[k].map(s=>`<button type="button" class="sdsub" data-go="${s}" aria-current="${b===s}">${SUBL[s]}${subB[s]?`<small>${subB[s]}</small>`:''}</button>`).join('')}</div>`:'';
+    return `<div class="sdg${on?' on':''}"><button type="button" class="sdit" data-go="${GRP[k][0]}" aria-current="${on}"${bd?` aria-describedby="sdb-${k}"`:''}>${ic(SIDEI[k])}<span>${GLAB[k]}</span>${bd?`<span class="sdbadge" id="sdb-${k}" title="${bd[1]}"><span class="sr-only">${bd[1]}</span><span aria-hidden="true">${bd[0]}</span></span>`:''}</button>${subs}</div>`}).join('');
+  const cnt={};BN.filter(x=>(x.date||'').slice(0,7)===mo&&x.status!=='brouillon').forEach(x=>{const e=(x.cli.entrepot||'').trim();if(e)cnt[e]=(cnt[e]||0)+1});
+  const ents=[...new Set([...(Array.isArray(S.entrepots)?S.entrepots.map(e=>String(e.nom||'').trim()):[]),...Object.keys(cnt)].filter(Boolean))].sort((a,c)=>(cnt[c]||0)-(cnt[a]||0)||a.localeCompare(c,'fr')).slice(0,6);
+  const ini=String(ME.name||'?').trim().slice(0,2).toUpperCase();
+  const act=document.activeElement&&document.activeElement.id==='sq'?[document.activeElement.selectionStart]:null;
+  el.innerHTML=`<nav class="sdnav" aria-label="Menu du bureau">
+   <div class="sdhd"><img src="logo.png" alt="Lucky Installations" width="98" height="40"><span>Espace bureau</span></div>
+   <label class="sdq">${ic('search')}<span class="sr-only">Rechercher un rapport</span><input type="search" id="sq" autocomplete="off" placeholder="Client, n° de rapport…" value="${esc(q)}"></label>
+   ${grp}
+   ${ents.length?`<span class="sdh">Entrepôts · ce mois</span><div class="sdents">${ents.map((e,i)=>`<button type="button" class="sdsub sdent" data-sideent="${esc(e)}"><i style="background:${SIDEC[i%SIDEC.length]}"></i><span>${esc(e)}</span><small>${cnt[e]||0}</small></button>`).join('')}</div>`:''}
+   <div class="sdme"><span class="sdav">${esc(ini)}<i></i></span><span class="sdmn"><b>${esc(ME.name||'')}</b><small>Connecté</small></span>
+    <button type="button" data-go="reglages" aria-label="Réglages" title="Réglages">${ic('gear')}</button><button type="button" data-act="logout" aria-label="Sortir" title="Sortir">${ic('off')}</button></div>
+  </nav>
+  <div class="sdrail"><button type="button" class="pri" data-act="newbon" aria-label="Nouveau rapport" title="Nouveau rapport">${ic('plus')}</button><button type="button" data-act="newjob" aria-label="Nouvelle intervention" title="Nouvelle intervention">${ic('cal')}</button><button type="button" data-act="newclient" aria-label="Nouveau client" title="Nouveau client">${ic('user')}</button><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><span class="sdlab" aria-hidden="true">${esc((GLAB[g]||(V==='reglages'?'Réglages':'')).toUpperCase())}</span></div>`;
+  if(act){const n=$('sq');n.focus();n.setSelectionRange(act[0],act[0])}
+}
+// --- Cartes statistiques animées (le mois en cours comparé à la même date le mois dernier) ---
+function statBand(){
+  const t=today(),d=t.getDate(),a1=iso(new Date(t.getFullYear(),t.getMonth(),1)),a2=iso(t);
+  const pl=new Date(t.getFullYear(),t.getMonth(),0),b1=iso(new Date(pl.getFullYear(),pl.getMonth(),1)),b2=iso(new Date(pl.getFullYear(),pl.getMonth(),Math.min(d,pl.getDate())));
+  const inR=(x,f,l)=>x&&x>=f&&x<=l;
+  const J=(f,l)=>JB.filter(j=>inR(j.date,f,l)),R=(f,l)=>BN.filter(x=>x.status!=='brouillon'&&inR(x.date,f,l));
+  const C=(f,l)=>new Set([...R(f,l).map(x=>x.client_id||fold(x.cli.rs||'')),...J(f,l).map(j=>j.client_id)].filter(Boolean)).size;
+  const vs='vs '+shortF.format(new Date(pl.getFullYear(),pl.getMonth(),Math.min(d,pl.getDate())));
+  const dl=(c,p)=>{if(!p&&!c)return `<span class="stdl eq">stable <small>${vs}</small></span>`;if(!p)return `<span class="stdl up">nouveau <small>${vs}</small></span>`;const n=Math.round((c-p)/p*100);
+    return `<span class="stdl ${n>0?'up':n<0?'dn':'eq'}">${n>0?'↗ +'+n+' %':n<0?'↘ '+n+' %':'stable'} <small>${vs}</small></span>`};
+  const todo=BN.filter(x=>x.status==='envoye').length;
+  const card=(go,ico,l,v,sub)=>`<button type="button" class="stc" data-go="${go}"><span class="stt"><span class="stl"><span>${l}</span><b data-cnt="${v}">${v}</b></span><span class="sti">${ic(ico)}</span></span>${sub}</button>`;
+  return `<section class="stband" aria-label="Statistiques du mois">
+   ${card('agenda','cal','Interventions du mois',J(a1,a2).length,dl(J(a1,a2).length,J(b1,b2).length))}
+   ${card('bons','file','Rapports envoyés',R(a1,a2).length,dl(R(a1,a2).length,R(b1,b2).length))}
+   ${card('clients','users','Clients servis',C(a1,a2),dl(C(a1,a2),C(b1,b2)))}
+   ${card('pfs','euro','Rapports à traiter',todo,`<span class="stdl eq">${todo?'à préfacturer':'tout est à jour'}</span>`)}
+  </section>`;
+}
+// les chiffres montent de 0 quand on arrive sur la page
+function statCount(){if(RM())return;document.querySelectorAll('.stband [data-cnt]').forEach(el=>{const n=+el.dataset.cnt;if(!(n>0))return;const t0=performance.now(),D=700;
+  const f=now=>{const k=Math.min(1,(now-t0)/D),e=1-Math.pow(1-k,3);el.textContent=Math.round(n*e);if(k<1&&el.isConnected)requestAnimationFrame(f)};el.textContent='0';requestAnimationFrame(f)})}
 async function go(v,id){
   V=v;cur=id??null;if(v==='reglages')PUSHW=null;
   try{
@@ -318,7 +372,7 @@ function render(){
   const pg=pushGate();if(pg){m.innerHTML=pg;return}
   m.innerHTML=subnav()+(V==='prog'?vProg():V==='agenda'?vAgenda():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():V==='accueil'?vAccueil():V==='semaine'?vSemaine():'');
   if(LASTV!==V){LASTV=V;VINAT=Date.now()}if(Date.now()-VINAT<2500&&!RM()){m.classList.remove('vin');void m.offsetWidth;m.classList.add('vin')}else m.classList.remove('vin');
-  if(V==='accueil')setTimeout(ckMap,0);fxKV();
+  if(V==='accueil')setTimeout(ckMap,0);fxKV();if(Date.now()-VINAT<300)statCount();
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
   if(V==='bon'){initSigs();updTot();tProg()}
   if(V==='fac'&&FCHF){FCHF=false;setTimeout(()=>{const e=[...document.querySelectorAll('[data-fcl$=".pu"]')].find(x=>!num(x.value));if(e){e.focus();e.select&&e.select();e.scrollIntoView({block:'center'})}},60)}
@@ -3001,6 +3055,7 @@ document.addEventListener('click',e=>{
     if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
     return}}
   const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl],tr[data-b6pv],tr[data-b6cs],tr[data-hsel]');if(!t||t.disabled)return;const d=t.dataset;if(b6Click(t,d))return;
+  if(d.sideent!==undefined){q=d.sideent.toLowerCase();ftech='';B6R.st='tous';return go('bons')}
   if(d.go){q='';if(!isB()||!['prog','agenda','bons','frais','bl'].includes(d.go)||!['prog','agenda','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.tbf){TBF=d.tbf;return render()}
@@ -3197,6 +3252,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)clo
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.matches||!t.matches('[data-fcl$=".pu"]'))return;e.preventDefault();
   const L=[...document.querySelectorAll('[data-fcl$=".pu"]')],i=L.indexOf(t);const nx=L.slice(i+1).find(x=>!num(x.value))||L.slice(0,i).find(x=>!num(x.value))||L[i+1];
   if(nx){nx.focus();nx.select&&nx.select();nx.scrollIntoView({block:'center',behavior:RM()?'auto':'smooth'})}else document.querySelector('[data-facnav="1"]')?.focus()});
+document.addEventListener('input',e=>{const t=e.target;if(t.id!=='sq')return;q=t.value.trim().toLowerCase();const pos=t.selectionStart;if(V!=='bons'){ftech='';V='bons';cur=null}render();const n=$('sq');if(n){n.focus();n.setSelectionRange(pos,pos)}});
 m.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if(d.chs){if(CHM){const R=CH.reel[CHM]=CH.reel[CHM]||{};(R.salaires=R.salaires||{})[d.chs]=t.value.trim()}else CH.salaires[d.chs]=t.value;return}
@@ -3351,6 +3407,7 @@ function vAccueil(){
   const kp=(k,v,l)=>`<div class="kpi"><b data-kv="${k}">${v}</b><span>${l}</span></div>`;
   return `<div class="head ck"><div><p class="ckd">${cap(longF.format(today()))} · ${nowHM()}</p><h1>${h<12?'Bonjour':h<18?'Bon après-midi':'Bonsoir'} ${esc(ME.name)}</h1></div>
    <div class="row"><button type="button" class="cksearch" data-ckk="1">${ic('search')}<span>Chercher ou faire…</span><kbd>Ctrl K</kbd></button><button type="button" class="btn-k" data-act="newjob">+ Intervention</button></div></div>
+  ${statBand()}
   <div class="kpis">${kp('jt',jt.length,"Interventions aujourd'hui")}${kp('fin',fin+' / '+jt.length,'Terminées')}${kp('tr',BN.filter(b=>b.status==='envoye').length,'Rapports à traiter')}${kp('rdv',RDV.length,'RDV à planifier')}</div>
   <div class="ckgrid"><div class="ckmain">
    ${A.length?`<section class="panel"><h3>À surveiller maintenant <small class="note">mis à jour toutes les minutes</small></h3>${A.map(([c,i,t,j,act,b])=>`<div class="ckal ck-${c}">${ic(i)}<span>${t}</span>${act==='tech'?`<button type="button" data-ejob="${j.id}">Attribuer</button>`:act==='mail'?`<button type="button" data-ckmail="${b.id}">Envoyer le mail</button>`:act==='facs'?`<button type="button" data-go="facs">Voir</button>`:j?`${(PROF.find(p=>p.id===j.tech_id)||{}).tel?`<a class="btnl" href="tel:${esc(String(PROF.find(p=>p.id===j.tech_id).tel).replace(/\s/g,''))}">Appeler ${esc(tname(j.tech_id))}</a>`:''}<button type="button" data-jpan="${j.id}">Voir</button>`:''}</div>`).join('')}</section>`:''}
@@ -3814,7 +3871,7 @@ function b6Heures(){
 function b6Bons(){
   const ST={todo:['À traiter',b=>b.status==='envoye'],cours:['En cours',b=>b.status==='brouillon'],traite:['Traités',b=>b.status==='traite'],tous:['Tous',()=>true],nocli:['Client manquant',b=>!(b.cli.rs||'').trim()]};
   let base=[...BN];if(ftech)base=base.filter(b=>b.tech_id===ftech);
-  if(q)base=base.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design+' '+(b.metro&&b.metro.num||'')).toLowerCase().includes(q));
+  if(q)base=base.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design+' '+(b.metro&&b.metro.num||'')+' '+(b.cli.entrepot||'')).toLowerCase().includes(q));
   if(B6R.k)base=base.filter(b=>b.kind===B6R.k);
   const list=base.filter(ST[B6R.st][1]);
   const waiting=BN.filter(b=>b.status==='envoye').length;
@@ -3831,7 +3888,7 @@ function b6Bons(){
     ${[['Client',(pv.cli.rs||'').trim()?esc(pv.cli.rs):'<span class="b6wa">manquant</span>'],['Appareil',esc(pv.mat.design||'—')],['Photos',b6photos(pv)],['Signature client',pv.sigClient?'oui':'<span class="b6wa">non</span>'],['Copies',nc?'exploitation + '+nc:'exploitation'],['Total TTC',money(pv)]].map(([a,v])=>`<div class="b6ln"><span>${a}</span><b>${v}</b></div>`).join('')}
     <div class="b6g2"><button type="button" class="b6btn" data-bon="${pv.id}">${ic('eye')}Ouvrir</button>${PFK.includes(pv.kind)&&pv.status!=='brouillon'?`<button type="button" class="b6btn" data-pf="${pv.id}">€ Préfacture</button>`:'<span></span>'}</div>
     ${pv.status==='envoye'?`<button type="button" class="b6btn pri big" data-b6tr="${pv.id}">${ic('ok')}Marquer traité</button>`:pv.status==='traite'?`<button type="button" class="b6btn big" data-b6ro="${pv.id}">Rouvrir</button>`:''}</section>`})():`<section class="b6card b6pad"><p class="note" style="margin:0">Aucun rapport dans cette liste.</p></section>`;
-  return `<div class="b6">${b6head(`${BN.length} rapport${BN.length>1?'s':''}${waiting?' · '+waiting+' à traiter':''}`,'Rapports',`<button type="button" class="b6btn" data-go="pfs">€ Préfacturation</button><button type="button" class="b6btn" data-act="newscan">${ic('camera')}Scanner un rapport papier</button><button type="button" class="b6btn pri" data-act="newbon">${ic('plus')}Nouveau rapport (sans rendez-vous)</button>`)}
+  return `<div class="b6">${b6head(`${BN.length} rapport${BN.length>1?'s':''}${waiting?' · '+waiting+' à traiter':''}`,'Rapports',`<button type="button" class="b6btn" data-go="pfs">€ Préfacturation</button><button type="button" class="b6btn" data-act="newscan">${ic('camera')}Scanner un rapport papier</button><button type="button" class="b6btn pri" data-act="newbon">${ic('plus')}Nouveau rapport (sans rendez-vous)</button>`)}${statBand()}
   <div class="b6grid"><div class="b6col">
    <div class="b6row b6wrap">${tabs}</div>
    <div class="b6row b6wrap"><input type="search" id="q" class="b6q" placeholder="Client, N°, appareil…" value="${esc(q)}"><span class="b6row b6wrap"><button type="button" class="b6chip${ftech?'':' on'}" data-ft="">Tous</button>${techs().map(x=>`<button type="button" class="b6chip${x.id===ftech?' on':''}" data-ft="${x.id}">${b6av(x.id,'s')}${esc(x.name)}</button>`).join('')}</span></div>
