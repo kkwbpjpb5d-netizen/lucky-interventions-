@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1800';
+const APPV='20261219.1900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1096,6 +1096,7 @@ function vBons(){
   if(q)list=list.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design).toLowerCase().includes(q));
   const waiting=BN.filter(b=>b.status==='envoye').length;
   if(!isB())return tBons(list);
+  return b6Bons();
   return `<div class="head"><div><h1>Rapports</h1><p>${list.length} bon${list.length>1?'s':''}${isB()&&waiting?` · <b>${waiting} à traiter</b>`:''}</p></div><div class="row">${isB()?'<button type="button" data-go="pfs">€ Préfacturation</button>':''}<button type="button" data-act="newscan">📷 Scanner un rapport papier</button><button type="button" class="btn-y" data-act="newbon">✍️ Nouveau rapport (sans rendez-vous)</button></div></div>
   ${isB()?techTabs('Tous'):''}<div class="row" style="margin-bottom:12px"><input type="search" id="q" placeholder="Rechercher un client, un N°…" value="${esc(q)}" style="max-width:320px"></div>
   <div class="scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Technicien</th><th>Type</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>
@@ -1106,6 +1107,7 @@ function vBons(){
 /* ========= Clients ========= */
 function vClients(){
   if(!isB())return tClients();
+  return b6Clients();
   let list=CL.filter(c=>!c.passage);const nCL=list.length;
   if(q)list=cliFind(q,1e9);
   return `<div class="head"><div><h1>Clients</h1><p>${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
@@ -1506,6 +1508,7 @@ function tkCard(t){
   return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}${t.be?' · '+esc(t.be):''}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
 }
 function vEquipe(){
+  if(isB())return b6Equipe();
   const t=today();const days=[];const e0=parse(eqDay)<addD(t,-6)?addD(parse(eqDay),6):t;for(let i=-13;i<=0;i++)days.push(addD(e0,i));
   const strip=days.map(d=>{const s=iso(d);const n=sentBons().filter(b=>sentDay(b)===s).length+TK.filter(x=>x.date===s).length;
     return `<button type="button" data-eqday="${s}" aria-pressed="${s===eqDay}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><small>${n?n+' reçu'+(n>1?'s':''):'—'}</small></button>`}).join('');
@@ -1786,17 +1789,18 @@ function vPlan(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const P=plLoad();const T=techs();const ds=plDates();
   const filled=ds.reduce((s,d)=>s+plRows(d).filter(r=>r.client_id||r.cq.trim()).length,0);
-  return `<div class="head"><div><h1>Créer un programme</h1><p>Remplissez la semaine d'un technicien en une fois, puis envoyez : il la voit tout de suite dans « Mon programme ».</p></div></div>
-  <div class="plbar">
+  return `<div class="b6 b6plan">${b6head('Remplissez la semaine d’un technicien en une fois, puis envoyez : il la voit tout de suite dans « Mon programme »','Créer un programme')}<div class="b6grid"><div class="b6col">
+  <div class="plbar b6card">
    <div class="f"><span class="flab">Programme de</span><div class="plt">${(plTechs(),'')}${T.map(t=>`<button type="button" data-pltech="${t.id}" aria-pressed="${P.techs.includes(t.id)}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')||'<span class="note">Aucun technicien</span>'}</div><span class="note" style="margin-top:4px">Ils tournent ensemble ? Touchez 2 ou 3 gars : chacun aura le même programme.</span></div>
    <label class="f">À partir du<input type="date" id="plstart" value="${esc(P.start)}"></label>
    <label class="f">Nombre de jours<select id="pldays">${[1,2,3,4,5,6,7,10,14].map(n=>`<option ${n===P.days?'selected':''}>${n}</option>`).join('')}</select></label>
   </div>
   <p class="note">Dans la case client, tapez le <b>n° client</b> ou le nom, puis touchez la bonne fiche. Les lignes laissées vides sont ignorées. Votre brouillon reste enregistré sur cet appareil tant qu'il n'est pas envoyé (sauf les pièces jointes : joignez-les juste avant d'envoyer).</p>
   ${ds.map(dt=>{const rows=plRows(dt);const ex=JB.filter(j=>onDay(j,dt)&&j.tech_id===P.tech).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-   return `<section class="plday"><h3>${cap(longF.format(parse(dt)))}</h3>
+   const fl=rows.filter(r=>r.client_id||r.cq.trim()),tms=fl.map(r=>r.time).filter(Boolean).sort();
+   return `<section class="plday b6card b6pad"><div class="b6row b6sb"><h3>${cap(longF.format(parse(dt)))}</h3><small class="b6mut">${fl.length?fl.length+' intervention'+(fl.length>1?'s':'')+(tms.length?' · '+tms[0].slice(0,5)+(tms.length>1?' → '+tms[tms.length-1].slice(0,5):''):''):'rien de prévu'}</small></div>
    ${ex.length?`<p class="note plex">Déjà prévu : ${ex.map(j=>`${esc(j.time||'')} ${esc(client(j.client_id)?.rs||'?')}`).join(' · ')}</p>`:''}
-   <div class="plrows">${rows.map((r,i)=>{const c=client(r.client_id);const k=dt+'|'+i;return `<div class="plr${c?' ok':''}">
+   <div class="plrows">${rows.map((r,i)=>{const c=client(r.client_id);const k=dt+'|'+i;return `<div class="plr${c?' ok':''}${!c&&!r.cq.trim()&&r.defaut.trim()?' b6w':''}${c&&!c.adresse?' b6w':''}">
      <input type="time" data-pl="${k}|time" value="${esc(r.time)}" aria-label="Heure">
      <div class="plc"><input type="search" data-plc="${k}" value="${esc(c?c.rs:r.cq)}" placeholder="N° client ou nom" autocomplete="off" aria-label="Client"><div class="plsug" id="pls-${k.replace('|','-')}">${c?`<span class="plok">✓ ${plCli(c)}${c.adresse?' — '+esc(c.adresse):''}</span>`:(r.cq.trim()?'<span class="note">Nouveau client : sa fiche sera créée</span>':'')}</div></div>
      <select data-pl="${k}|kind" aria-label="Rapport">${JKN.map(([v,l])=>`<option value="${v}" ${v===(r.kind||'')?'selected':''}>${l}</option>`).join('')}</select>
@@ -1807,12 +1811,12 @@ function vPlan(){
      <div class="plpj">${(PLF.get(r)||[]).map((f,j)=>`<span>📎 ${esc(f.name)} <button type="button" data-plfx="${k}|${j}" aria-label="Retirer">✕</button></span>`).join('')}<label class="pjadd sm">📎 ${(PLF.get(r)||[]).length?'Autre pièce jointe':'Pièce jointe (bordereau…)'}<input type="file" data-plf="${k}" accept="application/pdf,image/*" multiple hidden></label></div></div>`}).join('')}</div>
    <div class="row"><button type="button" class="pladd" data-pladd="${dt}">+ Ajouter une intervention ce jour</button><button type="button" class="btn-y" data-plmap="${dt}">🗺️ Tournée sur la carte</button></div></section>`}).join('')}
   <datalist id="entlist">${ENTS().map(e=>`<option value="${esc(e.nom)}">`).join('')}</datalist>
-  <div class="plsend">
+  </div><div class="b6col b6stick"><section class="b6card b6pad plsend">${b6h('Avant d’envoyer')}${b6PlanChk(ds)}
    <label class="cbl"><input type="checkbox" id="plnotify" ${P.notify?'checked':''}> Prévenir automatiquement chaque client par email (quand son email est connu)</label>
    <label class="cbl"><input type="checkbox" id="plents" ${P.ents?'checked':''}> Envoyer le programme à chaque entrepôt concerné (adresses dans Réglages → Entrepôts)</label>
    <button type="button" class="btn-y big" data-act="plsend" ${P.tech&&filled?'':'disabled'}>Envoyer le programme${P.tech?' de '+esc(plWho()):''} (${filled} intervention${filled>1?'s':''})</button>
    ${P.tech?'':'<p class="note">Choisissez d\'abord le technicien en haut.</p>'}
-  </div>`;
+  </section></div></div></div>`;
 }
 function plSug(k){
   const [dt,i]=k.split('|');const r=plRows(dt)[+i];const box=$('pls-'+dt+'-'+i);if(!box)return;
@@ -2595,6 +2599,7 @@ function hParse(v){
 const hShow=s=>{const x=hm(s);if(!x)return '';const [h,m]=x.split(':');return +h+'h'+m};
 const HI=(d,k,r,dis,l)=>`<input class="ht" data-h="${d}|${k}" value="${hShow(r[k])}" inputmode="decimal" placeholder="--h--" aria-label="${cap(dayLongF.format(parse(d)))}, ${l}" autocomplete="off" maxlength="5" ${dis?'disabled':''}>`;
 function vHeures(){
+  if(isB())return b6Heures();
   const R=hRange(),t=hWho(),p=hPers(),T=techs(),td=iso(today());
   const days=Array.from({length:7},(_,i)=>iso(addD(R.w,i)));
   const sum=(from,to,pp)=>Object.values(HR).filter(r=>r.tech_id===t&&(r.personne||'')===pp&&r.date>=from&&r.date<to).reduce((s,r)=>s+hTot(r),0);
@@ -2820,7 +2825,7 @@ document.addEventListener('click',e=>{
     if(d.rk&&RT){RT.kind=d.rk;localStorage.setItem('lucky-rk-'+RT.j.id,d.rk);RT.edited=false;return routeDraw()}
     if(d.rtsms&&r.getAttribute('href')==='#'){e.preventDefault();return toast("Choisissez d'abord le temps de route")}
     return}}
-  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl]');if(!t||t.disabled)return;const d=t.dataset;
+  const t=e.target.closest('button,[data-bon],[data-cli],[data-zoom],[data-pf],[data-fac],[data-fact],[data-rwho],tr[data-tk],tr[data-bl],tr[data-b6pv],tr[data-b6cs],tr[data-hsel]');if(!t||t.disabled)return;const d=t.dataset;if(b6Click(t,d))return;
   if(d.go){q='';if(!isB()||!['prog','agenda','bons','frais','bl'].includes(d.go)||!['prog','agenda','bons','frais','bl','tech'].includes(V))ftech='';return go(d.go)}
   if(d.day){day=d.day;return render()}
   if(d.tbf){TBF=d.tbf;return render()}
@@ -3507,6 +3512,194 @@ function tProg(){
   const sb2=$('tbsub');if(sb2)sb2.textContent=tSub(b);
   const k=$('tchk');if(k)k.innerHTML=c.html;
   const sd=$('tsend');if(sd)sd.classList.toggle('ready',!c.bad);
+}
+
+/* ========= Bureau : nouveau design (équipe, heures, programme, rapports, clients) ========= */
+Object.assign(IC,{eye:IC.eye||'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',sig:IC.sig||'<path d="M3 17c3-4 5-9 7-9s-1 8 1 8 3-4 4-4 1 3 3 3 3-2 3-2"/><path d="M3 21h18"/>',back:IC.back||'<path d="m15 6-6 6 6 6"/>',dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>',dl:'<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>'});
+const B6COL=['#d4622a','#2f6fd6','#0f8f74','#9a6a00','#7a5bc7','#c2417a','#3d8f2f'];
+const b6c=id=>{const i=techs().findIndex(t=>t.id===id);return B6COL[(i<0?0:i)%B6COL.length]};
+const b6av=(id,s='')=>{const n=tname(id)||'?';return `<span class="b6av${s?' '+s:''}" style="background:${b6c(id)}">${esc(n[0]||'?')}</span>`};
+const b6pin=(n)=>'';
+const b6h=(t,sub='')=>`<h3 class="b6h">${t}${sub?` <small>${sub}</small>`:''}</h3>`;
+const b6head=(over,title,right='')=>`<div class="b6head"><div><span class="b6over">${over}</span><h1>${title}</h1></div><div class="b6hr">${right}</div></div>`;
+const b6photos=b=>PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa').length;
+const b6cli=b=>(b.cli.rs||'').trim()?`<b>${esc(b.cli.rs)}</b>`:`<span class="b6pill b6-warn">${ic('alert')}Client manquant</span>`;
+const b6cont=b=>`<span class="b6ct"><span title="Photos">${ic('image')}${b6photos(b)}</span><span class="${b.sigClient?'b6ok':'b6no'}" title="${b.sigClient?'Signé par le client':'Pas encore signé'}">${ic('sig')}${b.sigClient?'signé':'à signer'}</span>${cerfaMiss(b)?'<span class="b6pill b6-red">CERFA</span>':''}</span>`;
+const b6when=b=>{if(!b.sent_at)return fd(b.date);const d=new Date(b.sent_at),s=iso(d),t=iso(today());return (s===t?'aujourd’hui ':s===iso(addD(today(),-1))?'hier ':fd(s)+' ')+tsF.format(d)};
+let B6SEL=new Set(),B6R={st:'todo',k:''},B6PV=null,B6C={f:'tous',sel:null};
+const b6wide=()=>innerWidth>=1100;
+
+/* ---- 1. Équipe aujourd'hui ---- */
+function b6Equipe(){
+  const t=today();const days=[];const e0=parse(eqDay)<addD(t,-6)?addD(parse(eqDay),6):t;for(let i=-13;i<=0;i++)days.push(addD(e0,i));
+  const cnt=s=>sentBons().filter(b=>sentDay(b)===s).length+TK.filter(x=>x.date===s).length;
+  const mx=Math.max(1,...days.map(d=>cnt(iso(d))));
+  const strip=days.map(d=>{const s=iso(d),n=cnt(s);return `<button type="button" data-eqday="${s}" aria-pressed="${s===eqDay}" class="${s===iso(t)?'tod':''}"><small>${wdF.format(d)}</small><b>${d.getDate()}</b><span class="b6bar"><i style="height:${n?Math.max(10,n/mx*100):6}%" class="${n?'':'z'}"></i></span><small>${n||'—'}</small></button>`}).join('');
+  const T=techs(),isT=eqDay===iso(t);
+  const dayBons=sentBons().filter(b=>sentDay(b)===eqDay),dayTk=TK.filter(x=>x.date===eqDay);
+  const cards=T.map(p=>{
+    const bs=dayBons.filter(b=>b.tech_id===p.id),tk=dayTk.filter(x=>x.tech_id===p.id);
+    const js=JB.filter(j=>j.tech_id===p.id&&onDay(j,eqDay)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+    const stv=js.map(j=>[j,tJobState(j)[0]]);const done=stv.filter(x=>x[1]==='envoye'||x[1]==='traite').length;
+    const cur=stv.find(x=>x[1]==='cours'),rt=stv.find(x=>x[1]==='route'),nx=stv.find(x=>x[1]==='prevue');
+    const cn=j=>esc(client(j.client_id)?.rs||'client ?');
+    const [pl,pc,wh]=!js.length?['Pas d’intervention','b6-gray','—']:cur?['Sur place','b6-cours',cn(cur[0])]:rt&&isT?['En route','b6-env','vers '+cn(rt[0])]:done===js.length?['Terminé','b6-ok',js.length+' sur '+js.length+' faites']:[isT?'Prévu':'Prévu','b6-gray',nx?(nx[0].time?nx[0].time.slice(0,5)+' · ':'')+cn(nx[0]):'—'];
+    const hr=HR[hKey(p.id,eqDay,'')],hm_=hTot(hr);
+    const mon=tkSum(TK.filter(x=>x.tech_id===p.id)),bud=p.budget!=null?num(p.budget):null,pct=bud?mon/bud*100:0;
+    const seg=js.length?js.map((j,i)=>`<i class="${i<done?'on':''}"></i>`).join(''):'<i></i>';
+    return `<button type="button" class="b6tc${js.length?'':' off'}" data-tech="${p.id}"><span class="b6r">${b6av(p.id)}<b>${esc(p.name)}</b></span>
+     <span><span class="b6pill ${pc}">${pl}</span><small class="b6wh">${wh}</small></span>
+     <span class="b6seg5">${seg}</span><small class="b6mut">${js.length?`${done} sur ${js.length} intervention${js.length>1?'s':''}`:'Aucune intervention prévue'}</small>
+     <span class="b6ln"><span>Rapports</span><b>${bs.length}</b></span><span class="b6ln"><span>Dépenses</span><b>${tk.length?eur(tkSum(tk)):'—'}</b></span><span class="b6ln"><span>Heures</span><b class="${hm_?'b6ok':js.length&&eqDay<=iso(t)?'b6wa':''}">${hm_?fmtH(hm_):js.length?'à saisir':'—'}</b></span>
+     <span class="b6ln"><span>Mois</span><b>${eur(mon)}${bud?' / '+eur(bud):''}</b></span>${bud?`<span class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></span>`:''}</button>`}).join('');
+  const todo=BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||''));
+  const nH=T.filter(p=>JB.some(j=>j.tech_id===p.id&&onDay(j,eqDay))&&!hTot(HR[hKey(p.id,eqDay,'')])).length;
+  B6SEL=new Set([...B6SEL].filter(id=>todo.some(b=>b.id===id)));
+  const A=facAlerts();const L=[];if(A.late.length)L.push(`${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement`);if(A.old.length)L.push(`${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours`);
+  return `<div class="b6">${b6head(cap(dayLongF.format(parse(eqDay))),'Équipe',`<span class="b6sub">${dayBons.length} rapport${dayBons.length>1?'s':''} et ${dayTk.length} ticket${dayTk.length>1?'s':''} reçus</span>`)}
+  ${L.length?`<button type="button" class="falert fbtn" data-go="facs">${L.join(' · ')} <span>Voir →</span></button>`:''}
+  ${eqMode==='mois'?calMonth(eqDay,(s,out)=>{const nb=sentBons().filter(b=>sentDay(b)===s).length,nt=TK.filter(x=>x.date===s).length,nj=JB.filter(j=>onDay(j,s)).length;
+    return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===eqDay?' sel':''}" data-caleq="${s}" ${s<HMIN()||s>iso(t)?'disabled':''}><b>${parse(s).getDate()}</b>${nb?`<span class="cn">${nb} rapport${nb>1?'s':''}</span>`:''}${nj?`<span class="ct opt"><i>${nj} prévue${nj>1?'s':''}</i></span>`:''}${nt&&!out?`<span class="ct opt"><i>${nt} ticket${nt>1?'s':''}</i></span>`:''}</button>`},'eq')+'<p class="note">Touchez un jour pour voir le détail de l\'équipe ce jour-là.</p>'
+  :`<section class="b6card b6pad"><div class="b6row b6sb">${b6h('Les derniers jours','rapports et tickets reçus par jour')}${shiftBtns('eq',iso(addD(parse(eqDay),-7))>=HMIN(),eqDay<iso(t),eqDay!==iso(t))}</div><div class="b6days" role="group" aria-label="Jour">${strip}</div></section>
+  ${b6h('Qui fait quoi'+(isT?' maintenant':' ce jour-là'))}<div class="b6tcs">${cards||'<p class="note">Aucun technicien.</p>'}</div>`}
+  <section class="b6card"><div class="b6pad b6row b6sb">${b6h('À traiter',`<span class="b6pill b6-env">${todo.length}</span>`)}<span class="b6row b6wrap"><span class="b6chip on">Rapports <small>${todo.length}</small></span><button type="button" class="b6chip" data-go="frais">Tickets <small>${dayTk.length}</small></button><button type="button" class="b6chip" data-go="bl">BL</button><button type="button" class="b6chip" data-go="heures">Heures manquantes <small>${nH}</small></button></span></div>
+  ${todo.length?`<div class="b6scroll"><table class="b6tbl"><thead><tr><th></th><th>N°</th><th>Client</th><th>Technicien</th><th>Type</th><th>Contenu</th><th class="num">Total TTC</th><th></th></tr></thead><tbody>
+  ${todo.slice(0,40).map(b=>`<tr class="${B6SEL.has(b.id)?'sel':''}" data-bon="${b.id}"><td><button type="button" class="b6cb${B6SEL.has(b.id)?' on':''}" data-b6ck="${b.id}" aria-label="Cocher" aria-pressed="${B6SEL.has(b.id)}"></button></td><td class="num"><b>${nb(b.num)}</b></td><td>${b6cli(b)}<small class="b6mut b6blk">${b6when(b)}</small></td><td><span class="b6r">${b6av(b.tech_id,'s')}${esc(tname(b.tech_id)||'—')}</span></td><td><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td>${b6cont(b)}</td><td class="num">${money(b)}</td><td class="b6act"><span><button type="button" class="b6btn ic" data-b6prev="${b.id}" aria-label="Aperçu">${ic('eye')}</button><button type="button" class="b6btn pri" data-bon="${b.id}">Traiter</button></span></td></tr>`).join('')}</tbody></table></div>`:'<p class="note b6pad">Rien à traiter pour l\'instant.</p>'}
+  ${todo.length?`<div class="b6foot"><span class="b6mut">${B6SEL.size?B6SEL.size+' coché'+(B6SEL.size>1?'s':''):'Cochez des rapports pour les traiter en lot'}</span><span class="b6row"><button type="button" class="b6btn" data-go="bons">Tout voir (${todo.length})</button><button type="button" class="b6btn pri" data-act="b6traite" ${B6SEL.size?'':'disabled'}>${ic('ok')}Marquer traité${B6SEL.size>1?'s':''}</button></span></div>`:''}</section></div>`;
+}
+
+/* ---- 2. Heures (bureau) ---- */
+function b6Heures(){
+  const R=hRange(),t=hWho(),p=hPers(),T=techs(),td=iso(today());
+  const days=Array.from({length:7},(_,i)=>iso(addD(R.w,i))),w1=iso(addD(R.w,7));
+  const sum=(from,to,pp,tt=t)=>Object.values(HR).filter(r=>r.tech_id===tt&&(r.personne||'')===pp&&r.date>=from&&r.date<to).reduce((s,r)=>s+hTot(r),0);
+  const wk=sum(days[0],w1,p),mo=sum(iso(R.m0),iso(R.m1),p);
+  const me=(PROF.find(x=>x.id===t)||{}).name||'';const names=hNames(t);const who=HS.mode==='interim'?(p||'intérimaire'):me;
+  const ppl=[];T.forEach(x=>{ppl.push([x.id,'',x.name]);[...new Set(Object.values(HR).filter(r=>r.tech_id===x.id&&r.personne&&r.date>=days[0]&&r.date<w1).map(r=>r.personne))].sort().forEach(n=>ppl.push([x.id,n,n]))});
+  const wkAll=Object.values(HR).filter(r=>r.date>=days[0]&&r.date<w1).reduce((s,r)=>s+hTot(r),0);
+  const miss={};T.forEach(x=>{days.slice(0,5).forEach(d=>{if(d<td&&!hTot(HR[hKey(x.id,d,'')]))miss[x.id]=(miss[x.id]||0)+1})});
+  const nMiss=Object.values(miss).reduce((a,b)=>a+b,0);
+  let best=null;Object.values(HR).filter(r=>r.date>=days[0]&&r.date<w1).forEach(r=>{const h=hTot(r);if(!best||h>best[0])best=[h,r]});
+  const nInt=new Set(Object.values(HR).filter(r=>r.personne&&r.date>=days[0]&&r.date<w1).map(r=>r.tech_id+'|'+r.personne)).size;
+  const cell=(m,d,iT)=>{if(!m){return iT&&d<td&&days.indexOf(d)<5?'<span class="b6hc miss">à saisir</span>':'<span class="b6hc nil">—</span>'}const a=Math.min(1,m/720);return `<span class="b6hc${m>600?' long':''}" style="--a:${(0.18+0.5*a).toFixed(2)}">${fmtH(m)}</span>`};
+  const heat=`<div class="b6scroll"><table class="b6tbl b6heat"><thead><tr><th>Personne</th>${days.map(d=>`<th class="c">${wdF.format(parse(d))} ${parse(d).getDate()}</th>`).join('')}<th>Semaine</th><th>Mois</th></tr></thead><tbody>
+   ${ppl.map(([tt,n,l])=>{const rs=Object.values(HR).filter(r=>r.tech_id===tt&&(r.personne||'')===n);const m=d=>hTot(rs.find(r=>r.date===d));
+     const w=rs.filter(r=>r.date>=days[0]&&r.date<w1).reduce((s,r)=>s+hTot(r),0),mo2=rs.filter(r=>r.date>=iso(R.m0)&&r.date<iso(R.m1)).reduce((s,r)=>s+hTot(r),0);
+     const sel=tt===t&&n===p;
+     return `<tr class="click${sel?' sel':''}" data-hsel="${tt}|${esc(n)}"><td><span class="b6r">${b6av(tt,'s')}<span><b>${esc(l)}</b>${n?`<small class="b6mut b6blk">intérim, avec ${esc(tname(tt))}</small>`:''}</span></span></td>${days.map(d=>`<td class="c">${cell(m(d),d,!n)}</td>`).join('')}<td class="num"><b>${w?fmtH(w):'—'}</b><span class="b6wb"><i style="width:${Math.min(100,w/2700*100).toFixed(0)}%"></i></span></td><td class="num b6mut">${mo2?fmtH(mo2):'—'}</td></tr>`}).join('')}
+   </tbody></table></div>`;
+  const rel=Object.keys(miss).map(id=>{const pr=PROF.find(x=>x.id===id)||{};const txt=`Bonjour ${pr.name||''}, pense à remplir tes heures de la semaine dans l'appli Lucky. Merci !`;return pr.tel?`<a class="b6btn" href="${esc(smsHref(pr.tel,txt))}">${ic('send')}Relancer ${esc(pr.name)} (${miss[id]})</a>`:`<span class="b6btn dis">${esc(pr.name)} (${miss[id]}) : pas de n°</span>`}).join('');
+  const opt=`<div class="b6segb" role="group" aria-label="Horaire de qui ?"><button type="button" data-hmode="moi" aria-pressed="${HS.mode==='moi'}">${esc(me)}</button><button type="button" data-hmode="interim" aria-pressed="${HS.mode==='interim'}">Son intérimaire</button></div>
+   ${HS.mode==='interim'?`<label class="f hname">Nom et prénom de l'intérimaire<input id="hname" list="hnl" value="${esc(HS.p)}" placeholder="ex. : Martin Dupont" autocomplete="off" maxlength="80"><datalist id="hnl">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></label>
+    ${names.length?`<div class="rchips">${names.map(n=>`<button type="button" data-hname="${esc(n)}" aria-pressed="${n===p}">${esc(n)}</button>`).join('')}</div>`:''}`:''}`;
+  const rows=days.map(d=>{const r=HR[hKey(t,d,p)]||{};const dis=HS.mode==='interim'&&!p;const m=hTot(r);
+    return `<div class="b6hd${d===td?' tod':''}"><div class="b6row b6sb"><b>${cap(wdF.format(parse(d)))} ${parse(d).getDate()}</b><span class="b6mut num" data-htd="${d}">${fmtH(m)}</span></div>${m||r.debut?tFrise(r):(d<=td&&days.indexOf(d)<5?'<div class="b6miss">pas saisi</div>':'<div class="b6miss nil">—</div>')}
+     <div class="b6hin">${HI(d,'debut',r,dis,'arrivée')}${HI(d,'pause_debut',r,dis,'pause')}${HI(d,'pause_fin',r,dis,'reprise')}${HI(d,'fin',r,dis,'départ')}</div></div>`}).join('');
+  return `<div class="b6">${b6head('Semaine du '+shF.format(R.w)+' au '+shF.format(addD(R.w,6)),'Heures',`<span class="b6row"><button type="button" class="b6btn ic" data-hnav="-7" aria-label="Semaine précédente">${ic('back')}</button>${days.includes(td)?'':'<button type="button" class="b6btn" data-hnav="0">Cette semaine</button>'}<button type="button" class="b6btn ic" data-hnav="7" aria-label="Semaine suivante">${ic('chev')}</button></span><button type="button" class="b6btn" data-act="hcsv">${ic('dl')}Export du mois (CSV)</button>`)}
+  ${HL==='sql'?'<p class="mailko">Le bureau doit d\'abord lancer le fichier SQL « heures » dans Supabase.</p>':HL?`<p class="mailko">${esc(HL)}</p>`:''}
+  <div class="b6grid"><div class="b6col">
+   <div class="b6kpis"><div class="b6card b6kpi"><b>${fmtH(wkAll)}</b><span>Total équipe cette semaine</span></div><div class="b6card b6kpi"><b class="${nMiss?'b6wa':''}">${nMiss} jour${nMiss>1?'s':''}</b><span>Pas encore saisis</span></div><div class="b6card b6kpi"><b>${best?fmtH(best[0]):'—'}</b><span>${best?'Plus longue journée · '+esc(best[1].personne||tname(best[1].tech_id))+' '+wdF.format(parse(best[1].date)):'Plus longue journée'}</span></div><div class="b6card b6kpi"><b>${nInt}</b><span>Intérimaire${nInt>1?'s':''} cette semaine</span></div></div>
+   <section class="b6card"><div class="b6pad">${b6h('La semaine en un coup d’œil','plus la case est foncée, plus la journée est longue · orange = plus de 10 h · touchez une ligne pour le détail')}</div>${heat}
+   ${nMiss?`<div class="b6foot"><span class="b6mut">${nMiss} jour${nMiss>1?'s':''} à saisir : ${Object.keys(miss).map(id=>esc(tname(id))+' ('+miss[id]+')').join(', ')}</span><span class="b6row b6wrap">${rel}</span></div>`:''}</section>
+  </div><div class="b6col">
+   <section class="b6card b6pad b6hdet"><div class="b6row b6sb">${b6h(b6av(t,'s')+' '+esc(who))}<span class="sv" id="sv"></span></div>${opt}
+    ${HS.mode==='interim'&&!p?'<p class="note">Écrivez d\'abord le nom de l\'intérimaire.</p>':''}
+    <div class="b6fax"><span>7h</span><span>10h</span><span>13h</span><span>16h</span><span>19h</span></div>
+    <div class="b6hds">${rows}</div>
+    <p class="note" style="margin:0">Cases : arrivée, pause, reprise, départ. Tapez par exemple 8h30.</p>
+    <div class="b6tot"><span>Semaine <b data-hwk>${fmtH(wk)}</b></span><span>${esc(cap(monF.format(R.m0)))} <b data-hmo>${fmtH(mo)}</b></span></div></section>
+  </div></div></div>`;
+}
+
+/* ---- 4. Rapports (bureau) ---- */
+function b6Bons(){
+  const ST={todo:['À traiter',b=>b.status==='envoye'],cours:['En cours',b=>b.status==='brouillon'],traite:['Traités',b=>b.status==='traite'],tous:['Tous',()=>true],nocli:['Client manquant',b=>!(b.cli.rs||'').trim()]};
+  let base=[...BN];if(ftech)base=base.filter(b=>b.tech_id===ftech);
+  if(q)base=base.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design+' '+(b.metro&&b.metro.num||'')).toLowerCase().includes(q));
+  if(B6R.k)base=base.filter(b=>b.kind===B6R.k);
+  const list=base.filter(ST[B6R.st][1]);
+  const waiting=BN.filter(b=>b.status==='envoye').length;
+  B6SEL=new Set([...B6SEL].filter(id=>list.some(b=>b.id===id)));
+  if(!B6PV||!list.some(b=>b.id===B6PV))B6PV=list[0]?.id||null;
+  const pv=B6PV&&bon(B6PV);
+  const tabs=Object.entries(ST).map(([k,[l,f]])=>`<button type="button" class="b6chip${B6R.st===k?' on':''}${k==='nocli'?' warn':''}" data-b6st="${k}">${k==='nocli'?ic('alert'):''}${l} <small>${base.filter(f).length}</small></button>`).join('');
+  const kinds=[['','Tous types'],...KINDS];
+  const row=b=>`<tr class="${B6SEL.has(b.id)?'sel ':''}${pv&&pv.id===b.id?'cur':''}" data-b6pv="${b.id}"><td><button type="button" class="b6cb${B6SEL.has(b.id)?' on':''}" data-b6ck="${b.id}" aria-label="Cocher" aria-pressed="${B6SEL.has(b.id)}"></button></td><td class="num"><b>${nb(b.num)}</b><small class="b6mut b6blk">${fd(b.date)}</small></td><td>${b6cli(b)}</td><td><span class="b6r">${b6av(b.tech_id,'s')}${esc(tname(b.tech_id)||'—')}</span></td><td><span class="kd k-${b.kind}">${kname(b.kind)}</span></td><td>${b6cont(b)}</td><td><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td class="num">${money(b)}</td></tr>`;
+  const side=pv?(()=>{const pre=mails(COPIES()[pv.kind]),off=pv.ccOff||[],nc=pre.filter(e=>!off.includes(e)).length+(pv.ccPlus||[]).length;
+    return `<section class="b6card b6pad b6pv"><div class="b6row b6sb">${b6h('N° '+nb(pv.num))}<span class="tag ${pv.status}">${STATUS[pv.status]}</span></div>
+    <div class="b6row b6wrap"><span class="kd k-${pv.kind}">${kname(pv.kind)}</span><small class="b6mut">${esc(tname(pv.tech_id)||'—')} · ${fd(pv.date)}${pv.sent_at?' · reçu '+tsF.format(new Date(pv.sent_at)):''}</small></div>
+    <button type="button" class="b6mini" data-act="b6preview" aria-label="Voir l'aperçu"><span class="b6row b6sb"><b class="${pv.kind==='metro'||pv.kind==='pv'?'b6metro':'b6lucky'}">${pv.kind==='metro'||pv.kind==='pv'?'METRO':'Lucky'}</b><small>${esc(KLONG[pv.kind]||'')}</small></span>${[90,70,82,60,88,50].map(w=>`<i style="width:${w}%"></i>`).join('')}<span class="b6mut">${ic('eye')}Voir l’aperçu</span></button>
+    ${[['Client',(pv.cli.rs||'').trim()?esc(pv.cli.rs):'<span class="b6wa">manquant</span>'],['Appareil',esc(pv.mat.design||'—')],['Photos',b6photos(pv)],['Signature client',pv.sigClient?'oui':'<span class="b6wa">non</span>'],['Copies',nc?'exploitation + '+nc:'exploitation'],['Total TTC',money(pv)]].map(([a,v])=>`<div class="b6ln"><span>${a}</span><b>${v}</b></div>`).join('')}
+    <div class="b6g2"><button type="button" class="b6btn" data-bon="${pv.id}">${ic('eye')}Ouvrir</button>${PFK.includes(pv.kind)&&pv.status!=='brouillon'?`<button type="button" class="b6btn" data-pf="${pv.id}">€ Préfacture</button>`:'<span></span>'}</div>
+    ${pv.status==='envoye'?`<button type="button" class="b6btn pri big" data-b6tr="${pv.id}">${ic('ok')}Marquer traité</button>`:pv.status==='traite'?`<button type="button" class="b6btn big" data-b6ro="${pv.id}">Rouvrir</button>`:''}</section>`})():`<section class="b6card b6pad"><p class="note" style="margin:0">Aucun rapport dans cette liste.</p></section>`;
+  return `<div class="b6">${b6head(`${BN.length} rapport${BN.length>1?'s':''}${waiting?' · '+waiting+' à traiter':''}`,'Rapports',`<button type="button" class="b6btn" data-go="pfs">€ Préfacturation</button><button type="button" class="b6btn" data-act="newscan">${ic('camera')}Scanner un rapport papier</button><button type="button" class="b6btn pri" data-act="newbon">${ic('plus')}Nouveau rapport (sans rendez-vous)</button>`)}
+  <div class="b6grid"><div class="b6col">
+   <div class="b6row b6wrap">${tabs}</div>
+   <div class="b6row b6wrap"><input type="search" id="q" class="b6q" placeholder="Client, N°, appareil…" value="${esc(q)}"><span class="b6row b6wrap"><button type="button" class="b6chip${ftech?'':' on'}" data-ft="">Tous</button>${techs().map(x=>`<button type="button" class="b6chip${x.id===ftech?' on':''}" data-ft="${x.id}">${b6av(x.id,'s')}${esc(x.name)}</button>`).join('')}</span></div>
+   <div class="b6segb">${kinds.map(([k,l])=>`<button type="button" data-b6k="${k}" aria-pressed="${B6R.k===k}">${l}</button>`).join('')}</div>
+   <section class="b6card">${list.length?`<div class="b6scroll"><table class="b6tbl"><thead><tr><th><button type="button" class="b6cb${list.length&&list.every(b=>B6SEL.has(b.id))?' on':''}" data-b6all="1" aria-label="Tout cocher"></button></th><th>N°</th><th>Client</th><th>Technicien</th><th>Type</th><th>Contenu</th><th>État</th><th class="num">Total TTC</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:'<p class="note b6pad">Aucun rapport ici.</p>'}
+   ${B6SEL.size?`<div class="b6bulk"><span>${B6SEL.size} rapport${B6SEL.size>1?'s':''} coché${B6SEL.size>1?'s':''}</span><span class="b6row"><button type="button" class="b6btn ghost" data-b6none="1">Décocher</button><button type="button" class="b6btn ghost" data-go="pfs">€ Préfacturer</button><button type="button" class="b6btn lime" data-act="b6traite">${ic('ok')}Marquer traité${B6SEL.size>1?'s':''}</button></span></div>`:''}</section>
+  </div><div class="b6col b6stick">${side}</div></div></div>`;
+}
+
+/* ---- 5. Clients (bureau) ---- */
+const B6ADR=/^\s*\d+[\s,]*(bis\s+|ter\s+)?(rue|avenue|av\.?|bd|boulevard|place|chemin|route|impasse|all[ée]e|quai|faubourg|zone)\b|\b\d{5}\b/i;
+function b6Clients(){
+  const all=CL.filter(c=>!c.passage);const nCL=all.length;
+  const cnt={};all.forEach(c=>{const k=fold(c.rs||'').replace(/[^a-z0-9]/g,'');if(k)cnt[k]=(cnt[k]||0)+1});
+  const dup=c=>{const k=fold(c.rs||'').replace(/[^a-z0-9]/g,'');return k&&cnt[k]>1};
+  const adr=c=>B6ADR.test(c.rs||''),notel=c=>!String(c.tel||'').trim(),noville=c=>!String(c.ville||'').trim();
+  const mth=iso(today()).slice(0,7);const last={},nb_={};BN.forEach(b=>{if(!b.client_id)return;nb_[b.client_id]=(nb_[b.client_id]||0)+1;if(!last[b.client_id]||b.date>last[b.client_id])last[b.client_id]=b.date});
+  const F={tous:['Tous',()=>true],metro:['Métro',c=>/m[eé]tro/i.test(c.entrepot||'')||!!String(c.carte||'').trim()],mois:['Vus ce mois',c=>(last[c.id]||'').slice(0,7)===mth],comp:['À compléter',c=>notel(c)||noville(c)],dbl:['Doublons possibles',dup],adr:['Adresse dans le nom',adr]};
+  let list=q?cliFind(q,1e9).filter(c=>!c.passage):all.slice().sort((a,b)=>(a.rs||'').localeCompare(b.rs||'','fr'));
+  list=list.filter(F[B6C.f][1]);if(B6C.f==='dbl')list.sort((a,b)=>fold(a.rs).localeCompare(fold(b.rs)));
+  const nD=all.filter(dup).length,nA=all.filter(adr).length,nT=all.filter(notel).length;
+  if(!B6C.sel||!client(B6C.sel))B6C.sel=list[0]?.id||null;
+  const sc=B6C.sel&&client(B6C.sel);
+  const seen=new Set();
+  const row=c=>{const L=fold((c.rs||'?')[0]).toUpperCase();const first=!q&&B6C.f==='tous'&&!seen.has(L)&&(seen.add(L),true);
+    const fl=[dup(c)?'<span class="b6pill b6-warn">Doublon ?</span>':'',adr(c)?'<span class="b6pill b6-red">Adresse dans le nom</span>':'',notel(c)?'<span class="b6pill b6-gray">Sans téléphone</span>':''].join('');
+    return `<tr class="${sc&&sc.id===c.id?'cur':''}" data-b6cs="${c.id}" ${first?`id="b6l-${/[A-Z]/.test(L)?L:'0'}"`:''}><td><span class="b6r"><span class="b6av s b6avc">${esc(L)}</span><span><b>${esc(c.rs||'—')}</b> ${fl}${c.contact?`<small class="b6mut b6blk">${esc(c.contact)}</small>`:''}</span></span></td><td>${esc(c.ville||'—')}</td><td class="num" style="white-space:nowrap">${esc(c.tel||'—')}</td><td class="num">${nb_[c.id]||0}</td><td class="num b6mut">${last[c.id]?fd(last[c.id]):'—'}</td></tr>`};
+  const shown=list.slice(0,600);
+  const letters=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const side=sc?(()=>{const bs=BN.filter(b=>b.client_id===sc.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,4);
+    return `<section class="b6card b6pad b6pv"><div class="b6r"><span class="b6av b6avc">${esc(fold((sc.rs||'?')[0]).toUpperCase())}</span><span><b style="font-size:15px">${esc(sc.rs)}</b><small class="b6mut b6blk">${esc([sc.ville,sc.code?'n° '+sc.code:''].filter(Boolean).join(' · '))}</small></span></div>
+    ${[['Adresse',[sc.adresse,sc.cp,sc.ville].filter(Boolean).join(' ')],['Téléphone',sc.tel],['Mail',sc.email],['Contact',sc.contact],['Entrepôt',sc.entrepot],['N° carte',sc.carte]].map(([a,v])=>`<div class="b6ln"><span>${a}</span><b>${esc(v||'—')}</b></div>`).join('')}
+    <div class="b6sep"><b>Dernières interventions</b>${bs.length?bs.map(b=>`<button type="button" class="b6ln b6lnb" data-bon="${b.id}"><span>${fd(b.date)} · ${esc(b.mat.design||kname(b.kind))}</span><span class="kd k-${b.kind}">${kname(b.kind)}</span></button>`).join(''):'<p class="note" style="margin:0">Aucun rapport pour ce client.</p>'}</div>
+    <div class="b6g2"><button type="button" class="b6btn" data-cli="${sc.id}">${ic('pen')}Ouvrir la fiche</button>${sc.tel?`<a class="b6btn" href="tel:${esc(String(sc.tel).split('/')[0].replace(/[^\d+]/g,''))}">${ic('phone')}Appeler</a>`:'<span></span>'}</div>
+    <button type="button" class="b6btn pri big" data-b6job="${sc.id}">${ic('plus')}Nouvelle intervention</button></section>`})():'';
+  return `<div class="b6">${b6head(`${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}`,'Clients',`<button type="button" class="b6btn pri" data-act="newclient">${ic('plus')}Client</button>`)}
+  <div class="b6grid"><div class="b6col">
+   <div class="b6row b6wrap"><input type="search" id="q" class="b6q big" placeholder="Nom, ville, téléphone, N° de carte…" value="${esc(q)}">${Object.entries(F).filter(([k])=>!['dbl','adr'].includes(k)||B6C.f===k).map(([k,[l,f]])=>`<button type="button" class="b6chip${B6C.f===k?' on':''}" data-b6cf="${k}">${l} <small>${all.filter(f).length}</small></button>`).join('')}</div>
+   ${nD||nA||nT?`<div class="b6card b6pad b6rang"><span><b>À ranger :</b> ${[nD?nD+' fiche'+(nD>1?'s':'')+' en double possible':'',nA?nA+' avec l’adresse dans le nom':'',nT?nT+' sans téléphone':''].filter(Boolean).join(' · ')}</span><span class="b6row b6wrap">${nD?'<button type="button" class="b6btn" data-b6cf="dbl">Voir les doublons</button>':''}${nA?'<button type="button" class="b6btn" data-b6cf="adr">Voir les noms à corriger</button>':''}</span></div>`:''}
+   <section class="b6card b6cl"><div class="b6scroll" style="flex:1"><table class="b6tbl"><thead><tr><th>Client</th><th>Ville</th><th>Téléphone</th><th class="num">Bons</th><th>Dernière visite</th></tr></thead><tbody>${shown.map(row).join('')||'<tr><td colspan="5" class="free">Aucun client ici.</td></tr>'}</tbody></table>${list.length>shown.length?`<p class="note b6pad">${list.length-shown.length} autres : précisez la recherche.</p>`:''}</div>
+   ${!q&&B6C.f==='tous'?`<nav class="b6az" aria-label="Aller à la lettre">${letters.map(l=>`<button type="button" data-b6az="${l}">${l}</button>`).join('')}</nav>`:''}</section>
+  </div><div class="b6col b6stick">${side}</div></div></div>`;
+}
+
+/* ---- 3. Programme (saisie) : aide « avant d'envoyer » ---- */
+function b6PlanChk(ds){
+  let n=0,nc=0,na=0,dup=0;ds.forEach(dt=>{const rows=plRows(dt);const tm={};rows.forEach(r=>{const has=r.client_id||r.cq.trim();if(has){n++;const c=client(r.client_id);if(c&&!c.adresse)na++;if(r.time){tm[r.time]=(tm[r.time]||0)+1}}else if(r.defaut.trim())nc++});Object.values(tm).forEach(v=>{if(v>1)dup+=v-1})});
+  const L=(l,v,bad,warn)=>`<div class="b6ln"><span class="b6r"><i class="b6dot ${v&&bad?'r':v&&warn?'o':'g'}"></i>${l}</span><b class="${v&&bad?'b6ko':v&&warn?'b6wa':''}">${v}</b></div>`;
+  return L('Interventions',n)+L('Défaut écrit sans client',nc,1)+L('Client sans adresse',na,0,1)+L('Deux à la même heure',dup,0,1);
+}
+function b6Click(t,d){
+  if(d.b6ck){B6SEL.has(d.b6ck)?B6SEL.delete(d.b6ck):B6SEL.add(d.b6ck);render();return true}
+  if(d.b6all){const ids=[...document.querySelectorAll('[data-b6ck]')].map(x=>x.dataset.b6ck);const all=ids.every(i=>B6SEL.has(i));ids.forEach(i=>all?B6SEL.delete(i):B6SEL.add(i));render();return true}
+  if(d.b6none){B6SEL.clear();render();return true}
+  if(d.b6st){B6R.st=d.b6st;B6SEL.clear();render();return true}
+  if(d.b6k!==undefined){B6R.k=d.b6k;render();return true}
+  if(d.b6pv){if(!b6wide()){go('bon',d.b6pv);return true}B6PV=d.b6pv;render();return true}
+  if(d.b6prev){B6PV=d.b6prev;B6R.st='todo';q='';ftech='';go('bons');return true}
+  if(d.b6tr){setStatus(bon(d.b6tr),'traite',t);return true}
+  if(d.b6ro){setStatus(bon(d.b6ro),'envoye',t);return true}
+  if(d.act==='b6preview'){if(B6PV)go('bon',B6PV);return true}
+  if(d.act==='b6traite'){const ids=[...B6SEL];busy(t,async()=>{for(const id of ids){const b=bon(id);if(b&&b.status==='envoye')await setStatus(b,'traite',null)}B6SEL.clear();render();toast(ids.length+' rapport'+(ids.length>1?'s':'')+' traité'+(ids.length>1?'s':''))});return true}
+  if(d.b6cf){B6C.f=B6C.f===d.b6cf&&d.b6cf!=='tous'?'tous':d.b6cf;q='';render();return true}
+  if(d.b6cs){if(!b6wide()){go('client',d.b6cs);return true}B6C.sel=d.b6cs;render();return true}
+  if(d.b6az){const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ';let i=L.indexOf(d.b6az),el=null;while(i<26&&!(el=document.getElementById('b6l-'+L[i])))i++;if(el)el.scrollIntoView({block:'start',behavior:RM()?'auto':'smooth'});return true}
+  if(d.b6job){jobForm({client_id:d.b6job,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});return true}
+  return false;
 }
 
 }
