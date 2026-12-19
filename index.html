@@ -1184,6 +1184,12 @@ html:has(.tfoot){scroll-padding-top:180px;scroll-padding-bottom:150px}
 .pfqk[aria-pressed=true]{border-color:var(--navy);background:light-dark(#eef1f8,#1c2740)}
 .pfqk[aria-pressed=true] i{background:var(--navy);border-color:var(--navy)}
 .pfqk[aria-pressed=true] i:after{content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+
+/* factures du mois : à la chaîne */
+.fchain{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:12px 0;border:1px solid var(--rule);border-radius:12px;background:var(--paper)}
+.fchain>div{display:flex;flex-direction:column;gap:3px;flex:1 1 280px}.fchain .big{min-height:46px}
+.fchbar{position:sticky;top:60px;z-index:6;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:0 0 12px;border-radius:12px;background:var(--navy);color:#fff}
+.fchbar .late{color:#ffc56b}.fchbar .ok{color:#b9e27a}.fchbar button:not(.btn-y){background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 </style>
 </head>
 <body>
@@ -1201,8 +1207,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612192000"></script>
-<script src="supabase.js?v=202612192000"></script>
-<script src="app.js?v=202612192000"></script>
+<script src="config.js?v=202612192100"></script>
+<script src="supabase.js?v=202612192100"></script>
+<script src="app.js?v=202612192100"></script>
 </body>
 </html>
