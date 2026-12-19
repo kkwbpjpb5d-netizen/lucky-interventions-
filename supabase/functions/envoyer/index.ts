@@ -10,8 +10,8 @@ const CO = {
   addr: '10 rue des Pyrénées - DIDENHEIM 68350',
   tel: '03 89 45 72 23 - 06 34 84 37 12',
 }
-const KLONG: Record<string, string> = { metro: "Bon d'intervention Métro", lucky: "Bon d'intervention Lucky SAV", lrms: "Rapport d'intervention LRMS", pv: 'PV de réception Métro', be: "Rapport d'intervention - Bureau d'études" }
-const KFILE: Record<string, string> = { metro: 'Bon_Metro', lucky: 'Bon_Lucky_SAV', lrms: 'Rapport_LRMS', pv: 'PV_reception_Metro', be: 'Rapport_Bureau_etudes' }
+const KLONG: Record<string, string> = { metro: "Bon d'intervention Métro", lucky: "Bon d'intervention Lucky SAV", lrms: "Rapport d'intervention LRMS", pv: 'PV de réception Métro', be: "Rapport d'intervention - Bureau d'études", previsite: 'Rapport de prévisite' }
+const KFILE: Record<string, string> = { metro: 'Bon_Metro', lucky: 'Bon_Lucky_SAV', lrms: 'Rapport_LRMS', pv: 'PV_reception_Metro', be: 'Rapport_Bureau_etudes', previsite: 'Rapport_previsite' }
 const MAX_ATTACH = 30 * 1024 * 1024 // reste sous la limite de 40 Mo du service d'envoi
 
 const cors = {
@@ -479,6 +479,97 @@ export async function bonPdf(b: Bon, S: Record<string, any>, tech: string, scans
     y -= 110
     foot1 = 'Rapport rempli en ligne · ' + CO.name + ' · N° ' + nb(b.num) + (E.dossier ? ' · Dossier BE ' + E.dossier : '')
     foot2 = CO.name + ' - ' + CO.addr + ' - 06 34 84 37 12'
+  } else if (kind === 'previsite') {
+    // Rapport de prévisite (visite avant devis)
+    const P = b.prev || {}, NAVY = rgb(0.13, 0.2, 0.37), LIME = rgb(0.67, 0.78, 0), LN = rgb(0.79, 0.8, 0.82), MUT = rgb(0.33, 0.36, 0.39)
+    const GRN = rgb(0.11, 0.48, 0.23), YEL = rgb(0.55, 0.42, 0), RED = rgb(0.78, 0.16, 0.16)
+    const ob = (o: any) => (o && typeof o === 'object' ? o : {})
+    const arr = ob(P.arr), acc = ob(P.acc), conf = ob(P.conf), why = ob(P.why)
+    page.drawRectangle({ x: M, y: y - 58, width: CW, height: 58, color: NAVY })
+    t(M + 12, y - 16, CO.name, 8.5, B, rgb(1, 1, 1))
+    t(M + 12, y - 34, 'Rapport de prévisite', 14, B, rgb(1, 1, 1))
+    t(M + 12, y - 48, '10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12', 8, R, rgb(0.85, 0.87, 0.92))
+    const bw = 130, bx = W - M - bw - 10
+    page.drawRectangle({ x: bx, y: y - 48, width: bw, height: 38, color: rgb(1, 1, 1) })
+    t(bx + 8, y - 21, 'RAPPORT N°', 7, B, rgb(0.31, 0.37, 0))
+    t(bx + 8, y - 38, nb(b.num), 12, B)
+    page.drawLine({ start: { x: bx + 8, y: y - 41 }, end: { x: bx + bw - 8, y: y - 41 }, thickness: 1.2, color: LIME })
+    y -= 74
+    const cw3 = CW / 3
+    const g3 = (items: [string, unknown][]) => {
+      ensure(30)
+      let h = 0
+      items.forEach(([l, v], i) => {
+        const x = M + i * cw3
+        t(x, y, l, 7.5, R, MUT)
+        const ls = wrap(v, cw3 - 10, 9, B)
+        ls.forEach((s, j) => t(x, y - 11 - j * 11, s, 9, B))
+        h = Math.max(h, 11 + ls.length * 11)
+      })
+      y -= h + 6
+    }
+    g3([['Client', cli.rs], ['Adresse', [cli.adresse, [cli.cp, cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')], ['Contact sur place', [cli.contact, cli.tel].filter(Boolean).join(' · ')]])
+    g3([['Date de la visite', fd(b.date)], ['Technicien', tech]])
+    y -= 2
+    const LAB: Record<string, [string, any]> = { ok: ['OK', GRN], prevoir: ['À prévoir', YEL], conf: ['Conforme', GRN], nonconf: ['Non conforme', RED] }
+    // une étape : pastille + titre, puis lignes « libellé ........ état »
+    const step = (n: number, title: string, rows: [string, string, string][], note = '') => {
+      const lines: [string, string, string, boolean][] = []
+      rows.forEach(([l, v, w]) => { lines.push([l, v, '', false]); if (w) wrap('Pourquoi : ' + w, CW - 60, 8.5).forEach((s) => lines.push([s, '', '', true])) })
+      const noteL = note ? wrap(note, CW - 48, 9) : []
+      const h = 24 + lines.length * 12 + noteL.length * 12 + 4
+      ensure(h + 6)
+      page.drawRectangle({ x: M, y: y - h, width: CW, height: h, borderColor: LN, borderWidth: 0.8 })
+      page.drawCircle({ x: M + 18, y: y - 16, size: 9, color: NAVY })
+      const ns = String(n)
+      t(M + 18 - B.widthOfTextAtSize(ns, 9) / 2, y - 19, ns, 9, B, rgb(1, 1, 1))
+      t(M + 36, y - 19, title, 10, B)
+      let yy = y - 34
+      lines.forEach(([l, v, , sub]) => {
+        if (sub) { t(M + 46, yy, l, 8.5, R, RED); yy -= 12; return }
+        t(M + 36, yy, l, 9)
+        const [lab, col] = LAB[v] || ['—', MUT]
+        right(W - M - 12, yy, lab, 9, B, col)
+        page.drawLine({ start: { x: M + 36, y: yy - 4 }, end: { x: W - M - 12, y: yy - 4 }, thickness: 0.4, color: LN, dashArray: [1, 2] })
+        yy -= 12
+      })
+      noteL.forEach((s) => { t(M + 36, yy, s, 9, R, pen); yy -= 12 })
+      y -= h + 5
+    }
+    step(1, 'Demande du client', [], (P.dem ? P.dem : '—') + (P.equip ? ' · Équipements souhaités : ' + P.equip : ''))
+    step(2, 'Arrivées et raccordements', [['elec', 'Électricité'], ['eau', 'Eau froide / chaude'], ['evac', 'Évacuation'], ['gaz', 'Gaz'], ['extr', 'Extraction / hotte'], ['froid', 'Froid / groupe']].map(([k, l]) => [l, arr[k], ''] as [string, string, string]))
+    step(3, 'Accès et chantier', [['livr', 'Accès livraison (porte, étage)'], ['place', 'Place pour le matériel'], ['hor', "Horaires d'intervention"]].map(([k, l]) => [l, acc[k], ''] as [string, string, string]), P.accNote ? 'Remarque : ' + P.accNote : '')
+    const CF = [['pass', 'Passage des appareils (portes, couloirs)'], ['taille', 'Taille des appareils / place au sol'], ['haut', 'Hauteur sous plafond (hotte)'], ['elec', 'Électricité aux normes'], ['san', 'Sanitaire / écoulement aux normes']]
+    step(4, 'Conformité du chantier', CF.map(([k, l]) => [l, conf[k], conf[k] === 'nonconf' ? String(why[k] || '') : ''] as [string, string, string]))
+    const nNc = CF.filter(([k]) => conf[k] === 'nonconf').length
+    const nPr = Object.values(arr).filter((v) => v === 'prevoir').length + Object.values(acc).filter((v) => v === 'prevoir').length
+    const band = (txt: string, bg: any, col: any) => { ensure(24); page.drawRectangle({ x: M, y: y - 18, width: CW, height: 20, color: bg }); t(M + 8, y - 12, txt, 9, B, col); y -= 26 }
+    if (nNc) band(`${nNc} point${nNc > 1 ? 's' : ''} non conforme${nNc > 1 ? 's' : ''} : à signaler au client avant le devis`, rgb(0.99, 0.93, 0.93), RED)
+    if (nPr) band(`${nPr} point${nPr > 1 ? 's' : ''} « À prévoir » : à reprendre dans le devis`, rgb(1, 0.97, 0.84), YEL)
+    step(5, 'Photos et mesures', [], 'Dimensions de la pièce : ' + (P.dims || '—'))
+    {
+      const a = wrap(P.comTech || '', CW - 16, 9)
+      const h = 22 + Math.max(a.length, 1) * 12
+      ensure(h + 6)
+      page.drawRectangle({ x: M, y: y - h, width: CW, height: h, borderColor: LN, borderWidth: 0.8 })
+      t(M + 8, y - 14, 'Commentaire du technicien', 9, B)
+      a.forEach((s: string, i: number) => t(M + 8, y - 28 - i * 12, s, 9, R, pen))
+      y -= h + 8
+    }
+    ensure(96)
+    const w2 = (CW - 10) / 2
+    const sgb = async (x: number, label: string, name: string, d: string) => {
+      page.drawRectangle({ x, y: y - 88, width: w2, height: 88, borderColor: LN, borderWidth: 0.8 })
+      t(x + 6, y - 12, label, 8.5)
+      if (name) t(x + 6, y - 26, name, 9, B, pen)
+      const u = dataUrlBytes(d)
+      if (u) { try { const img = await pdf.embedPng(u); const s = Math.min((w2 - 12) / img.width, 54 / img.height); page.drawImage(img, { x: x + 6, y: y - 84, width: img.width * s, height: img.height * s }) } catch { /* ignorée */ } }
+    }
+    await sgb(M, 'Signature du technicien', tech, b.sigTech)
+    await sgb(M + w2 + 10, 'Signature du client (facultatif)', b.nomClient || '', b.sigClient)
+    y -= 96
+    foot1 = 'Rapport de prévisite rempli en ligne · ' + CO.name + ' · N° ' + nb(b.num)
+    foot2 = CO.name + ' - ' + CO.addr + ' - 06 34 84 37 12'
   } else {
     // PV de réception Métro
     const P = b.pv || {}
@@ -720,6 +811,11 @@ export default {
                ['Équipements', (b.be?.equip || []).filter((p: any) => p?.nom).map((p: any) => `${p.code ? p.code + ' · ' : ''}${p.nom} (posé ${yn(p.pose)}, mis en service ${yn(p.ess)})`).join('\n')],
                ['Réserves', b.be?.reserves || ''], ['Commentaire technicien', b.be?.comTech || ''], ['Commentaire client', b.be?.comCli || ''],
                ['PV de réception Métro', b.be?.noPv ? 'non' : 'oui, joint' + (b.pv?.entrepot ? ' · ' + b.pv.entrepot : '')]]
+            : K === 'previsite'
+            ? [['Demande du client', b.prev?.dem || ''], ['Équipements souhaités', b.prev?.equip || ''],
+               ['Points à prévoir', [['elec', 'Électricité'], ['eau', 'Eau'], ['evac', 'Évacuation'], ['gaz', 'Gaz'], ['extr', 'Extraction / hotte'], ['froid', 'Froid']].filter(([k]) => b.prev?.arr?.[k] === 'prevoir').map(([, l]) => l).concat([['livr', 'Accès livraison'], ['place', 'Place pour le matériel'], ['hor', "Horaires d'intervention"]].filter(([k]) => b.prev?.acc?.[k] === 'prevoir').map(([, l]) => l)).join(', ')],
+               ['Non conforme', [['pass', 'Passage des appareils'], ['taille', 'Taille des appareils'], ['haut', 'Hauteur sous plafond'], ['elec', 'Électricité'], ['san', 'Sanitaire / écoulement']].filter(([k]) => b.prev?.conf?.[k] === 'nonconf').map(([k, l]) => l + (b.prev?.why?.[k] ? ' (' + b.prev.why[k] + ')' : '')).join('\n')],
+               ['Dimensions de la pièce', b.prev?.dims || ''], ['Commentaire technicien', b.prev?.comTech || '']]
             : K === 'pv'
             ? [['Enseigne', PV.enseigne], ['N° carte client', b.cli.carte], ['N° dossier BE', PV.dossierBE], ['Entrepôt', b.cli.entrepot], ['Représentant SAV', [PV.repNom || tech, PV.repFonction].filter(Boolean).join(', ')]]
             : [...(K === 'metro' ? [['N° bon Métro', b.metro?.num || ''], ['N° dossier S.A.V.', b.metro?.dossier || '']] as [string, string][] : []),
@@ -729,7 +825,7 @@ export default {
           const html = mailHtml(K === 'metro' ? savLab(b) : `${KLONG[K]} N° ${nb(row.num)}`, [
             ['Technicien', tech],
             ['Client', [b.cli.rs, [b.cli.cp, b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(' — ')],
-            [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],
+            [K === 'lrms' ? 'Date de livraison' : K === 'previsite' ? 'Date de la visite' : "Date d'intervention", fd(b.date)],
             ['Horaires', fact ? [b.arrivee, b.depart].filter(Boolean).join(' → ') : ''],
             ...specific,
             ['Pièces jointes', [`le rapport en PDF${scans.length ? ' (avec ' + scans.length + ' page' + (scans.length > 1 ? 's' : '') + ' scannée' + (scans.length > 1 ? 's' : '') + ')' : ''}`,
@@ -737,7 +833,7 @@ export default {
               photos.length ? photos.length + ' photo' + (photos.length > 1 ? 's' : '') : '',
               ].filter(Boolean).join(', ')],
           ], skipped ? `${skipped} fichier(s) trop lourd(s) pour le mail : ils restent visibles dans l'application.` : '')
-          const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro', be: "Rapport Bureau d'études" }
+          const short: Record<string, string> = { metro: 'Bon Métro', lucky: 'Bon Lucky SAV', lrms: 'Rapport LRMS', pv: 'PV réception Métro', be: "Rapport Bureau d'études", previsite: 'Rapport de prévisite' }
           // copies : celles réglées par le bureau pour ce type de rapport, moins celles décochées, plus celles ajoutées sur le bon
           const MRE = /^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i
           const split = (x: unknown) => String(x || '').split(/[;,\s]+/).map((e) => e.trim()).filter((e) => MRE.test(e))
@@ -762,7 +858,7 @@ export default {
             const ce = split(cr?.email)[0] || ''
             if (ce && !toL.has(ce.toLowerCase())) {
               try {
-                const lab: Record<string, string> = { metro: "le bon d'intervention du SAV Métro", lucky: "le bon d'intervention de notre SAV", lrms: 'le rapport de livraison et de mise en service', pv: 'le procès-verbal de réception', be: "le rapport d'intervention (bureau d'études)" }
+                const lab: Record<string, string> = { metro: "le bon d'intervention du SAV Métro", lucky: "le bon d'intervention de notre SAV", lrms: 'le rapport de livraison et de mise en service', pv: 'le procès-verbal de réception', be: "le rapport d'intervention (bureau d'études)", previsite: 'le rapport de prévisite' }
                 const chtml = mailHtml(`Votre rapport d'intervention`, [
                   ['Client', b.cli.rs || cr?.rs || ''],
                   [K === 'lrms' ? 'Date de livraison' : "Date d'intervention", fd(b.date)],

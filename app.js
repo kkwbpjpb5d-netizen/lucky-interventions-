@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.3200';
+const APPV='20261219.3300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -54,7 +54,7 @@ const nb=n=>n?String(n).padStart(6,'0'):'(en attente)';
 const rid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const CATS=['Carburant','Pièces / matériel','Péage / parking','Repas','Outillage','Achat BE','Autre'];
 const STATUS={prevue:'Prévue',brouillon:'En cours',envoye:'Envoyé au bureau',traite:'Traité'};
-const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide','be','sigTechPv','sigClientPv'];
+const BONKEYS=['kind','metro','liv','pv','type','cli','mat','lignes','diag','horsZone','km','temps','taux','acompte','paiement','date','arrivee','depart','nomClient','sigClient','sigTech','ccOff','ccPlus','noClient','fluide','be','sigTechPv','sigClientPv','prev'];
 const errMsg=e=>{const m=(e&&e.message)||String(e);if(/Failed to fetch|NetworkError|network/i.test(m))return 'Pas de connexion internet.';if(/row-level security|permission/i.test(m))return "Action non autorisée pour ce compte.";return m};
 
 /* ========= État ========= */
@@ -98,8 +98,8 @@ function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
-const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv','PV réception Métro'],['be',"Bureau d'études"]];
-const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro',be:"Rapport d'intervention · Bureau d'études"};
+const KINDS=[['metro','Métro'],['lucky','Lucky SAV'],['lrms','Lucky LRMS'],['pv','PV réception Métro'],['be',"Bureau d'études"],['previsite','Prévisite']];
+const KLONG={metro:"Bon d'intervention Métro",lucky:"Bon d'intervention Lucky SAV",lrms:"Rapport d'intervention LRMS (livraison)",pv:'PV de réception Métro',be:"Rapport d'intervention · Bureau d'études",previsite:'Rapport de prévisite'};
 const kname=k=>(KINDS.find(x=>x[0]===k)||KINDS[1])[1];
 const isFact=b=>b.kind==='lucky'||b.kind==='metro';
 const ttcOf=(b,withCat=true)=>isFact(b)?calc(b,withCat).ttc:0;
@@ -107,7 +107,7 @@ const money=b=>isFact(b)?eur(calc(b).ttc):'—';
 const PRODK=[['livre','Livré / déballé'],['racc','Raccordé'],['serv','Mis en service'],['expl','Explication fonctionnement']];
 const AVISK=[['conf','Conformité du produit'],['dep','Produits déposés (à ma demande)'],['racc','Raccordement effectué'],['expl','Explication du fonctionnement'],['qual','Qualité de la prestation, satisfait'],['degats','Dégâts subis lors de la livraison']];
 const blankProd=()=>({nom:'',livre:'',racc:'',serv:'',expl:''});
-const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''},be:{dossier:'',dateFin:'',equip:[blankEq()],racc:{},raccNote:'',ctrl:{},reserves:'',recep:{},comTech:'',comCli:''}});
+const blankX=()=>({metro:{num:'',dossier:'',panne:'',clos:false},liv:{metroDe:'',produits:[blankProd()],comTech:'',deposes:'',fourniture:'',avis:{conf:'',dep:'',racc:'',expl:'',qual:'',degats:''},comClient:'',paye:false,payeMode:''},pv:{dossierBE:'',enseigne:'',repNom:'',repFonction:'',repDate:''},be:{dossier:'',dateFin:'',equip:[blankEq()],racc:{},raccNote:'',ctrl:{},reserves:'',recep:{},comTech:'',comCli:''},prev:{dem:'',equip:'',arr:{},acc:{},accNote:'',conf:{},why:{},dims:'',comTech:''}});
 const blankEq=()=>({nom:'',code:'',pose:'',ess:''});
 const BERAC=[['elec','Électricité'],['eau','Eau'],['evac','Évacuation'],['gaz','Gaz'],['extr','Extraction / hotte'],['froid','Froid']];
 const BECTL=[['gaz','Étanchéité gaz contrôlée'],['essais','Essais de fonctionnement'],['form',"Formation du client à l'utilisation"],['notice','Notice et garanties remises'],['net','Chantier nettoyé, déchets évacués']];
@@ -116,7 +116,7 @@ const isBE=s=>/bureau\s*d.?\s*[ée]tudes?/i.test(String(s||''));
 const lastKind=()=>{const k=localStorage.getItem('lucky-kind');return KINDS.some(x=>x[0]===k)?k:'lucky'};
 function blankBon(){return {kind:lastKind(),...blankX(),type:'Hors garantie',cli:{rs:'',adresse:'',ville:'',cp:'',contact:'',tel:'',entrepot:'',carte:''},mat:{design:'',marque:'',ref:'',serie:'',defauts:'',travaux:''},lignes:[],diag:'',horsZone:false,km:'',temps:'',taux:'',acompte:'',paiement:'',date:iso(today()),arrivee:'',depart:'',nomClient:'',sigClient:'',sigTech:'',ccOff:[],ccPlus:[],fluide:{recharge:false,gaz:'',autre:'',kg:''}}}
 function pick(c){return {rs:c.rs||'',adresse:c.adresse||'',ville:c.ville||'',cp:c.cp||'',contact:c.contact||'',tel:c.tel||'',entrepot:c.entrepot||'',carte:c.carte||''}}
-function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});b.fluide=Object.assign({recharge:false,gaz:'',autre:'',kg:''},b.fluide||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.be=Object.assign(X.be,b.be||{});['racc','ctrl','recep'].forEach(k=>{if(!b.be[k]||typeof b.be[k]!=='object')b.be[k]={}});if(!Array.isArray(b.be.equip))b.be.equip=[];b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
+function fromRow(r){const b=Object.assign(blankBon(),{kind:'lucky'},r.data||{});b.fluide=Object.assign({recharge:false,gaz:'',autre:'',kg:''},b.fluide||{});const X=blankX();b.metro=Object.assign(X.metro,b.metro||{});b.liv=Object.assign(X.liv,b.liv||{});b.liv.avis=Object.assign(X.liv.avis,b.liv.avis||{});if(!Array.isArray(b.liv.produits))b.liv.produits=[];b.pv=Object.assign(X.pv,b.pv||{});b.be=Object.assign(X.be,b.be||{});['racc','ctrl','recep'].forEach(k=>{if(!b.be[k]||typeof b.be[k]!=='object')b.be[k]={}});if(!Array.isArray(b.be.equip))b.be.equip=[];b.prev=Object.assign(X.prev,b.prev||{});['arr','acc','conf','why'].forEach(k=>{if(!b.prev[k]||typeof b.prev[k]!=='object')b.prev[k]={}});b.cli=Object.assign(blankBon().cli,b.cli||{});b.mat=Object.assign(blankBon().mat,b.mat||{});b.lignes=b.lignes||[];return Object.assign(b,{id:r.id,num:r.num,job_id:r.job_id,client_id:r.client_id,tech_id:r.tech_id,status:r.status,total_ttc:r.total_ttc,updated_at:r.updated_at,sent_at:r.sent_at,mailed_at:r.mailed_at,client_mailed_at:r.client_mailed_at})}
 const bonData=b=>{const o={};BONKEYS.forEach(k=>o[k]=b[k]);return o};
 const locked=b=>!isB()&&b.status==='traite';
 
@@ -860,12 +860,12 @@ function jobForm(j){
     if(!pl)day=main.date;close();render();toast(pl?'Ajouté aux RDV à planifier':'Intervention enregistrée'+(want.length?' pour '+want.map(tname).join(' + '):' (sans technicien)'));
   })};
 }
-const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro',be:"rapport Bureau d'études"};
-const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR',be:'Livraison, pose et mise en service (cuisine pro)'};
+const KACT={metro:'bon Métro',lucky:'bon SAV Lucky',lrms:'rapport LRMS Lucky',pv:'PV de réception Métro',be:"rapport Bureau d'études",previsite:'rapport de prévisite'};
+const KSUB={metro:"Bon d'intervention METRO (carnet Métro)",lucky:"Bon d'intervention Lucky Installations",lrms:"Rapport d'intervention livraison / installation",pv:'Contrôle raccordement et mise en service CHR',be:'Livraison, pose et mise en service (cuisine pro)',previsite:'Visite avant devis : raccordements, accès, conformité'};
 function quickReports(){
   if(isB())return '';
   const lk=cerfaLock();
-  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}${V==='prog'?'':`<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS, PV ou Bureau d'études</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`}`;
+  return `${lk?`<button type="button" class="cerfalock" data-cerfago="${lk.id}">⛔ <b>CERFA à scanner</b> : ${esc(lk.cli.rs||'rapport'+(lk.num?' N° '+nb(lk.num):''))}. Tant qu'il manque, tu ne peux pas passer à un autre client. <u>Scanner maintenant</u></button>`:''}${V==='prog'?'':`<div class="big2"><button type="button" class="btn-k" data-act="newbon"><b>✍️ Faire un rapport</b><span>Métro, SAV Lucky, LRMS, PV, Bureau d'études ou prévisite</span></button><button type="button" data-act="newscan"><b>📷 Scanner un papier</b><span>Prendre en photo un rapport rempli</span></button></div>`}`;
   return `<section class="quick" aria-label="Faire un rapport"><h2>Faire un rapport</h2><div class="kgrid">${KINDS.map(([k])=>`<button type="button" class="kp-${k}" data-newkind="${k}" data-mode="fill"><b>✍️ ${KACT[k][0].toUpperCase()+KACT[k].slice(1)}</b><span>Remplir en ligne</span></button>`).join('')}</div><button type="button" class="qscan" data-act="newscan">📷 Scanner un rapport papier (Métro, SAV Lucky, LRMS, PV, BE)</button></section>`;
 }
 function kindPick(job,mode='scan'){
@@ -1035,6 +1035,46 @@ function paperBe(b){
   <div class="bepvt" id="bepv"><label class="flr"><input type="checkbox" data-bepv ${b.be.noPv?'':'checked'}> <b>PV de réception Métro à remplir aussi</b></label><span class="note">${b.be.noPv?'Pas de PV pour ce chantier (pas pour Métro).':'Chantier pour Métro : le PV se remplit juste en dessous et part avec le rapport.'}</span></div>
   ${pvBE(b)?paperPv(b,true):''}`;
 }
+const PVDEM=['Installation neuve','Remplacement','Dépannage','Entretien'];
+const PVARR=[['elec','Électricité'],['eau','Eau froide / chaude'],['evac','Évacuation'],['gaz','Gaz'],['extr','Extraction / hotte'],['froid','Froid / groupe']];
+const PVACC=[['livr','Accès livraison (porte, étage)'],['place','Place pour le matériel'],['hor',"Horaires d'intervention"]];
+const PVCONF=[['pass','Passage des appareils (portes, couloirs)'],['taille','Taille des appareils / place au sol'],['haut','Hauteur sous plafond (hotte)'],['elec','Électricité aux normes'],['san','Sanitaire / écoulement aux normes']];
+const PVOK=[['ok','OK','g'],['prevoir','À prévoir','y'],['nc','—','n']],PVCF=[['conf','Conforme','g'],['nonconf','Non conforme','r'],['nc','—','n']];
+const tri=(path,val,opts,lab)=>`<span class="tri" role="radiogroup" aria-label="${esc(lab)}">${opts.map(([v,l,c])=>`<label class="t${c}"><input type="radio" name="${path}" data-b="${path}" value="${v}" ${val===v?'checked':''}><span>${l}</span></label>`).join('')}</span>`;
+const prevCount=P=>({prevoir:PVARR.filter(([k])=>P.arr[k]==='prevoir').length+PVACC.filter(([k])=>P.acc[k]==='prevoir').length,nonconf:PVCONF.filter(([k])=>P.conf[k]==='nonconf').length});
+function paperPrev(b){
+  const P=b.prev,n=prevCount(P);
+  const row=(l,path,val,opts)=>`<div class="pvrow"><span>${l}</span>${tri(path,val,opts,l)}</div>`;
+  return `<div class="pe pbe pprev">
+  <div class="behd"><div><small>${CO.name}</small><h3>Rapport de prévisite</h3><span>10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12</span></div>
+   <div class="bedos"><small>RAPPORT N°</small><b class="bern">${nb(b.num)}</b></div></div>
+  <div class="three">${L_('Client :','cli.rs',b.cli.rs)}${L_('Adresse :','cli.adresse',b.cli.adresse)}${L_('Ville :','cli.ville',b.cli.ville)}${L_('Contact sur place :','cli.contact',b.cli.contact)}${L_('Téléphone :','cli.tel',b.cli.tel,{im:'tel'})}${L_('Date de la visite :','date',b.date,{type:'date'})}</div>
+  ${beStep(1,'Demande du client',`<div class="pvdem" role="radiogroup" aria-label="Demande du client">${PVDEM.map(d=>`<label><input type="radio" name="prev.dem" data-b="prev.dem" value="${esc(d)}" ${P.dem===d?'checked':''}><span>${d}</span></label>`).join('')}</div>${L_('Équipements souhaités :','prev.equip',P.equip,{area:1,rows:2,w:1})}`)}
+  ${beStep(2,'Arrivées et raccordements',`<div class="pvrows">${PVARR.map(([k,l])=>row(l,'prev.arr.'+k,P.arr[k],PVOK)).join('')}</div>`)}
+  ${beStep(3,'Accès et chantier',`<div class="pvrows">${PVACC.map(([k,l])=>row(l,'prev.acc.'+k,P.acc[k],PVOK)).join('')}</div>${L_('Remarque :','prev.accNote',P.accNote,{w:1,ph:'ex. livraison par la cour, monte-charge'})}`)}
+  ${beStep(4,'Conformité du chantier',`<p class="note" style="margin:0 0 6px">Ce qui peut bloquer l'installation le jour J.</p><div class="pvrows">${PVCONF.map(([k,l])=>`${row(l,'prev.conf.'+k,P.conf[k],PVCF)}${P.conf[k]==='nonconf'?`<div class="pvwhy">${L_('Pourquoi :','prev.why.'+k,P.why[k],{w:1,ph:'ex. porte de 70 cm, four de 85 cm'})}</div>`:''}`).join('')}</div>${n.nonconf?`<div class="pvband r">⚠️ <b>${n.nonconf} point${n.nonconf>1?'s':''} non conforme${n.nonconf>1?'s':''}</b> : à signaler au client avant le devis.</div>`:''}`,'pvconf')}
+  ${beStep(5,'Photos et mesures',`${L_('Dimensions de la pièce :','prev.dims',P.dims,{w:1,ph:'ex. 4,20 × 3,10 m · hauteur 2,60 m'})}<p class="note" style="margin:4px 0 0">Ajoutez les photos (arrivées, accès, emplacement) dans « Photos » ci-dessous.</p>`)}
+  ${n.prevoir?`<div class="pvband y">📝 <b>${n.prevoir} point${n.prevoir>1?'s':''} « À prévoir »</b> : à reprendre dans le devis.</div>`:''}
+  <div class="becom">${L_('Commentaire du technicien','prev.comTech',P.comTech,{area:1,rows:3,w:1})}</div>
+  <div class="two pbot" id="besig"><div><b>Signature du technicien</b><div class="note">${esc(tname(b.tech_id)||'—')}</div>${SIG('sigTech','Signature du technicien')}</div><div><b>Signature du client (facultatif)</b><input class="ln" data-b="nomClient" value="${esc(b.nomClient)}" placeholder="Nom du client" aria-label="Nom du client">${SIG('sigClient')}</div></div>
+  </div>`;
+}
+function previewPrev(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const P=b.prev;
+  const st=(n,t,inner)=>`<div class="bepvs"><i>${n}</i><div><b>${t}</b>${inner}</div></div>`;
+  const L=(o,x)=>(o.find(y=>y[0]===x)||[,'—'])[1];
+  const rows=(list,obj,opts)=>`<div class="pvprow">${list.map(([k,l])=>`<div><span>${esc(l)}</span><b class="${obj[k]==='prevoir'?'y':obj[k]==='nonconf'?'r':''}">${esc(L(opts,obj[k]))}</b></div>${obj===P.conf&&obj[k]==='nonconf'&&P.why[k]?`<div class="note">Pourquoi : ${esc(P.why[k])}</div>`:''}`).join('')}</div>`;
+  open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG.previsite}</h2><button type="button" data-act="close">Fermer</button></div>
+  <div class="paper bepv"><div class="bepvh"><div><small>${CO.name}</small><b>Rapport de prévisite</b><span>10 rue des Pyrénées – 68350 DIDENHEIM · 06 34 84 37 12</span></div><div class="bepvd"><small>RAPPORT N°</small><b>${nb(b.num)}</b></div></div>
+   <div class="bepvg"><div><small>Client</small>${v(b.cli.rs)}</div><div><small>Adresse</small>${v([b.cli.adresse,[b.cli.cp,b.cli.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}</div><div><small>Contact sur place</small>${v([b.cli.contact,b.cli.tel].filter(Boolean).join(' · '))}</div><div><small>Date de la visite</small>${v(fd(b.date))}</div></div>
+   ${st(1,'Demande du client',`<div>${v(P.dem||'—')}</div>${P.equip?`<div class="bepvl">${v(P.equip)}</div>`:''}`)}
+   ${st(2,'Arrivées et raccordements',rows(PVARR,P.arr,PVOK))}
+   ${st(3,'Accès et chantier',rows(PVACC,P.acc,PVOK)+(P.accNote?`<div class="note">${esc(P.accNote)}</div>`:''))}
+   ${st(4,'Conformité du chantier',rows(PVCONF,P.conf,PVCF))}
+   ${st(5,'Photos et mesures',`<div>Dimensions de la pièce : ${v(P.dims||'—')}</div>`)}
+   <div class="bepv2"><div><b>Commentaire du technicien</b><div>${v(P.comTech)}</div></div></div>
+   <div class="bepv3"><div>Signature du technicien<br>${v(tname(b.tech_id))}${b.sigTech?`<img src="${b.sigTech}" alt="Signature du technicien">`:''}</div><div>Signature du client (facultatif)<br>${v(b.nomClient)}${b.sigClient?`<img src="${b.sigClient}" alt="Signature du client">`:''}</div></div>
+   ${pvScans(b)}</div>`,true);
+}
 function previewBe(b){const v=x=>`<span class="pv">${esc(x)}</span>`;const E=b.be;const bx=(on,l)=>`<span class="bebx">${on?'☒':'☐'} ${esc(l)}</span>`;
   const st=(n,t,inner)=>`<div class="bepvs"><i>${n}</i><div><b>${t}</b>${inner}</div></div>`;
   const Q=E.equip.filter(p=>String(p.nom||'').trim());
@@ -1111,10 +1151,10 @@ function vBon(){
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
   ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Le formulaire ci-dessous est facultatif, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
-  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'?'rapport':'bon'} papier</button></div>`)}
+  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'||b.kind==='previsite'?'rapport':'bon'} papier</button></div>`)}
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${lk?'':paperTools(b)}
-  ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):b.kind==='be'?paperBe(b):paperFact(b)}
+  ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):b.kind==='be'?paperBe(b):b.kind==='previsite'?paperPrev(b):paperFact(b)}
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la photo">✕</button>`:''}</figure>`).join('')}
    <label class="addph">📷<br>Prendre une photo<input type="file" accept="image/*" capture="environment" multiple data-addph="bon"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="bon"></label></div>
@@ -1152,7 +1192,7 @@ function initSigs(){
   });
 }
 function preview(){
-  const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);if(b.kind==='be')return previewBe(b);
+  const b=bon(cur);if(b.kind==='lrms')return previewLrms(b);if(b.kind==='pv')return previewPv(b);if(b.kind==='be')return previewBe(b);if(b.kind==='previsite')return previewPrev(b);
   const M=b.kind==='metro';const c=calc(b);const v=x=>`<span class="pv">${esc(x)}</span>`;const box=t=>b.type===t?'☒':'☐';const n=PH.filter(p=>p.bon_id===b.id&&p.kind!=='scan'&&p.kind!=='cerfa').length;
   open(`<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Aperçu : ${KLONG[b.kind]}</h2><button type="button" data-act="close">Fermer</button></div>
   <div class="paper"><div class="ph">${M?'<div><div class="wm2 metro">METRO</div></div>':'<div><div style="font-size:11px;font-weight:600">Installations</div><div class="wm2">Lucky</div><div style="font-size:11px">La valeur ajoutée · 03.89.45.72.23</div></div>'}
@@ -1234,6 +1274,7 @@ async function send(btn){
   if(scans){if(!b.cli.rs)miss.push('le client');if(!b.tech_id)miss.push('le technicien')}
   else if(b.kind==='lrms'){if(!b.cli.rs)miss.push('le nom du client');if(!b.liv.produits.some(p=>p.nom.trim()))miss.push('au moins un produit');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else if(b.kind==='be'){if(!b.cli.rs)miss.push('la raison sociale');if(!b.be.equip.some(p=>String(p.nom||'').trim()))miss.push('au moins un équipement');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client');if(pvBE(b)&&!b.sigClientPv)miss.push('la signature du client sur le PV Métro')}
+  else if(b.kind==='previsite'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigTech)miss.push('la signature du technicien')}
   else if(b.kind==='pv'){if(!b.cli.rs)miss.push('le nom du client');if(!b.tech_id)miss.push('le technicien');if(!b.sigClient)miss.push('la signature du client')}
   else{if(!b.cli.rs)miss.push('la raison sociale');if(!b.mat.travaux)miss.push('les travaux effectués');if(!b.tech_id)miss.push('le technicien');if(!b.depart)miss.push("l'heure de départ");if(!b.sigClient)miss.push('la signature du client')}
   if(['metro','lucky'].includes(b.kind)&&b.fluide?.recharge&&(!b.fluide.gaz||(b.fluide.gaz==='Autre'&&!String(b.fluide.autre||'').trim()))){toast('Recharge de fluide : choisissez le fluide rechargé.');$('cerfabox')?.scrollIntoView({block:'center',behavior:'smooth'});return}
@@ -1879,7 +1920,7 @@ function vReglages(){
   return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label><label class="f">Copie de TOUS les mails envoyés par l'appli (rapports, mails aux clients, programmes, relances, rappels)<input type="email" multiple data-set="copie_globale" value="${esc(S.copie_globale??'exploitation@lucky-installations.fr')}" placeholder="exploitation@lucky-installations.fr"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
-   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':k==='be'?'rapports Bureau d\'études':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
+   <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':k==='be'?'rapports Bureau d\'études':k==='previsite'?'rapports de prévisite':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
    <p style="margin:14px 0 6px"><b>Rapport envoyé au client final</b> (SAV Métro et SAV Lucky) : à l'envoi, le client reçoit aussi son rapport en PDF (une seule fois), s'il a un email dans sa fiche. Le technicien peut le décocher sur un rapport. Les rapports LRMS et les PV ne sont jamais envoyés au client.</p>
    <div class="row">${KINDS.filter(([k])=>k==='metro'||k==='lucky').map(([k])=>`<label class="cbl"><input type="checkbox" data-envc="${k}" ${ENVC()[k]===false?'':'checked'}> ${esc(kname(k))}</label>`).join('')}</div></div></div>
   <div class="sheetf"><div class="side">PENNYLANE</div><div class="sec"><p style="margin:0 0 8px">Le bouton « 📤 Envoyer à Pennylane » d'une facture du mois la crée dans Pennylane <b>en brouillon</b>, avec le client et toutes les lignes ; vous la vérifiez et la finalisez dans Pennylane.</p>
@@ -1988,7 +2029,7 @@ function plSug(k){
   box.innerHTML=list.map(c=>`<button type="button" data-plpick="${k}|${c.id}">${plCli(c)}<small>${esc([c.adresse,c.cp].filter(Boolean).join(' '))}</small></button>`).join('')+(/^\d+$/.test(v)&&!list.length?'<span class="note">Aucun client avec ce numéro</span>':(!list.length?`<span class="note">Nouveau client : sa fiche sera créée à l'envoi${cliPrev(v)?'<br>✓ '+esc(cliPrev(v)):''}</span>`:''));
 }
 /* ===== type de rapport prévu pour une intervention ===== */
-const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service'],['be',"Bureau d'études"]];
+const JKN=[['','Rapport : auto'],['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS livraison'],['pv','PV mise en service'],['be',"Bureau d'études"],['previsite','Prévisite']];
 const jobKind=j=>j.kind||(isBE(j.entrepot)?'be':/m[eé]tro/i.test(j.entrepot||'')?'metro':'lucky');
 // messages pré-écrits du bureau : demande de confirmation du rendez-vous, adaptée au type de rapport
 function jobMsg(j,k){
@@ -2007,7 +2048,7 @@ function jobMsgForm(id){
   const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};let k=jobKind(j);
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>💬 Message au client</h2>
   <p class="note" style="margin-top:0"><b>${esc(c.rs||'')}</b> · ${esc(c.tel||'pas de téléphone')}</p>
-  <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
+  <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE'],['previsite','Prévisite']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
   <textarea id="jmt" rows="9" style="width:100%;margin-top:10px;font-size:16px">${esc(jobMsg(j,k))}</textarea>
   <p class="note">Vous pouvez modifier le texte avant d'envoyer. Le SMS part depuis votre téléphone (gratuit).</p>
   <div class="row" style="justify-content:flex-end;gap:8px"><button type="button" id="jmc">📋 Copier (WhatsApp…)</button><a class="btnl btn-k" id="jms" href="#">💬 Ouvrir dans SMS</a></div>`);
@@ -2442,7 +2483,7 @@ function vFacs(){
     return `<button type="button" class="b6card fcard" data-facbl="${esc(k)}"><span class="b6row b6sb"><b class="fcn">BL · ${esc(l[0].fournisseur||'Sans fournisseur')}</b>${nm?`<span class="b6pill b6-warn">${nm} mail à renvoyer</span>`:'<span class="b6pill b6-env">Envoyés</span>'}</span><span class="fml">${esc(l.map(x=>x.numero).filter(Boolean).slice(0,4).map(n=>'N° '+n).join(' · ')||'Sans numéro')}</span><span class="b6row b6sb fcb"><span class="b6sub">${l.length} BL · ${pg} page${pg>1?'s':''}</span>${facAvs([l])}</span></button>`}).join('')}</div>`:'<div class="b6card b6pad"><p class="b6mut">Aucun BL ce mois-ci.</p></div>'}</section>`;
   // Prévisite : catégorie prête pour les futurs rapports de prévisite
   const PVx=inM.filter(b=>b.kind==='previsite'&&has([b]));
-  const secP=`<section class="fsec2">${b6h('Prévisite',PVx.length?`${PVx.length} prévisite${PVx.length>1?'s':''}`:'')}${PVx.length?`<div class="fcards">${PVx.map(b=>`<button type="button" class="b6card fcard" data-bon="${b.id}"><span class="b6row b6sb"><b class="fcn">${esc(b.cli.rs||'Sans nom')}</b><span class="b6pill b6-warn">Devis à faire</span></span><span class="fml">${esc(b.cli.ville||'')}</span><span class="b6row b6sb fcb"><span class="b6sub">${fd(b.date)}</span>${facAvs([[b]])}</span></button>`).join('')}</div>`:'<div class="b6card b6pad fpvide"><p class="b6mut">Le rapport de prévisite arrive bientôt : dès qu\'un technicien en envoie un, il se range ici automatiquement.</p></div>'}</section>`;
+  const secP=`<section class="fsec2">${b6h('Prévisite',PVx.length?`${PVx.length} prévisite${PVx.length>1?'s':''}`:'')}${PVx.length?`<div class="fcards">${PVx.map(b=>`<button type="button" class="b6card fcard" data-bon="${b.id}"><span class="b6row b6sb"><b class="fcn">${esc(b.cli.rs||'Sans nom')}</b><span class="b6pill b6-warn">Devis à faire</span></span><span class="fml">${esc(b.cli.ville||'')}</span><span class="b6row b6sb fcb"><span class="b6sub">${fd(b.date)}</span>${facAvs([[b]])}</span></button>`).join('')}</div>`:'<div class="b6card b6pad fpvide"><p class="b6mut">Aucune prévisite ce mois-ci : dès qu\'un technicien en envoie une, elle se range ici automatiquement.</p></div>'}</section>`;
   const nOf={lrms:L.length+R.length,metro:M.length+W.length,lucky:K.length,be:BQ.length,tk:TKx.length,bl:BLx.length,pv:PVx.length};
   const CATB=[['','Tout'],['lrms','LRMS'],['metro','SAV Métro'],['lucky','SAV Lucky'],['be',"Bureau d'études"],['tk','Tickets'],['bl','BL'],['pv','Prévisite']];
   const catbar=`<div class="b6row b6wrap fcat" role="group" aria-label="Catégorie">${CATB.map(([k,l])=>`<button type="button" class="b6chip${facCat===k?' on':''}" data-faccat="${k}" aria-pressed="${facCat===k}">${l}${k?` <span class="fcatn">${nOf[k]}</span>`:''}</button>`).join('')}</div>`;
@@ -3365,7 +3406,7 @@ m.addEventListener('change',e=>{
   if(d.prole){const pr=PROF.find(x=>x.id===d.prole);if(pr.id===ME.id)return;return busy(null,async()=>{await must(sb.from('profiles').update({role:t.value}).eq('id',pr.id));pr.role=t.value;render();toast(pr.name+' : '+(t.value==='bureau'?'bureau':'technicien'))})}
   if(d.actChange==='tech'){const b=bon(cur);b.tech_id=t.value||null;touchBon();return render()}
   if(d.addph&&t.files.length)return addPhotos([...t.files],d.addph);
-  if(d.b==='diag'||d.b==='horsZone')render();
+  if(d.b==='diag'||d.b==='horsZone'||(t.type==='radio'&&/^prev\./.test(d.b||'')))render();
 });
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&ME.name&&$('ov').hidden&&!['bon','client','reglages'].includes(V)){loadAll().then(()=>['frais','equipe','tech'].includes(V)?loadTickets():null).then(render).catch(()=>{})}});
 
@@ -3790,8 +3831,8 @@ function tChecks(b){
     if(k==='be')add(b.be.equip.some(p=>String(p.nom||'').trim()),'Au moins un équipement','#beq');
     if(pvBE(b))add(b.sigClientPv,'Signature du client sur le PV Métro','canvas[data-sig="sigClientPv"]');
     if(fact){add(b.mat.travaux,'Travaux effectués','[data-b="mat.travaux"]');add(b.arrivee,"Heure d'arrivée",'[data-b="arrivee"]','o');add(b.depart,'Heure de départ','[data-b="depart"]')}
-    add(b.sigClient,'Signature du client','canvas[data-sig="sigClient"]');
-    add(b.sigTech,'Votre signature','canvas[data-sig="sigTech"]','o');
+    if(k!=='previsite')add(b.sigClient,'Signature du client','canvas[data-sig="sigClient"]');
+    add(b.sigTech,'Votre signature','canvas[data-sig="sigTech"]',k==='previsite'?'r':'o');
   }
   if(!b.tech_id)add(false,'Technicien : à choisir par le bureau','');
   if(fact){const F=b.fluide||{};
