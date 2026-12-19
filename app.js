@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.1520';
+const APPV='20261219.1600';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -89,12 +89,12 @@ function cliParse(txt){
 // nouveau client tapé ou collé : on range les infos dans la fiche, et on réutilise la fiche si elle existe déjà (même n° de carte ou même nom)
 async function newCli(text){
   const o=cliParse(text)||{rs:String(text||'').trim()};o.rs=(o.rs||String(text).trim()).slice(0,120);
-  const ex=CL.find(c=>(o.carte&&c.carte===o.carte)||fold(c.rs).trim()===fold(o.rs).trim());
+  const ex=CL.find(c=>!c.passage&&((o.carte&&c.carte===o.carte)||fold(c.rs).trim()===fold(o.rs).trim()));
   if(ex){const fill={};for(const k of ['contact','carte','adresse','cp','ville','tel','email'])if(o[k]&&!ex[k])fill[k]=o[k];
     if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',ex.id).select().single();if(!u.error)Object.assign(ex,u.data)}return ex}
   const c=await must(sb.from('clients').insert(o).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));return c}
 const cliPrev=t=>{const o=cliParse(t);return o&&(o.ville||o.tel||o.carte)?[o.rs,o.contact,o.adresse,[o.cp,o.ville].filter(Boolean).join(' '),o.tel?'☎ '+o.tel:'',o.carte?'carte '+o.carte:''].filter(Boolean).join(' · '):''};
-function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w.length)return [];const r=[];for(const c of CL){const h=cliHay(c);if(w.every(x=>h.includes(x))){r.push(c);if(r.length>=n)break}}return r}
+function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w.length)return [];const r=[];for(const c of CL){if(c.passage)continue;const h=cliHay(c);if(w.every(x=>h.includes(x))){r.push(c);if(r.length>=n)break}}return r}
 const bon=id=>BN.find(b=>b.id===id);
 const techs=()=>PROF.filter(p=>p.role==='tech').sort((a,b)=>{const i=NAMES.indexOf(a.name),j=NAMES.indexOf(b.name);return (i<0?99:i)-(j<0?99:j)||a.name.localeCompare(b.name)});
 const tname=id=>(PROF.find(p=>p.id===id)||{}).name||'';
@@ -661,6 +661,14 @@ function jobForm(j){
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>${j.id?'Modifier':'Nouvelle'} intervention</h2>
   <form id="jf" class="grid">
    <div class="f" style="grid-column:1/-1"><label class="f" for="jq">Client (tapez le nom, la ville ou le téléphone)</label><input type="hidden" id="jc" value="${esc(j.client_id||'')}"><input type="search" id="jq" autocomplete="off" placeholder="🔎 Rechercher dans les fiches clients" value="${esc(client(j.client_id)?.rs||'')}"><div id="jres" class="cres"></div><p class="note" id="jsel" style="margin:4px 0 0">${client(j.client_id)?'Fiche : '+esc([client(j.client_id).rs,client(j.client_id).ville].filter(Boolean).join(' · ')):''}</p></div>
+   <div class="f" style="grid-column:1/-1;margin-top:-6px"><button type="button" class="lnk" id="jpsb">${client(j.client_id)?.passage?'':'Ou client de passage, sans créer de fiche'}</button></div>
+   <fieldset id="jps" class="jps" style="grid-column:1/-1;display:none"><legend>Client de passage <span class="note">— pas ajouté à la liste des clients</span></legend>
+    <label class="f">Nom<input id="jpn" maxlength="120" placeholder="ex. : M. Martin"></label>
+    <label class="f">Téléphone<input id="jpt" type="tel" maxlength="40"></label>
+    <label class="f" style="grid-column:1/-1">Adresse<input id="jpa" maxlength="200" placeholder="n° et rue"></label>
+    <label class="f">Code postal<input id="jpc" maxlength="10" inputmode="numeric"></label>
+    <label class="f">Ville<input id="jpv" maxlength="80"></label>
+    <button type="button" class="lnk" id="jpsx" style="grid-column:1/-1;justify-self:start">Annuler : choisir une fiche client</button></fieldset>
    <label class="f" id="jnw" style="grid-column:1/-1;display:none">Nouveau client : nom, ou collez toutes les infos du bordereau (adresse, téléphone…)<input id="jnr" maxlength="400"><span class="note" id="jnp"></span></label>
    <label class="cbl jpl" style="grid-column:1/-1"><input type="checkbox" id="jpl" ${j.planif?'checked':''}> 📌 RDV à planifier : pas encore de jour fixé</label>
    <div class="f jnopl" style="grid-column:1/-1"><span class="pjt">Technicien(s) <span class="note">— cochez-en un ou plusieurs</span></span><div class="row" style="gap:4px 14px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jtech="${t.id}" ${sel0.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
@@ -669,11 +677,14 @@ function jobForm(j){
    <label class="f jnopl">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
    <label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
-   <label class="f" style="grid-column:1/-1">Défaut signalé par le client<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
+   <label class="f" style="grid-column:1/-1">Défaut signalé, ou ce qu'il faut installer<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
    <div class="f" style="grid-column:1/-1"><span class="pjt">Pièces jointes pour le technicien (bordereau, bon de commande…)</span><div id="jpj" class="pjed"></div><label class="btnl pjadd">📎 Joindre un fichier (PDF ou photo)<input type="file" id="jpf" accept="application/pdf,image/*" multiple hidden></label></div>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${j.id?`<button type="button" class="btn-r" data-djob="${j.id}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>
   </form>`);
   const jq=$('jq'),jres=$('jres');
+  // client de passage : saisi ici, jamais montré dans la liste des clients
+  const pc0=client(j.client_id)?.passage?client(j.client_id):null;
+  const psOn=on=>{$('jps').style.display=on?'grid':'none';jq.closest('.f').style.display=on?'none':'';$('jpsb').style.display=on?'none':'';if(on){$('jc').value='__pass';jres.innerHTML='';showNew(false);if(!$('jpn').value&&jq.value.trim())$('jpn').value=jq.value.trim();$('jpn').focus()}else if($('jc').value==='__pass'){$('jc').value=''}};
   const plT=()=>{const on=$('jpl').checked;$('jf').querySelectorAll('.jnopl').forEach(x=>x.style.display=on?'none':'')};$('jpl').onchange=plT;plT();
   const keep=[...(j.pj||[])],gone=[],add=[];
   const pjR=()=>{$('jpj').innerHTML=[...keep.map((f,i)=>`<span>📎 ${esc(f.name)} <button type="button" data-pjk="${i}" aria-label="Retirer">✕</button></span>`),...add.map((f,i)=>`<span>📎 ${esc(f.name)} <i>(à enregistrer)</i> <button type="button" data-pja="${i}" aria-label="Retirer">✕</button></span>`)].join('')};pjR();
@@ -682,14 +693,21 @@ function jobForm(j){
   const jnp=()=>{const t=cliPrev($('jnr').value);$('jnp').textContent=t?'✓ Fiche créée avec : '+t:''};$('jnr').oninput=jnp;
   const showNew=on=>{$('jnw').style.display=on?'flex':'none';if(on&&!$('jnr').value)$('jnr').value=jq.value.trim();jnp()};
   jq.oninput=()=>{$('jc').value='';$('jsel').textContent='';const r=cliFind(jq.value);
-    jres.innerHTML=jq.value.trim()?r.map(c=>`<button type="button" data-jpick="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')+'<button type="button" data-jpick="__new"><b>+ Nouveau client</b><span>Créer une fiche pour « '+esc(jq.value.trim())+' »</span></button>':'';showNew(false)};
+    jres.innerHTML=jq.value.trim()?r.map(c=>`<button type="button" data-jpick="${c.id}"><b>${esc(c.rs)}</b><span>${esc([c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '))}${c.tel?' · '+esc(c.tel):''}</span></button>`).join('')+'<button type="button" data-jpick="__new"><b>+ Nouveau client</b><span>Créer une fiche pour « '+esc(jq.value.trim())+' »</span></button><button type="button" data-jpick="__pass"><b>Client de passage</b><span>Juste pour cette intervention, sans fiche client</span></button>':'';showNew(false)};
+  $('jpsb').onclick=()=>psOn(true);$('jpsx').onclick=()=>{psOn(false);jq.value='';jq.focus()};
+  if(pc0){$('jpn').value=pc0.rs||'';$('jpt').value=pc0.tel||'';$('jpa').value=pc0.adresse||'';$('jpc').value=pc0.cp||'';$('jpv').value=pc0.ville||'';psOn(true)}
   jres.onclick=e=>{const bt=e.target.closest('[data-jpick]');if(!bt)return;const id=bt.dataset.jpick;jres.innerHTML='';
+    if(id==='__pass'){psOn(true);return}
     if(id==='__new'){$('jc').value='__new';showNew(true);$('jsel').textContent='Nouveau client';return}
     const c=client(id);$('jc').value=id;jq.value=c.rs;showNew(false);$('jsel').textContent='Fiche : '+[c.rs,c.adresse,c.ville,c.tel].filter(Boolean).join(' · ')};
   $('jf').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{
     let cid=$('jc').value;
     if(cid==='__new'){const rs=$('jnr').value.trim();if(!rs){$('jnr').focus();return}
       const c=await newCli(rs);cid=c.id}
+    if(cid==='__pass'){const o={rs:$('jpn').value.trim(),tel:$('jpt').value.trim(),adresse:$('jpa').value.trim(),cp:$('jpc').value.trim(),ville:$('jpv').value.trim(),passage:true};
+      if(!o.rs){toast('Écrivez le nom du client.');$('jpn').focus();return}
+      if(pc0){const u=await must(sb.from('clients').update(o).eq('id',pc0.id).select().single());Object.assign(pc0,u);cid=pc0.id}
+      else{const c=await must(sb.from('clients').insert(o).select().single());CL.push(c);cid=c.id}}
     if(!cid){jq.focus();toast('Choisissez un client dans la liste (ou « + Nouveau client »)');return}
     const pl=$('jpl').checked,fin=$('jdfin').value;
     if(!pl&&!$('jd').value){toast('Choisissez le jour (ou cochez « RDV à planifier »).');$('jd').focus();return}
@@ -1087,9 +1105,9 @@ function vBons(){
 /* ========= Clients ========= */
 function vClients(){
   if(!isB())return tClients();
-  let list=[...CL];
+  let list=CL.filter(c=>!c.passage);const nCL=list.length;
   if(q)list=cliFind(q,1e9);
-  return `<div class="head"><div><h1>Clients</h1><p>${CL.length} client${CL.length>1?'s':''} recensé${CL.length>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
+  return `<div class="head"><div><h1>Clients</h1><p>${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
   <input type="search" id="q" placeholder="Rechercher un client, une ville, un téléphone…" value="${esc(q)}" style="max-width:420px;margin-bottom:12px">
   <div class="scroll"><table class="tbl stack"><thead><tr><th>Raison sociale</th><th>Ville</th><th>Contact</th><th>Téléphone</th><th class="num">Bons</th></tr></thead><tbody>
   ${list.map(c=>`<tr class="click" data-cli="${c.id}"><td data-l="Client"><b>${esc(c.rs)}</b></td><td data-l="Ville">${esc(c.ville)}</td><td data-l="Contact">${esc(c.contact)}</td><td data-l="Téléphone" style="white-space:nowrap">${esc(c.tel)}</td><td data-l="Bons" class="num">${BN.filter(b=>b.client_id===c.id).length}</td></tr>`).join('')||'<tr><td colspan="5" class="free">Aucun client. Ajoutez le premier avec « + Client ».</td></tr>'}
@@ -3413,16 +3431,16 @@ function tBons(list){
 /* Clients */
 const tBadCli=c=>/\d{5}|\b\d+\s*(rue|avenue|av\.?|place|bd|boulevard|chemin|route|impasse)\b/i.test(c.rs||'');
 function tClients(){
-  let list=q?cliFind(q,1e9):[...CL];
+  let list=q?cliFind(q,1e9):CL.filter(c=>!c.passage);const nCL=CL.filter(c=>!c.passage).length;
   const mine=new Set(BN.filter(b=>b.tech_id===ME.id).map(b=>b.client_id));
-  const nbad=CL.filter(tBadCli).length;
+  const nbad=CL.filter(c=>!c.passage&&tBadCli(c)).length;
   if(TCF==='rec')list=list.filter(c=>mine.has(c.id));if(TCF==='bad')list=list.filter(tBadCli);
   list.sort((a,b)=>fold(a.rs||'').localeCompare(fold(b.rs||'')));
   const L=c=>{const x=fold(c.rs||'').trim()[0]||'#';return /[a-z]/.test(x)?x.toUpperCase():'#'};
   const groups=[];for(const c of list){const k=L(c);if(!groups.length||groups.at(-1)[0]!==k)groups.push([k,[]]);groups.at(-1)[1].push(c)}
   const chips=[['tous','Tous'],['rec','Mes clients'],...(nbad?[['bad','À corriger · '+nbad]]:[])].map(([k,v])=>`<button type="button" class="tchip" data-tcf="${k}" aria-pressed="${TCF===k}">${v}</button>`).join('');
   const row=c=>`<button type="button" class="tcr" data-cli="${c.id}"><span class="tav big ${tAv(c.rs)}">${esc(tInit(c.rs))}</span><span class="tcn"><b>${esc(c.rs||'Sans nom')}</b><span class="mut">${esc(c.ville||'Ville non renseignée')}${tBadCli(c)?' <span class="tpill tp-warn">à corriger</span>':''}</span></span>${ic('chev')}</button>`;
-  return `<div class="head thead"><div><p class="tsub">${CL.length} client${CL.length>1?'s':''}</p><h1>Clients</h1></div><button type="button" class="tib tplus" data-act="newclient" aria-label="Ajouter un client">${ic('plus')}</button></div>
+  return `<div class="head thead"><div><p class="tsub">${nCL} client${nCL>1?'s':''}</p><h1>Clients</h1></div><button type="button" class="tib tplus" data-act="newclient" aria-label="Ajouter un client">${ic('plus')}</button></div>
   <label class="tsearch">${ic('search')}<input type="search" id="q" placeholder="Nom, ville, téléphone…" value="${esc(q)}"></label>
   <div class="tchips" role="group" aria-label="Filtre">${chips}</div>
   <div class="tcl"><div class="tcards">${groups.map(([k,cs])=>`<div class="tcg" id="tcg-${k}"><h3 class="tsec">${k}</h3><div class="tcbox">${cs.map(row).join('')}</div></div>`).join('')||'<p class="free tfree">Aucun client.</p>'}</div>

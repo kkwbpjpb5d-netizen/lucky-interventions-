@@ -819,3 +819,6 @@ create policy "job_notes_update" on public.job_notes for update to authenticated
 drop policy if exists "job_notes_delete" on public.job_notes;
 create policy "job_notes_delete" on public.job_notes for delete to authenticated
   using ((select private.is_bureau()) or author_id = (select auth.uid()));
+
+-- client de passage : saisi dans une intervention, jamais montré dans la liste des clients
+alter table public.clients add column if not exists passage boolean not null default false;
