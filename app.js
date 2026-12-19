@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.2100';
+const APPV='20261219.2200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1975,7 +1975,11 @@ const PFENTS=['Colmar','Mulhouse','Strasbourg','Belfort','Chalon','Dijon','Bourg
 let PFD='lrms',PFE='';
 function pfEnt(b){const j=b.job_id&&JB.find(x=>x.id===b.job_id);const c=client(b.client_id);
   const h=fold([b.liv&&b.liv.metroDe,b.cli&&b.cli.entrepot,j&&j.entrepot,c&&c.entrepot].filter(Boolean).join(' | '));
-  return PFENTS.find(e=>h.includes(fold(e.split('-')[0])))||'';}
+  const e=PFENTS.find(e=>h.includes(fold(e.split('-')[0])));if(e)return e;
+  // sinon d'après le secteur (code postal) ; 68 : Mulhouse ou Colmar selon la ville, sinon à choisir
+  const cp=String((b.cli&&b.cli.cp)||(c&&c.cp)||'').trim(),v=fold((b.cli&&b.cli.ville)||(c&&c.ville)||'');
+  if(cp.startsWith('68'))return /colmar/.test(v)?'Colmar':/mulhouse/.test(v)?'Mulhouse':'';
+  return ({'67':'Strasbourg','90':'Belfort','71':'Chalon','21':'Dijon','01':'Bourg-en-Bresse'})[cp.slice(0,2)]||'';}
 const pfTodo=b=>{const p=PF[b.id];return !p||p._new||p.status!=='exportee'};
 function vPfs(){
   if(!isB())return '<p>Réservé au bureau.</p>';
@@ -2164,48 +2168,65 @@ function facSave(key,status){
   later('fac'+key,async()=>{if(FACPEND[key]!==row)return;delete FACPEND[key];const {error}=await sb.from('factures').upsert(row,{onConflict:'kind,periode,groupe'});if(error)toast(/factures/.test(error.message)?'La table des factures n\'existe pas encore dans Supabase.':errMsg(error))});
 }
 const facTechs=ds=>{const m={};ds.flat().forEach(b=>{const n=tname(b.tech_id)||'Bureau';m[n]=(m[n]||0)+1});return Object.entries(m).map(([n,c])=>`<span class="fchip">${esc(n)} ${c}</span>`).join('')};
+// entrepôt d'une facture LRMS : adresse mail dans Réglages → Entrepôts
+const entMailF=e=>{const k=fold(String(e).split('-')[0]);const x=ENTS().find(n=>fold(n.nom).includes(k));return x?x.email:''};
+// livraisons LRMS du mois dont on ne trouve pas l'entrepôt : à ranger avant de facturer
+function facRanger(periode){const done=new Set(Object.values(FAC).filter(f=>f.periode===periode&&!f._new&&f.kind==='lrms').flatMap(f=>(f.data.sections||[]).flatMap(x=>x.bons||[])));
+  return facDossiers('lrms',periode).filter(bs=>!pfEnt(bs[bs.length-1])&&!bs.some(b=>done.has(b.id)))}
+const facPill=f=>{const [c,l]=facEtat(f);const k=f._new?'b6-gray':({brouillon:'b6-warn',prete:'b6-ok',exportee:'b6-env',paye:'b6-ok',late:'b6-red'})[c]||'b6-gray';return `<span class="b6pill ${k}">${esc(l)}</span>`};
+const facAvs=ds=>{const m={};ds.flat().forEach(b=>{m[b.tech_id||'']=(m[b.tech_id||'']||0)+1});return `<span class="b6r fav">${Object.entries(m).map(([id,n])=>`<span class="b6r" title="${esc(tname(id)||'Bureau')} : ${n}">${b6av(id,'s')}<small>${n}</small></span>`).join('')}</span>`};
 function vFacs(){
   if(!isB())return '<p>Réservé au bureau.</p>';
-  const G0=facGroups(facM);const T=techs();
-  const has=bs=>!facT||bs.some(b=>b.tech_id===facT);
-  const G=G0.filter(g=>(!facK||g.kind===facK)&&(!facT||g.ds.some(has)));
-  const rows=G.map(g=>{const key=facKey(g.kind,facM,g.groupe);const D=facDoc(key,g.ds);const f=FAC[key];const t=facTot(D);
-    return `<tr class="click" data-fac="${esc(key)}"><td data-l="Catégorie"><b>${esc(facLabel(g.kind,g.groupe))}</b></td><td data-l="Facturé à">${esc(D.buyer.rs||'— à compléter —')}</td><td data-l="Dossiers" class="num">${D.sections.length}</td><td data-l="Techniciens">${facTechs(g.ds)}</td><td data-l="État">${(([c,l])=>`<span class="tag pf-${c}">${esc(l)}</span>`)(facEtat(f))}${D.manual?' <small class="note">retouchée</small>':''}</td><td data-l="Total HT" class="num"><b>${eur(t.ht)}</b></td></tr>`}).join('');
-  const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM&&(!facK||b.kind===facK));
-  const KS=[['','Tout'],['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS']];
-  const filt=`<div class="fbar"><div class="seg" role="group" aria-label="Catégorie">${KS.map(([k,l])=>`<button type="button" data-fack="${k}" aria-pressed="${facK===k}">${l}</button>`).join('')}</div>
-   <div class="seg" role="group" aria-label="Regroupement"><button type="button" data-facsep="" aria-pressed="${!facSep()}">Tous les gars ensemble</button><button type="button" data-facsep="tech" aria-pressed="${facSep()}">Une facture par technicien</button></div>
-   <div class="rchips" role="group" aria-label="Technicien"><button type="button" data-fact="" aria-pressed="${!facT}">Tous les gars</button>${T.map(p=>`<button type="button" data-fact="${p.id}" aria-pressed="${facT===p.id}">${esc(p.name)}</button>`).join('')}</div></div>`;
-  // détail des dossiers d'un technicien, rangés par catégorie
-  const perso=()=>{if(!facT)return '';const nm=tname(facT);let all=0;
-    const secs=KS.slice(1).filter(([k])=>!facK||facK===k).map(([k,l])=>{
-      const g=G0.filter(x=>x.kind===k);const rowsK=[];
-      g.forEach(x=>{const key=facKey(k,facM,x.groupe);const D=facDoc(key,x.ds);x.ds.filter(has).forEach(bs=>{const s=D.sections.find(s=>s.bons&&s.bons.join()===bs.map(b=>b.id).join())||facSection(bs);const ht=r2(s.lines.reduce((t,l)=>t+num(l.q)*num(l.pu),0));rowsK.push({bs,ht,key,inv:D.numero})})});
-      const W=k==='metro'?facWait().filter(has):[];
-      const tot=r2(rowsK.reduce((t,r)=>t+r.ht,0));all+=tot;
-      if(!rowsK.length&&!W.length)return '';
-      return `<h3 class="fk">${l} <small class="note">${rowsK.length} dossier${rowsK.length>1?'s':''} · ${eur(tot)} HT</small></h3><div class="scroll"><table class="tbl stack"><thead><tr><th>Dates</th><th>Dossier</th><th>Client</th><th>Facture</th><th class="num">Montant HT</th></tr></thead><tbody>
-       ${rowsK.map(r=>{const l0=r.bs[r.bs.length-1];return `<tr><td data-l="Dates">${r.bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Dossier"><b>${esc(dosNum(r.bs))}</b></td><td data-l="Client">${esc(l0.cli.rs||'')}</td><td data-l="Facture"><button type="button" class="lnk" data-fac="${esc(r.key)}">${esc(r.inv)}</button></td><td data-l="Montant HT" class="num">${eur(r.ht)}</td></tr>`}).join('')}
-       ${W.map(bs=>{const l0=bs[bs.length-1];return `<tr><td data-l="Dates">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l0.cli.rs||'')}</td><td data-l="Facture"><span class="tag pf-brouillon">Pas clôturé</span></td><td data-l="Montant HT" class="num">—</td></tr>`}).join('')}</tbody></table></div>`}).join('');
-    return `<h2 style="margin-top:22px">Dossiers de ${esc(nm)} · ${cap(monF.format(parse(facM+'-01')))} <small class="note">Total ${eur(r2(all))} HT</small></h2>${secs||'<p class="note">Aucun dossier ce mois-ci.</p>'}`};
+  const G0=facGroups(facM).filter(g=>!(g.kind==='lrms'&&facEnt(g.groupe)==='autre'&&!(FAC[facKey(g.kind,facM,g.groupe)]&&!FAC[facKey(g.kind,facM,g.groupe)]._new)));
+  const T=techs();const has=bs=>!facT||bs.some(b=>b.tech_id===facT);
+  const G=G0.filter(g=>!facT||g.ds.some(has));
+  const I=G.map(g=>{const key=facKey(g.kind,facM,g.groupe);const D=facDoc(key,g.ds);return {g,key,D,f:FAC[key],ht:facTot(D).ht}});
+  const todo=I.filter(x=>x.f._new||x.f.status==='brouillon');
+  const R=facRanger(facM).filter(has);
+  const sum=l=>eur(r2(l.reduce((s,x)=>s+x.ht,0)));
+  const mois=cap(monF.format(parse(facM+'-01')));
+  const nav=`<span class="b6row fmon"><button type="button" class="b6btn ic" data-facm="-1" aria-label="Mois précédent">←</button><b>${mois}</b><button type="button" class="b6btn ic" data-facm="1" aria-label="Mois suivant" ${facM>=iso(today()).slice(0,7)?'disabled':''}>→</button></span>`;
+  const seg=`<div class="b6segb" role="group" aria-label="Regroupement"><button type="button" data-facsep="" aria-pressed="${!facSep()}">Tous ensemble</button><button type="button" data-facsep="tech" aria-pressed="${facSep()}">Une par technicien</button></div>`;
+  const chips=`<div class="b6row b6wrap" role="group" aria-label="Technicien"><button type="button" class="b6chip${!facT?' on':''}" data-fact="">Tous les gars</button>${T.map(p=>`<button type="button" class="b6chip${facT===p.id?' on':''}" data-fact="${p.id}">${b6av(p.id,'s')}${esc(p.name)}</button>`).join('')}</div>`;
+  const A=facAlerts();
+  const alerts=[A.late.length&&`<b>${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement</b> · ${eur(A.late.reduce((s,f)=>s+facTot(f.data).ttc,0))} TTC : ${A.late.map(f=>`<button type="button" class="lnk" data-fac="${esc(facKey(f.kind,f.periode,f.groupe))}">${esc(f.data.numero)}</button>`).join(', ')}`,
+    A.old.length&&`<b>${A.old.length} dossier${A.old.length>1?'s':''} SAV Métro pas clôturé${A.old.length>1?'s':''}</b> depuis plus de 15 jours (voir SAV Métro)`].filter(Boolean);
+  const kpi=(v,l,c='')=>`<div class="b6card b6kpi${c?' '+c:''}"><b>${v}</b><span>${l}</span></div>`;
+  const kpis=`<div class="b6kpis">${kpi(todo.length,`facture${todo.length>1?'s':''} à préparer`)}${kpi(I.length-todo.length,`prête${I.length-todo.length>1?'s':''} ou transmise${I.length-todo.length>1?'s':''}`)}${kpi(sum(I),'total HT du mois')}${kpi(R.length,R.length?'livraison'+(R.length>1?'s':'')+' sans entrepôt':'livraison sans entrepôt',R.length?'fwarn':'')}</div>`;
+  const chainL=(todo.length?todo:I).map(x=>x.key);
+  const chain=I.length?`<div class="b6card fch2"><div><b>${todo.length?'Facturer à la chaîne':'Tout est prêt'}</b><span>${todo.length?`Les ${todo.length} facture${todo.length>1?'s':''} à préparer s'ouvrent l'une après l'autre. Mettez les prix (Entrée passe au suivant), puis « Valider et suivante ».`:'Toutes les factures du mois sont validées. Vous pouvez les revoir une par une.'}</span></div><button type="button" class="b6btn lime fgo" data-facchain="${esc(JSON.stringify(chainL))}">${todo.length?`Commencer · ${todo.length}`:'Tout revoir'}</button></div>`:'';
+  // LRMS : une facture par entrepôt (envoyée à l'entrepôt)
+  const L=I.filter(x=>x.g.kind==='lrms');
+  const card=x=>{const e=facEnt(x.g.groupe),t=facTid(x.g.groupe),m=e&&e!=='autre'?entMailF(e):'';
+    return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">${e&&e!=='autre'?'Métro '+esc(e):'Entrepôt non trouvé'}</b>${facPill(x.f)}</span>
+     ${t!==null?`<span class="b6sub">${esc(tname(t)||'Sans technicien')}</span>`:''}<span class="fml${m?'':' no'}">${m?esc(m):'Mail à ajouter dans Réglages'}</span>
+     <span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} livraison${x.D.sections.length>1?'s':''}</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`};
+  const ranger=R.length?`<div class="b6card b6pad frang">${b6h('À ranger avant de facturer',`${R.length} livraison${R.length>1?'s':''} sans entrepôt ni code postal reconnu. Touchez l'entrepôt : elle part sur sa facture.`)}
+    ${R.map(bs=>{const b=bs[bs.length-1],c=client(b.client_id)||{};const cp=String(b.cli.cp||c.cp||'').trim();const sug=cp.startsWith('68')?['Mulhouse','Colmar']:[];
+     return `<div class="frr"><div><b>${esc(b.cli.rs||c.rs||'Sans nom')}</b><span class="b6sub">${bs.map(x=>fd(x.date)).join(' · ')} · ${esc([cp,b.cli.ville||c.ville].filter(Boolean).join(' ')||'adresse inconnue')} · ${esc(tname(b.tech_id)||'—')}</span></div><div class="b6row b6wrap">${[...sug,...PFENTS.filter(e=>!sug.includes(e))].map(e=>`<button type="button" class="b6chip${sug.includes(e)?' sug':''}" data-facent="${bs.map(x=>x.id).join(',')}|${esc(e)}">${esc(e)}</button>`).join('')}</div></div>`}).join('')}</div>`:'';
+  const secL=L.length||R.length?`<section class="fsec2">${b6h('LRMS · une facture par entrepôt',L.length?`${L.length} facture${L.length>1?'s':''} · ${sum(L)} HT`:'')}${ranger}${L.length?`<div class="fcards">${L.map(card).join('')}</div>`:''}</section>`:'';
+  // SAV Métro : une facture
+  const M=I.filter(x=>x.g.kind==='metro');const W=facT?[]:facWait();
+  const secM=M.length||W.length?`<section class="fsec2">${b6h('SAV Métro',M.length?`${sum(M)} HT`:'')}${M.length?`<div class="fcards">${M.map(x=>{const t=facTid(x.g.groupe);return `<button type="button" class="b6card fcard" data-fac="${esc(x.key)}"><span class="b6row b6sb"><b class="fcn">SAV Métro${t!==null?' · '+esc(tname(t)||'Sans technicien'):''}</b>${facPill(x.f)}</span><span class="fml">${esc(x.D.buyer.email||x.D.buyer.rs||'Facture du mois')}</span><span class="b6row b6sb fcb"><span class="b6sub">${x.D.sections.length} dossier${x.D.sections.length>1?'s':''}</span>${facAvs(x.g.ds)}</span><span class="fct">${eur(x.ht)} <small>HT</small></span></button>`}).join('')}</div>`:''}
+    ${W.length?`<details class="b6card fwait"${A.old.length?' open':''}><summary><b>${W.length} dossier${W.length>1?'s':''} en attente de clôture</b><span class="b6sub">Ils partiront sur la facture du mois où ils seront clôturés.</span></summary><div class="b6scroll"><table class="b6tbl"><tbody>${W.map(bs=>{const l=bs[bs.length-1];const ag=ageJ(l.date);return `<tr${ag>15?' class="old"':''}><td><b>${esc(dosNum(bs))}</b></td><td>${esc(l.cli.rs||'')}</td><td>${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td>${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td class="${ag>15?'b6wa':'b6mut'}">${ag} j</td><td class="b6act"><span><button type="button" class="b6btn" data-fclos="${l.id}">Clôturer</button></span></td></tr>`}).join('')}</tbody></table></div></details>`:''}</section>`:'';
+  // SAV Lucky : nos clients, une facture chacun
+  const K=I.filter(x=>x.g.kind==='lucky');
+  const secK=K.length?`<section class="fsec2">${b6h('SAV Lucky · nos clients',`${K.length} facture${K.length>1?'s':''} · ${sum(K)} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Client</th><th class="num">Dossiers</th><th class="ftk">Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${K.map(x=>`<tr data-fac="${esc(x.key)}"><td><b>${esc(x.D.buyer.rs||'— à compléter —')}</b>${facTid(x.g.groupe)!==null?`<span class="b6blk b6mut">${esc(tname(facTid(x.g.groupe))||'Sans technicien')}</span>`:''}</td><td class="num">${x.D.sections.length}</td><td class="ftk">${facAvs(x.g.ds)}</td><td>${facPill(x.f)}</td><td class="num"><b>${eur(x.ht)}</b></td></tr>`).join('')}</tbody></table></div></div></section>`:'';
+  const inM=BN.filter(b=>b.status!=='brouillon'&&(b.date||'').slice(0,7)===facM);
   const cats=[['metro','SAV Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV']];
-  const grid=`<div class="scroll"><table class="tbl stack"><thead><tr><th>Technicien</th>${cats.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">CA estimé HT</th></tr></thead><tbody>${[...T,{id:null,name:'Bureau / non attribué'}].map(p=>{const bs=inM.filter(b=>p.id?b.tech_id===p.id:!T.some(t=>t.id===b.tech_id));if(!bs.length&&!p.id)return '';
-    return `<tr${p.id?` class="click" data-fact="${p.id}"`:''}><td data-l="Technicien"><b>${esc(p.name)}</b></td>${cats.map(([k,l])=>`<td data-l="${l}" class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td data-l="CA estimé HT" class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div>`;
-  return `<div class="head"><div><h1>Factures du mois</h1><p>Préparées toutes seules à partir des rapports envoyés, sur le modèle de vos factures : une ligne par dossier, puis déplacement, main d'œuvre et pièces.</p></div></div>
+  const grid=facT?'':`<details class="b6card fwait"><summary><b>Rapports du mois par technicien</b><span class="b6sub">${inM.length} rapport${inM.length>1?'s':''}</span></summary><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Technicien</th>${cats.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">CA estimé HT</th></tr></thead><tbody>${[...T,{id:null,name:'Bureau / non attribué'}].map(p=>{const bs=inM.filter(b=>p.id?b.tech_id===p.id:!T.some(t=>t.id===b.tech_id));if(!bs.length&&!p.id)return '';
+    return `<tr${p.id?` data-fact="${p.id}"`:''}><td><span class="b6r">${p.id?b6av(p.id,'s'):''}<b>${esc(p.name)}</b></span></td>${cats.map(([k])=>`<td class="num">${bs.filter(b=>b.kind===k).length||'—'}</td>`).join('')}<td class="num">${eur(bs.reduce((s,b)=>s+bonCA(b),0))}</td></tr>`}).join('')}</tbody></table></div></details>`;
+  // détail d'un technicien
+  const perso=()=>{if(!facT)return '';let all=0;
+    const rowsK=[];G0.forEach(x=>{const key=facKey(x.kind,facM,x.groupe);const D=facDoc(key,x.ds);x.ds.filter(has).forEach(bs=>{const s=D.sections.find(s=>s.bons&&s.bons.join()===bs.map(b=>b.id).join())||facSection(bs);const ht=r2(s.lines.reduce((t,l)=>t+num(l.q)*num(l.pu),0));all+=ht;rowsK.push({bs,ht,key,inv:D.numero,k:FK[x.kind].l})})});
+    return `<section class="fsec2">${b6h('Dossiers de '+esc(tname(facT)),`${rowsK.length} · ${eur(r2(all))} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Dates</th><th>Catégorie</th><th>Client</th><th>Facture</th><th class="num">HT</th></tr></thead><tbody>${rowsK.map(r=>`<tr data-fac="${esc(r.key)}"><td>${r.bs.map(b=>fd(b.date)).join(' · ')}</td><td>${esc(r.k)}</td><td>${esc(r.bs[r.bs.length-1].cli.rs||'')}</td><td class="b6mut">${esc(r.inv)}</td><td class="num">${eur(r.ht)}</td></tr>`).join('')||'<tr><td colspan="5" class="b6mut">Aucun dossier ce mois-ci.</td></tr>'}</tbody></table></div></div></section>`};
+  return `<div class="b6 fpage">${b6head('Comptabilité','Factures du mois',nav+seg)}
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
-  ${(()=>{const A=facAlerts();const L=[];
-    if(A.late.length)L.push(`💶 <b>${A.late.length} facture${A.late.length>1?'s':''} en retard de paiement</b> (${eur(A.late.reduce((s,f)=>s+facTot(f.data).ttc,0))} TTC) : ${A.late.map(f=>`<button type="button" class="lnk" data-fac="${esc(facKey(f.kind,f.periode,f.groupe))}">${esc(f.data.numero)}</button>`).join(', ')}`);
-    if(A.old.length)L.push(`⏳ <b>${A.old.length} dossier${A.old.length>1?'s':''} Métro pas clôturé${A.old.length>1?'s':''} depuis plus de 15 jours</b> : pièce attendue ? retour à prévoir ? (liste plus bas)`);
-    return L.length?`<div class="falert">${L.map(x=>`<p>${x}</p>`).join('')}</div>`:''})()}
-  <div class="rnav"><button type="button" data-facm="-1" aria-label="Mois précédent">←</button><b>${cap(monF.format(parse(facM+'-01')))}</b><button type="button" data-facm="1" aria-label="Mois suivant" ${facM>=iso(today()).slice(0,7)?'disabled':''}>→</button></div>
-  ${filt}
-  ${G.length?`<div class="fchain"><div><b>Facturer à la chaîne</b><span class="note">Les ${G.length} facture${G.length>1?'s':''} ci-dessous s'ouvrent l'une après l'autre : mettez les prix (Entrée passe au prix suivant), puis « Valider et suivante ».</span></div><button type="button" class="btn-y big" data-facchain="${esc(JSON.stringify(G.map(g=>facKey(g.kind,facM,g.groupe))))}">▶ Commencer (${G.length})</button></div>`:''}
-  ${G.length?`<div class="scroll"><table class="tbl stack"><thead><tr><th>Catégorie</th><th>Facturé à</th><th class="num">Dossiers</th><th>Techniciens</th><th>État</th><th class="num">Total HT</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="note">Aucune facture pour ce choix ce mois-ci.</p>'}
-  ${perso()}
-  ${(()=>{const W=facT||(facK&&facK!=='metro')?[]:facWait();return W.length?`<h2 style="margin-top:22px">Dossiers Métro en attente de clôture <small class="note">${W.length}</small></h2><p class="note" style="margin-top:0">Pas encore facturés : le technicien n'a pas coché « Dossier clôturé » (pièce commandée, retour prévu…). Ils partiront sur la facture du mois où le dossier sera clôturé.</p>
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>Dossier</th><th>Client</th><th>Passages</th><th>Technicien</th><th>Depuis</th><th></th></tr></thead><tbody>${W.map(bs=>{const l=bs[bs.length-1];const ag=ageJ(l.date);return `<tr${ag>15?' class="old"':''}><td data-l="Dossier"><b>${esc(dosNum(bs))}</b></td><td data-l="Client">${esc(l.cli.rs||'')}</td><td data-l="Passages">${bs.map(b=>`<button type="button" class="lnk" data-bon="${b.id}">${fd(b.date)}</button>`).join(' · ')}</td><td data-l="Technicien">${esc([...new Set(bs.map(b=>tname(b.tech_id)).filter(Boolean))].join(', ')||'—')}</td><td data-l="Depuis">${ag>15?'⚠️ ':''}${ag} jour${ag>1?'s':''}</td><td><button type="button" data-fclos="${l.id}">✓ Clôturer</button></td></tr>`}).join('')}</tbody></table></div>`:''})()}
-  ${facT?'':`<h2 style="margin-top:22px">Rapports du mois par technicien <small class="note">${inM.length} rapport${inM.length>1?'s':''}</small></h2>${grid}`}
-  <p class="note">Un dossier Métro est facturé une seule fois, quand il est clôturé, le mois du dernier passage (toutes ses dates sur la même ligne). Tant qu'une facture est « à vérifier » et que vous ne l'avez pas retouchée, elle se complète toute seule à chaque nouveau rapport.</p>`;
+  ${alerts.length?`<div class="b6card b6pad fal">${alerts.map(x=>`<p>${x}</p>`).join('')}</div>`:''}
+  ${chips}${kpis}${chain}${perso()}${secL}${secM}${secK}
+  ${!I.length&&!R.length?'<div class="b6card b6pad"><p class="b6mut">Aucune facture pour ce choix ce mois-ci.</p></div>':''}
+  ${grid}
+  <p class="b6sub">Les factures se préparent toutes seules à partir des rapports envoyés. Tant qu'une facture n'est pas validée ni retouchée, elle se complète à chaque nouveau rapport. Un dossier SAV Métro est facturé une fois clôturé, le mois du dernier passage.</p></div>`;
 }
 function vFac(){
   if(!isB())return '<p>Réservé au bureau.</p>';
@@ -2929,6 +2950,10 @@ document.addEventListener('click',e=>{
   if(d.chdel){CH.lignes.splice(+d.chdel,1);return render()}
   if(d.pfbuy){const b=bon(cur);const c=client(d.pfbuy);const D=pfDoc(b);D.buyer={client_id:c.id,rs:c.rs||'',adresse:c.adresse||'',cp:c.cp||'',ville:c.ville||'',siret:c.siret||'',tva:'',email:c.email||''};pfSave(b);render();return toast('Facturé à '+c.rs)}
   if(d.fac)return go('fac',d.fac);
+  if(d.facent){const [ids,e]=d.facent.split('|');const L=ids.split(',').map(id=>BN.find(b=>b.id===id)).filter(Boolean);
+    L.forEach(b=>b.cli.entrepot='Métro '+e);(async()=>{for(const b of L){try{await saveBon(b)}catch(er){toast(errMsg(er))}}})();
+    const c=L[0]&&client(L[0].client_id);if(c&&!String(c.entrepot||'').trim()){c.entrepot='Métro '+e;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)))}
+    toast('Rangé : Métro '+e);return render()}
   if(d.fact!==undefined){facT=d.fact;return render()}
   if(d.fack!==undefined){facK=d.fack;return render()}
   if(d.facsep!==undefined){try{localStorage.setItem('lucky-facsep',d.facsep)}catch(e){}return render()}

@@ -1185,6 +1185,27 @@ html:has(.tfoot){scroll-padding-top:180px;scroll-padding-bottom:150px}
 .pfqk[aria-pressed=true] i{background:var(--navy);border-color:var(--navy)}
 .pfqk[aria-pressed=true] i:after{content:"";position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 
+/* factures du mois : nouvelle page */
+.fpage .fmon{gap:6px}.fpage .fmon b{min-width:120px;text-align:center;font-size:14px}
+.fpage .fch2{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 18px;background:var(--navy);border-color:var(--navy);color:#fff}
+.fpage .fch2>div{display:flex;flex-direction:column;gap:3px;flex:1 1 300px}.fpage .fch2 b{font:700 16px 'Inter Tight',Inter,sans-serif}.fpage .fch2 span{font-size:13px;color:#c9d3ea}
+.fpage .b6btn.fgo{height:44px;padding:0 22px;font-size:14px}
+.fpage .fwarn b{color:light-dark(#8a5a00,#f0b956)}
+.fsec2{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.fpage .fcard{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:14px 16px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;min-height:0;height:auto;transition:border-color .15s,transform .15s,box-shadow .15s}
+.fpage .fcard:hover{border-color:var(--navy);transform:translateY(-1px);box-shadow:0 4px 14px rgba(20,30,60,.08)}
+.fcn{font:700 15.5px 'Inter Tight',Inter,sans-serif}.fml{font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fml.no{color:light-dark(#8a5a00,#f0b956)}
+.fcb{border-top:1px solid var(--l2);padding-top:8px;margin-top:2px}.fct{font:700 20px 'Inter Tight',Inter,sans-serif;font-variant-numeric:tabular-nums}.fct small{font-size:12px;color:var(--mute);font-weight:600}
+.fav{gap:6px}.fav small{font-size:11.5px;color:var(--mute);font-weight:600;margin-left:-4px}
+.frang{background:light-dark(#fff8e8,#2a2312);border-color:light-dark(#f2dcae,#4a3b1a)}
+.frr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid light-dark(#f2dcae,#4a3b1a)}.frr>div:first-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fpage .b6chip.sug{border-color:var(--navy);font-weight:700}
+.fwait summary{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:14px 18px;cursor:pointer;list-style:none}.fwait summary::-webkit-details-marker{display:none}
+.fwait summary:before{content:"›";display:inline-block;transition:transform .15s;color:var(--mute)}.fwait[open] summary:before{transform:rotate(90deg)}
+.fwait tr.old td{background:light-dark(#fffaf0,#251f12)}
+.fal{background:light-dark(#fff8e8,#2a2312);border-color:light-dark(#f2dcae,#4a3b1a);font-size:13.5px}.fal p{margin:0}
+@media (max-width:640px){.fcards{grid-template-columns:1fr}.fpage .b6kpis{grid-template-columns:1fr 1fr}.fpage .fgo{width:100%}.fpage .ftk{display:none}}
 /* factures du mois : à la chaîne */
 .fchain{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;margin:12px 0;border:1px solid var(--rule);border-radius:12px;background:var(--paper)}
 .fchain>div{display:flex;flex-direction:column;gap:3px;flex:1 1 280px}.fchain .big{min-height:46px}
@@ -1207,8 +1228,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612192100"></script>
-<script src="supabase.js?v=202612192100"></script>
-<script src="app.js?v=202612192100"></script>
+<script src="config.js?v=202612192200"></script>
+<script src="supabase.js?v=202612192200"></script>
+<script src="app.js?v=202612192200"></script>
 </body>
 </html>
