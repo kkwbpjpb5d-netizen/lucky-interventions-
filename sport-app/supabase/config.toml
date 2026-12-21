@@ -1,0 +1,4 @@
+# Utilisé par la CLI Supabase (`npx supabase functions deploy sync-matches`).
+[functions.sync-matches]
+# Appelée par la tâche planifiée avec un secret, pas par un utilisateur connecté.
+verify_jwt = false
