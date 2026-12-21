@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0400';
+const APPV='20261221.0500';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -86,6 +86,27 @@ function cliParse(txt){
   o.rs=sl[0].trim();if(sl.length>1)o.contact=sl.slice(1).join(' / ').trim();
   return o;
 }
+// adresse ou téléphone tapés dans la mauvaise case (panne, entrepôt, contact…) : on les retrouve quand même pour Waze et Appeler
+const ADR_ST='rue|passage|avenue|av\\.?|bd|boulevard|place|pl\\.|chemin|route|rte|faubourg|fbg|impasse|imp\\.?|all[ée]e|quai|cours|square|zone|za|zi|zac|lieu[- ]dit|lotissement|parc|centre|cc|cit[ée]|domaine|mont[ée]e|sentier|voie|esplanade|promenade|r[ée]sidence|hameau';
+function infoIn(txt){
+  const o={raw:[]};const all=String(txt||'');if(!all.trim())return o;
+  const tl=all.match(/((?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4})(?!\d)/);
+  if(tl){o.tel=tl[1].replace(/^\+33\s?/,'0').replace(/\D/g,'').replace(/(\d{2})(?=\d)/g,'$1 ');o.raw.push(tl[0])}
+  for(const seg of all.split(/[\n;|\t]+/)){if(o.adresse)break;
+    const sg=tl?seg.replace(tl[0],' '):seg;
+    const cv=sg.match(/(?:^|[\s,])(\d{5})\s+((?:(?:saint|sainte|st|ste|le|la|les)[\s-]+)?[A-Za-zÀ-ÿ'’][A-Za-zÀ-ÿ'’-]*(?:\s+(?:cedex|(?:sur|sous|en|lès|lez|les|le|la)\s+[A-Za-zÀ-ÿ'’-]+))?)/i);
+    const sre=new RegExp(`(\\d{1,4}\\s?(?:bis|ter|[a-c])?,?\\s+)?\\b(?:${ADR_ST})\\s+[A-Za-zÀ-ÿ'’0-9]`,'i');
+    if(cv){const before=sg.slice(0,cv.index);const m=before.match(sre);
+      if(m){const a=before.slice(m.index).replace(/[\s,]+$/,'').trim();o.adresse=a;o.cp=cv[1];o.ville=cv[2].trim();o.raw.push(sg.slice(m.index,cv.index+cv[0].length).trim())}
+      else{const n=before.match(/(\d{1,4}\s?(?:bis|ter)?,?\s+[A-Za-zÀ-ÿ][^,]*?)[\s,]*$/);
+        if(n){o.adresse=n[1].trim();o.raw.push(sg.slice(n.index,cv.index+cv[0].length).trim())}else o.raw.push(cv[0].trim());o.cp=cv[1];o.ville=cv[2].trim()}}
+    else{const m=sg.match(new RegExp(`\\d{1,4}\\s?(?:bis|ter)?,?\\s+(?:${ADR_ST})\\s+[^,]{2,60}`,'i'));if(m){o.adresse=m[0].trim();o.raw.push(m[0])}}}
+  return o}
+const JTXT=['defaut','entrepot','note','consigne','info'];
+const jInfo=(j,c)=>infoIn([...JTXT.map(k=>j&&typeof j[k]==='string'?j[k]:''),c&&c.contact,c&&c.rs].filter(Boolean).join('\n'));
+function jcli(j){const c=client(j.client_id);if(!c)return c;const noA=!(c.adresse||c.ville),noT=!c.tel;if(!noA&&!noT)return c;
+  const d=jInfo(j,c);if(!(noA&&(d.adresse||d.ville))&&!(noT&&d.tel))return c;
+  return {...c,...(noA&&(d.adresse||d.ville)?{adresse:d.adresse||'',cp:d.cp||c.cp||'',ville:d.ville||''}:{}),...(noT&&d.tel?{tel:d.tel}:{})}}
 // nouveau client tapé ou collé : on range les infos dans la fiche, et on réutilise la fiche si elle existe déjà (même n° de carte ou même nom)
 async function newCli(text){
   const o=cliParse(text)||{rs:String(text||'').trim()};o.rs=(o.rs||String(text).trim()).slice(0,120);
@@ -496,7 +517,7 @@ function pjOpen(path){const w=window.open('','_blank');
     if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
 function jobCard(j){
   if(!isB())return tJobCard(j);
-  const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
+  const c=jcli(j)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
   return `<div class="job st-${st}" data-jid="${j.id}"><div class="row" style="justify-content:space-between"><span class="tm">${esc(j.time||'--:--')}</span><span class="tag ${st}">${STATUS[st]}</span></div>
   <div class="cl">${esc(c.rs)}</div>
   <div class="note">${esc([[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(', ')||c.ville,j.type].filter(Boolean).join(' · '))}${(()=>{const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;return n?` · déjà venu ${n} fois`:''})()}</div>
@@ -514,7 +535,7 @@ function jobAfter(id){const j=JB.find(x=>x.id===id);if(!j)return;
   const nx=JB.filter(x=>x.date===j.date&&x.tech_id===j.tech_id&&m(x.time)>m(j.time)).sort((a,b)=>m(a.time)-m(b.time))[0];
   let t=nx?Math.round((m(j.time)+m(nx.time))/2/15)*15:m(j.time)+90;if(t<=m(j.time))t=m(j.time)+15;t=Math.min(t,20*60);
   jobForm({client_id:'',tech_id:j.tech_id||'',date:j.date,time:f(t),type:'Hors garantie',defaut:''});
-  const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter un client après '+((client(j.client_id)||{}).rs||'cette intervention');
+  const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter un client après '+((jcli(j)||{}).rs||'cette intervention');
   if($('jq'))$('jq').focus()}
 
 /* ---- bureau : glisser une intervention (vers un autre jour, un autre technicien, ou à la place d'un autre client) ---- */
@@ -525,7 +546,7 @@ function jdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return nul
 function jdMark(t,y){document.querySelectorAll('.dropon,.dropbef,.dropaft').forEach(e=>e.classList.remove('dropon','dropbef','dropaft'));if(!t)return;
   if(t.dataset.jid){const r=t.getBoundingClientRect();JDRAG&&(JDRAG.after=y>r.top+r.height/2);t.classList.add(JDRAG&&JDRAG.after?'dropaft':'dropbef')}else t.classList.add('dropon')}
 document.addEventListener('pointerdown',e=>{const h=e.target.closest('.jdrag');if(!h||!isB())return;const j=JB.find(x=>x.id===h.dataset.jdrag);if(!j)return;
-  e.preventDefault();const c=client(j.client_id)||{};
+  e.preventDefault();const c=jcli(j)||{};
   const g=document.createElement('div');g.className='jghost';g.textContent=`${j.time||''} · ${c.rs||'Client'}`;document.body.appendChild(g);
   JDRAG={id:j.id,g,x0:e.clientX,y0:e.clientY,moved:false,t:null};document.body.classList.add('dragging');
   const mv=ev=>{if(!JDRAG)return;if(Math.hypot(ev.clientX-JDRAG.x0,ev.clientY-JDRAG.y0)>6)JDRAG.moved=true;
@@ -574,7 +595,7 @@ function agdTarget(x,y){const el=document.elementFromPoint(x,y);if(!el)return nu
   return el.closest('.agw [data-agdrop]')}
 function agdMark(t,y){document.querySelectorAll('.dropon,.dropbef,.dropaft').forEach(e=>e.classList.remove('dropon','dropbef','dropaft'));if(!t)return;
   if(t.dataset.ejob){const r=t.getBoundingClientRect();AGD.after=y>r.top+r.height/2;t.classList.add(AGD.after?'dropaft':'dropbef')}else t.classList.add('dropon')}
-function agdStart(D,e){D.on=true;const j=JB.find(x=>x.id===D.id),c=client(j.client_id)||{};
+function agdStart(D,e){D.on=true;const j=JB.find(x=>x.id===D.id),c=jcli(j)||{};
   const g=document.createElement('div');g.className='jghost';g.textContent=`${agHm(j.time)||''} · ${c.rs||'Client'}`;document.body.appendChild(g);D.g=g;
   document.body.classList.add('dragging');D.el.classList.add('aglift');g.style.left=(e.clientX+12)+'px';g.style.top=(e.clientY+12)+'px';if(navigator.vibrate)try{navigator.vibrate(15)}catch(x){}}
 document.addEventListener('pointerdown',e=>{if(e.button||!isB()||V!=='agenda')return;const el=e.target.closest('.agw [data-ejob]');if(!el||!el.closest('[data-agdrop]'))return;
@@ -597,7 +618,7 @@ document.addEventListener('click',e=>{if(Date.now()-AGDX<400&&e.target.closest('
 document.addEventListener('contextmenu',e=>{if(AGD&&AGD.touch)e.preventDefault()});
 async function agdDrop(j,t,after){
   const all=JB.filter(x=>x.client_id===j.client_id&&x.date===j.date&&(x.date_fin||'')===(j.date_fin||'')&&(x.time||'')===(j.time||''));
-  const nm=(client(j.client_id)||{}).rs||'Client';
+  const nm=(jcli(j)||{}).rs||'Client';
   if(all.some(x=>jobStatus(x)!=='prevue')){toast('Cette intervention a déjà son rapport : elle ne se déplace plus.');return}
   const day=t.dataset.ejob?t.closest('[data-agdrop]').dataset.agdrop:t.dataset.agdrop;
   if(day<HMIN()){toast('Jour trop ancien.');return}
@@ -624,7 +645,7 @@ function ordSheet(tid,dt){
   const L=all.filter(j=>jobStatus(j)==='prevue'),done=all.filter(j=>jobStatus(j)!=='prevue');
   if(!L.length){toast('Aucune intervention à réorganiser ce jour-là.');return}
   const ids=L.map(j=>j.id),slots=L.map(j=>j.time||'');
-  const draw=()=>{$('ordl').innerHTML=ids.map((id,i)=>{const j=JB.find(x=>x.id===id),c=client(j.client_id)||{};
+  const draw=()=>{$('ordl').innerHTML=ids.map((id,i)=>{const j=JB.find(x=>x.id===id),c=jcli(j)||{};
     return `<div class="ordr"><select data-ordn="${i}" aria-label="Rang de ${esc(c.rs||'client')}">${ids.map((_,k)=>`<option value="${k}" ${k===i?'selected':''}>${k+1}</option>`).join('')}</select>
      <input type="time" data-ordt="${i}" value="${esc(slots[i])}" aria-label="Heure du rang ${i+1}">
      <span class="ordc"><b>${esc(c.rs||'Client')}</b><small>${esc([[c.adresse,c.ville].filter(Boolean).join(', '),j.type].filter(Boolean).join(' · '))}</small></span>
@@ -632,7 +653,7 @@ function ordSheet(tid,dt){
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Ordre de la tournée</h2>
    <p class="note" style="margin-top:0">${esc(tname(tid))} · ${cap(longF.format(parse(dt)))}. Changez le numéro (ou ▲ ▼) pour déplacer un client : les heures restent à leur place, ce sont les clients qui changent de rang. Vous pouvez aussi corriger une heure.</p>
    <div id="ordl"></div>
-   ${done.length?`<p class="note">Déjà fait${done.length>1?'s':''}, non déplaçable${done.length>1?'s':''} : ${done.map(j=>esc((j.time||'')+' '+((client(j.client_id)||{}).rs||''))).join(', ')}</p>`:''}
+   ${done.length?`<p class="note">Déjà fait${done.length>1?'s':''}, non déplaçable${done.length>1?'s':''} : ${done.map(j=>esc((j.time||'')+' '+((jcli(j)||{}).rs||''))).join(', ')}</p>`:''}
    <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn-k" id="ordsave">Enregistrer l'ordre</button></div>`);
   draw();
   const mv=(a,b)=>{if(b<0||b>=ids.length||a===b)return;const [x]=ids.splice(a,1);ids.splice(b,0,x);draw()};
@@ -710,10 +731,10 @@ function agList(s){
 }
 const agHm=x=>String(x||'').slice(0,5).replace(':','h');
 // petite ligne (vue Mois)
-function agChip(g,s){const {j,techs}=g,c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
+function agChip(g,s){const {j,techs}=g,c=jcli(j)||{},ch=j.date_fin&&j.date_fin!==j.date,first=s===j.date,last=s===j.date_fin;
   return `<button type="button" class="agj${ch?' agc'+(first?' agf':'')+(last?' agl':''):''}" data-ejob="${j.id}" style="--tc:${tcol(techs[0])};--sc:${stCol(g.st)}" title="${esc((c.rs||'')+' · '+tnames(techs)+' · '+stLab(g.st)+(ch?' · chantier du '+fd(j.date)+' au '+fd(j.date_fin):''))}"><span class="agsd" aria-hidden="true"></span>${ch?(first?'🏗️ ':'↳ '):`<i>${agHm(j.time)}</i> `}${esc(c.rs||'Client')} <small>${esc(techs.map(x=>(tname(x)||'—').slice(0,3)).join('+')||'—')}</small></button>`}
 // carte (vues Liste, Semaine, 3 jours, Journée)
-function agCard(g,s,big){const {j,techs}=g,c=client(j.client_id)||{},ch=j.date_fin&&j.date_fin!==j.date;
+function agCard(g,s,big){const {j,techs}=g,c=jcli(j)||{},ch=j.date_fin&&j.date_fin!==j.date;
   return `<button type="button" class="agk" data-ejob="${j.id}" style="--tc:${tcol(techs[0])};--sc:${stCol(g.st)}">
    <span class="agkh"><i>${ch?(s===j.date?'🏗️ Début chantier':'🏗️ Chantier'):(agHm(j.time)||'--h--')}</i><span class="agtag">${stLab(g.st)}</span></span>
    <b>${esc(c.rs||'Client supprimé')}</b><small>${esc([c.ville,j.type].filter(Boolean).join(' · '))}</small>
@@ -767,7 +788,7 @@ function calDay(s){
   const l=JB.filter(j=>onDay(j,s)).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   const h=$('sheet').querySelector('h2');if(h)h.textContent='Ajouter une intervention';
   $('jf').insertAdjacentHTML('beforebegin',`<p class="cdt">${cap(longF.format(parse(s)))}</p>
-   ${l.length?(G=>`<div class="cdl"><b>Déjà prévu ce jour (${G.length})</b>${G.map(({j,techs})=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((client(j.client_id)||{}).rs||'Client supprimé')}${j.date_fin&&j.date_fin!==j.date?` <small class="note">🏗️ jusqu'au ${fd(j.date_fin).slice(0,5)}</small>`:''}</span><span class="note">${esc(tnames(techs))}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`)(grpJobs(l)):'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
+   ${l.length?(G=>`<div class="cdl"><b>Déjà prévu ce jour (${G.length})</b>${G.map(({j,techs})=>`<div><span class="tm">${esc(j.time||'--:--')}</span><span>${esc((jcli(j)||{}).rs||'Client supprimé')}${j.date_fin&&j.date_fin!==j.date?` <small class="note">🏗️ jusqu'au ${fd(j.date_fin).slice(0,5)}</small>`:''}</span><span class="note">${esc(tnames(techs))}</span><button type="button" class="lnk" data-ejob="${j.id}">Modifier</button></div>`).join('')}</div>`)(grpJobs(l)):'<p class="note" style="margin:0 0 10px">Rien de prévu ce jour pour l\'instant.</p>'}
    <p style="margin:0 0 12px"><button type="button" class="lnk" data-calgo="${s}">Voir la journée complète →</button></p>`);
   $('jq').focus();
 }
@@ -881,7 +902,7 @@ async function openJob(id,btn,scan,kind){
   const j=JB.find(x=>x.id===id);if(!j)return;
   const ex=BN.find(b=>b.job_id===id);if(ex){await go('bon',ex.id);if(scan)scanSheet();return}
   await busy(btn,async()=>{
-    const c=client(j.client_id)||{};
+    const c=jcli(j)||{};
     const d=Object.assign(blankBon(),kind?{kind}:{},{type:j.type,cli:pick(c),date:j.date,arrivee:j.date===iso(today())?nowHM():''});d.mat.defauts=j.defaut;if(d.kind==='be'&&!d.cli.entrepot)d.cli.entrepot="Bureau d'études";if(j.entrepot){if(d.liv&&!d.liv.metroDe)d.liv.metroDe=j.entrepot;if(d.cli&&!d.cli.entrepot)d.cli.entrepot=j.entrepot}
     const id=await newBon({job_id:j.id,client_id:j.client_id,tech_id:j.tech_id||(isB()?null:ME.id),data:d});
     await go('bon',id);if(scan)scanSheet();
@@ -2122,7 +2143,7 @@ function jobMsg(j,k){
   return `${qui}\n${quoi}${tt}\nMerci de bien vouloir nous confirmer ce rendez-vous en répondant à ce message.\nSans votre confirmation, le rendez-vous ne pourra pas être maintenu et la prestation ne sera pas réalisée.\nLucky Installations - 03 89 45 72 23`;
 }
 function jobMsgForm(id){
-  const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};let k=jobKind(j);
+  const j=JB.find(x=>x.id===id);if(!j)return;const c=jcli(j)||{};let k=jobKind(j);
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>💬 Message au client</h2>
   <p class="note" style="margin-top:0"><b>${esc(c.rs||'')}</b> · ${esc(c.tel||'pas de téléphone')}</p>
   <div class="seg" role="group" aria-label="Type" id="jmk">${[['metro','Métro'],['lucky','SAV Lucky'],['lrms','LRMS'],['pv','PV'],['be','BE'],['previsite','Prévisite']].map(([v,l])=>`<button type="button" data-jmk="${v}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>
@@ -2135,8 +2156,8 @@ function jobMsgForm(id){
   if(!c.tel)$('jms').classList.add('off');
 }
 const smsHref=(tel,txt)=>{const n=String(tel||'').split('/')[0].replace(/[^\d+]/g,'');return `sms:${n}${/iPhone|iPad|Mac/.test(navigator.userAgent)?'&':'?'}body=${encodeURIComponent(txt)}`};
-const jobLine=j=>{const c=client(j.client_id)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
-const cliMsg=j=>{const c=client(j.client_id)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
+const jobLine=j=>{const c=jcli(j)||{};return `${cap(wdF.format(parse(j.date)))} ${fd(j.date)} ${j.time||''} – ${c.rs||''}${c.ville?' ('+c.ville+')':''} – ${j.type||''}${j.defaut?' – '+j.defaut:''} – technicien : ${tname(j.tech_id)}`};
+const cliMsg=j=>{const c=jcli(j)||{};return `Bonjour, ${CO.name} vous confirme le passage de notre technicien ${tname(j.tech_id)} le ${longF.format(parse(j.date))}${j.time?' vers '+j.time.replace(':','h'):''}${c.adresse?' ('+[c.adresse,c.ville].filter(Boolean).join(', ')+')':''}. Pour toute question : ${CO.tel.split(' - ')[0]}. Merci !`};
 // notification sur le téléphone du technicien (programme envoyé, intervention ajoutée)
 function notifTech(ids,mode){if(!ids.length||OFF)return;sb.functions.invoke('notif',{body:{job_ids:ids,mode}}).then(({data})=>{const L=(data&&data.sent)||[];if(!L.length)return;
   const ok=L.filter(x=>x.ok).map(x=>x.name),ko=L.filter(x=>!x.ok).map(x=>x.name);
@@ -2148,6 +2169,10 @@ async function plSend(btn){
   if(bad.length)return toast('Client introuvable : '+bad.join(', ')+'. Choisissez la fiche dans la liste.');
   await busy(btn,async()=>{
     for(const it of items)if(!it.r.client_id){const c=await newCli(it.r.cq.trim());it.r.client_id=c.id}
+    for(const it of items){const c=client(it.r.client_id);if(!c)continue;const d=infoIn([it.r.defaut,it.r.entrepot].join('\n'));if(!d.raw.length)continue;
+      const fill={};if(!(c.adresse||c.ville)&&(d.adresse||d.ville)){fill.adresse=d.adresse||'';fill.cp=d.cp||c.cp||'';fill.ville=d.ville||''}if(!c.tel&&d.tel)fill.tel=d.tel;
+      if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',c.id).select().single();if(!u.error)Object.assign(c,u.data)}
+      for(const k of Object.keys(fill).length?['defaut','entrepot']:['entrepot']){let v=String(it.r[k]||'');for(const x of d.raw)v=v.replace(x,' ');it.r[k]=v.replace(/\s+/g,' ').replace(/^[\s,;:–-]+|[\s,;:–-]+$/g,'').trim()}}
     CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));
     const rows=TT.flatMap(tid=>items.map(({dt,r})=>({client_id:r.client_id,tech_id:tid,date:dt,time:r.time,type:r.type,defaut:r.defaut.trim(),entrepot:(r.entrepot||client(r.client_id)?.entrepot||'').trim(),...(r.kind?{kind:r.kind}:{}),...(TT.length>1?{equipe:TT}:{})})));
     let res=await sb.from('jobs').insert(rows).select();
@@ -2170,7 +2195,7 @@ function plResult(jobs,notify,ents){
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>✅ Programme de ${esc(tech)} envoyé</h2>
   <p>${jobs.length} intervention${jobs.length>1?'s':''} du ${fd(ds[0])} au ${fd(ds.at(-1))}. ${esc(tech)} ${/\+/.test(tech)?'les voient':'les voit'} maintenant dans « Mon programme », et vous dans le Programme.</p>
   <h3>Entrepôts</h3>${Object.keys(groups).length?Object.entries(groups).map(([e,js])=>{const em=entMail(e);return `<div class="plres"><div><b>${esc(e)}</b> · ${js.length} intervention${js.length>1?'s':''}<br><span class="note">${em?esc(em):'Adresse à ajouter dans Réglages → Entrepôts'}</span></div><div class="row">${em?`<button type="button" class="btn-k" data-plmail="ent" data-ent="${esc(e)}" data-ids="${js.map(j=>j.id).join(',')}">✉️ Envoyer</button><a class="btnl" href="mailto:${esc(em)}?subject=${encodeURIComponent('Programme '+CO.name+' – '+e)}&body=${encodeURIComponent(entTxt(e,js))}">Ouvrir dans Mail</a>`:''}</div><div class="plst" data-st="ent-${esc(e)}"></div></div>`}).join(''):'<p class="note">Aucun entrepôt indiqué sur ces interventions.</p>'}
-  <h3>Clients</h3>${jobs.map(j=>{const c=client(j.client_id)||{};return `<div class="plres"><div><b>${esc(c.rs||'')}</b> · ${esc(fd(j.date))} ${esc(j.time||'')}<br><span class="note">${esc([c.tel,c.email].filter(Boolean).join(' · ')||'Ni téléphone ni email dans la fiche')}</span></div><div class="row">${c.email?`<button type="button" data-plmail="cli" data-ids="${j.id}">✉️ Email</button>`:''}${c.tel?`<a class="btnl" href="${esc(smsHref(c.tel,cliMsg(j)))}">💬 SMS</a>`:''}</div><div class="plst" data-st="cli-${j.id}"></div></div>`}).join('')}`,true);
+  <h3>Clients</h3>${jobs.map(j=>{const c=jcli(j)||{};return `<div class="plres"><div><b>${esc(c.rs||'')}</b> · ${esc(fd(j.date))} ${esc(j.time||'')}<br><span class="note">${esc([c.tel,c.email].filter(Boolean).join(' · ')||'Ni téléphone ni email dans la fiche')}</span></div><div class="row">${c.email?`<button type="button" data-plmail="cli" data-ids="${j.id}">✉️ Email</button>`:''}${c.tel?`<a class="btnl" href="${esc(smsHref(c.tel,cliMsg(j)))}">💬 SMS</a>`:''}</div><div class="plst" data-st="cli-${j.id}"></div></div>`}).join('')}`,true);
   if(notify){const ids=jobs.filter(j=>client(j.client_id)?.email).map(j=>j.id);if(ids.length)plMail('cli',ids)}
   if(ents)Object.entries(groups).forEach(([e,js])=>{if(entMail(e))plMail('ent',js.map(j=>j.id),e)});
 }
@@ -3098,7 +3123,7 @@ const rtAt=m=>{const d=new Date(Date.now()+m*60000);return d.getHours()+'h'+pad(
 const rtTxt=m=>`${m} minutes (vers ${rtAt(m)})`;
 function rtKind(j,c){const k=localStorage.getItem('lucky-rk-'+j.id);if(RK[k])return k;if(isBE(j.entrepot))return 'lucky';const l=lastKind();if(l==='lrms')return 'lrms';if(String(j.entrepot||c.entrepot||'').trim()||l==='metro'||l==='pv')return 'metro';return 'lucky'}
 function routeOpen(id){
-  const j=JB.find(x=>x.id===id);if(!j)return;const c=client(j.client_id)||{};
+  const j=JB.find(x=>x.id===id);if(!j)return;const c=jcli(j)||{};
   RT={j,c,kind:rtKind(j,c),min:0,state:'calc',edited:false};routeDraw();routeCalc(RT);
 }
 function routeDraw(){
@@ -3204,7 +3229,7 @@ function progMap(tid,dt){
   const js=JB.filter(j=>onDay(j,dt)&&j.tech_id===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
   if(!js.length)return toast('Aucune intervention ce jour.');
   mapSheet({title:`${tname(tid)} · ${cap(longF.format(parse(dt)))}`,applyLabel:'Mettre les heures dans cet ordre',
-    stops:js.map(j=>{const c=client(j.client_id)||{};return {label:c.rs||'Client ?',addr:addrOf(c),job:j}}),
+    stops:js.map(j=>{const c=jcli(j)||{};return {label:c.rs||'Client ?',addr:addrOf(c),job:j}}),
     apply:async(list,times)=>{
       for(let n=0;n<list.length;n++){const j=list[n].job;if(times[n]!==(j.time||'').slice(0,5)){const u=await must(sb.from('jobs').update({time:times[n]}).eq('id',j.id).select().single());Object.assign(j,u)}}
       render();toast('Heures des interventions mises dans l\'ordre de la tournée');
@@ -3545,10 +3570,10 @@ const chkHtml=b=>bonChecks(b).map(([ok,l])=>`<span class="chk ${ok?'ok':'ko'}">$
 // --- Cockpit ---
 function ckAlerts(){
   const now=new Date(),nm=now.getHours()*60+now.getMinutes(),td=iso(today()),tm=iso(addD(today(),1));const A=[];
-  JB.filter(j=>j.date===td&&j.tech_id&&!bonOfJ(j)).forEach(j=>{const c=client(j.client_id)||{};
+  JB.filter(j=>j.date===td&&j.tech_id&&!bonOfJ(j)).forEach(j=>{const c=jcli(j)||{};
     if(j.eta){const late=Math.round((now-new Date(j.eta))/60000);if(late>20)A.push(['red','alert',`<b>${esc(tname(j.tech_id))}</b> devait arriver à ${tsF.format(new Date(j.eta))} chez ${esc(c.rs||'?')} : pas encore de rapport commencé (${late} min)`,j]);return}
     const t=hmM(j.time);if(t!=null&&nm-t>30&&!(j.date_fin&&j.date_fin!==j.date))A.push(['red','alert',`<b>${esc(tname(j.tech_id))}</b> était prévu à ${esc(j.time.slice(0,5))} chez ${esc(c.rs||'?')} : pas de « J'arrive » ni de rapport`,j])});
-  JB.filter(j=>(j.date===td||j.date===tm)&&!j.tech_id).forEach(j=>A.push(['orange','clock',`Intervention ${j.date===td?"aujourd'hui":'demain'}${j.time?' à '+esc(j.time.slice(0,5)):''} chez ${esc((client(j.client_id)||{}).rs||'?')} <b>sans technicien</b>`,j,'tech']));
+  JB.filter(j=>(j.date===td||j.date===tm)&&!j.tech_id).forEach(j=>A.push(['orange','clock',`Intervention ${j.date===td?"aujourd'hui":'demain'}${j.time?' à '+esc(j.time.slice(0,5)):''} chez ${esc((jcli(j)||{}).rs||'?')} <b>sans technicien</b>`,j,'tech']));
   BN.filter(b=>b.status==='envoye'&&!b.mailed_at&&b.sent_at&&now-new Date(b.sent_at)>30*60000&&now-new Date(b.sent_at)<7*864e5).forEach(b=>A.push(['blue','send',`Rapport N° ${nb(b.num)} de ${esc(b.cli.rs||'?')} reçu, <b>mail pas encore parti</b>`,null,'mail',b]));
   const F=facAlerts();if(F.late.length)A.push(['orange','euro',`${F.late.length} facture${F.late.length>1?'s':''} en retard de paiement`,null,'facs']);
   return A;
@@ -3558,7 +3583,7 @@ function ckTimeline(){
   const pc=m=>Math.max(0,Math.min(100,(m-H0)/W*100));
   const ticks=[];for(let h=7;h<19;h++)ticks.push(`<span>${h}h</span>`);
   const rows=T.map(p=>{const js=JB.filter(j=>onDay(j,td)&&j.tech_id===p.id).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-    const bl=js.map((j,i)=>{const c=client(j.client_id)||{},b=bonOfJ(j);const multi=j.date_fin&&j.date_fin!==j.date;
+    const bl=js.map((j,i)=>{const c=jcli(j)||{},b=bonOfJ(j);const multi=j.date_fin&&j.date_fin!==j.date;
       let s=multi?8*60:hmM(j.time)??8*60,e=multi?17*60:(js[i+1]&&hmM(js[i+1].time)!=null&&hmM(js[i+1].time)>s?Math.min(hmM(js[i+1].time),s+180):s+90);
       const st=b?(b.status==='brouillon'?'cours':'fini'):j.eta?'route':'prevu';
       let route='';if(st==='route'){const t0=new Date(j.sms_at),t1=new Date(j.eta),m0=t0.getHours()*60+t0.getMinutes(),m1=t1.getHours()*60+t1.getMinutes();const k=Math.max(0,Math.min(1,(now-t0)/Math.max(1,t1-t0)));
@@ -3570,7 +3595,7 @@ function ckTimeline(){
 function ckTodo(){
   const it=[];const ago=d=>{const m=Math.round((Date.now()-new Date(d))/60000);return m<60?m+' min':m<1440?Math.round(m/60)+' h':Math.round(m/1440)+' j'};
   BN.filter(b=>b.status==='envoye').sort((a,b)=>(b.sent_at||'').localeCompare(a.sent_at||'')).forEach(b=>it.push({k:'b'+b.id,id:b.id,sel:1,new:NEWIDS.has(b.id),t:`${kname(b.kind)} N° ${nb(b.num)} · ${esc(b.cli.rs||'Client ?')}`,s:`${esc(tname(b.tech_id))}${b.sent_at?' · reçu il y a '+ago(b.sent_at):''}${b.mailed_at?'':' · mail pas parti'}`,a:`<button type="button" data-bon="${b.id}">Voir</button><button type="button" class="btn-k" data-cktr="${b.id}">Traité</button>`}));
-  NOTES.filter(n=>n.piece&&!n.fait).forEach(n=>{const j=JB.find(x=>x.id===n.job_id)||RDV.find(x=>x.id===n.job_id);const c=j&&client(j.client_id)||{};it.push({k:'n'+n.id,t:`Pièce à commander · ${esc(c.rs||'?')}`,s:`${esc(tname(n.author_id))} : ${esc(n.text)}`,a:`<button type="button" data-nret="${n.id}">Planifier le retour</button><button type="button" data-nfait="${n.id}">Commandée</button>`})});
+  NOTES.filter(n=>n.piece&&!n.fait).forEach(n=>{const j=JB.find(x=>x.id===n.job_id)||RDV.find(x=>x.id===n.job_id);const c=j&&jcli(j)||{};it.push({k:'n'+n.id,t:`Pièce à commander · ${esc(c.rs||'?')}`,s:`${esc(tname(n.author_id))} : ${esc(n.text)}`,a:`<button type="button" data-nret="${n.id}">Planifier le retour</button><button type="button" data-nfait="${n.id}">Commandée</button>`})});
   const lim=iso(addD(today(),-7));TK.filter(t=>!num(t.montant)&&t.date>=lim).forEach(t=>it.push({k:'t'+t.id,t:`Ticket ${esc(t.category||'Carburant')}${t.be?' · '+esc(t.be):''}`,s:`${esc(tname(t.tech_id))} · ${fd(t.date)} · montant à lire sur la photo`,a:`<button type="button" data-tk="${t.id}">Vérifier</button>`}));
   const bl3=iso(addD(today(),-2));BLS.filter(l=>l.date>=bl3).forEach(l=>it.push({k:'l'+l.id,t:`BL scanné · ${esc(l.fournisseur||'fournisseur')}`,s:`${esc(tname(l.tech_id))} · ${fd(l.date)} · ${(l.pages||[]).length} page${(l.pages||[]).length>1?'s':''}`,a:`<button type="button" data-go="bl">Voir</button>`}));
   return it;
@@ -3607,7 +3632,7 @@ async function ckMap(){
   const el=$('ckmap');if(!el)return;const td=iso(today());const js=JB.filter(j=>onDay(j,td));
   if(!js.length){el.innerHTML='<p class="note" style="padding:12px">Aucune intervention aujourd\'hui.</p>';return}
   try{await loadLeaflet()}catch(e){el.innerHTML=`<p class="note" style="padding:12px">${esc(e.message)}</p>`;return}
-  const pts=[];for(const j of js){const c=client(j.client_id);if(!c)continue;const p=await geocode(addrOf(c));if(p)pts.push([j,c,p])}
+  const pts=[];for(const j of js){const c=jcli(j);if(!c)continue;const p=await geocode(addrOf(c));if(p)pts.push([j,c,p])}
   if(!$('ckmap')||$('ckmap')!==el)return;el.innerHTML='';
   if(!pts.length){el.innerHTML='<p class="note" style="padding:12px">Adresses introuvables sur la carte.</p>';return}
   const map=L.map(el,{zoomControl:false,attributionControl:true,scrollWheelZoom:false});L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
@@ -3638,7 +3663,7 @@ function ckSearch(){
     if(v){cliFind(inp.value,6).forEach(c=>R.push([`<b>${esc(c.rs)}</b><small>Client · ${esc([c.ville,c.tel].filter(Boolean).join(' · '))}</small>`,'cli:'+c.id]));
       techs().filter(t=>fold(t.name).includes(v)).forEach(t=>R.push([`<b>${esc(t.name)}</b><small>Technicien</small>`,'tech:'+t.id]));
       const n=v.replace(/\D/g,'');BN.filter(b=>(n&&String(b.num).includes(n.replace(/^0+/,'')))||fold(b.cli.rs).includes(v)).slice(0,6).forEach(b=>R.push([`<b>${kname(b.kind)} N° ${nb(b.num)}</b><small>${esc(b.cli.rs||'')} · ${fd(b.date)} · ${STATUS[b.status]}</small>`,'bon:'+b.id]));
-      JB.filter(j=>j.date>=iso(addD(today(),-3))&&fold((client(j.client_id)||{}).rs).includes(v)).slice(0,5).forEach(j=>R.push([`<b>Intervention · ${esc((client(j.client_id)||{}).rs)}</b><small>${fd(j.date)} ${esc((j.time||'').slice(0,5))} · ${esc(tname(j.tech_id)||'sans technicien')}</small>`,'job:'+j.id]))}
+      JB.filter(j=>j.date>=iso(addD(today(),-3))&&fold((jcli(j)||{}).rs).includes(v)).slice(0,5).forEach(j=>R.push([`<b>Intervention · ${esc((jcli(j)||{}).rs)}</b><small>${fd(j.date)} ${esc((j.time||'').slice(0,5))} · ${esc(tname(j.tech_id)||'sans technicien')}</small>`,'job:'+j.id]))}
     sel=Math.min(sel,Math.max(0,R.length-1));
     $('ckres').innerHTML=R.map(([h,a],i)=>`<button type="button" role="option" aria-selected="${i===sel}" data-ckgo="${esc(a)}">${h}</button>`).join('')||'<p class="note">Rien trouvé.</p>'};
   inp.oninput=()=>{sel=0;draw()};
@@ -3656,7 +3681,7 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&(e.key==='k'|
 // --- Panneau intervention : tout sur une intervention ---
 async function jobPanel(id){
   const j=JB.find(x=>x.id===id)||RDV.find(x=>x.id===id);if(!j)return toast('Intervention introuvable');
-  const c=client(j.client_id)||{},b=bonOfJ(j),P=b&&PF[b.id]&&!PF[b.id]._new?PF[b.id]:null;
+  const c=jcli(j)||{},b=bonOfJ(j),P=b&&PF[b.id]&&!PF[b.id]._new?PF[b.id]:null;
   const ts=d=>d?dtF.format(new Date(d)):'';
   const steps=[['Créée',ts(j.created_at),1],["J'arrive",j.sms_at?ts(j.sms_at):'',!!j.sms_at],['Rapport commencé',b?ts(b.created_at):'',!!b],['Signé','',!!(b&&b.sigClient)],['Reçu au bureau',b&&b.sent_at?ts(b.sent_at):'',!!(b&&b.status!=='brouillon')],['Mail parti',b&&b.mailed_at?ts(b.mailed_at):'',!!(b&&b.mailed_at)],['Préfacturé',P?PFST[P.status]||'':'',!!(P&&P.status!=='brouillon')]];
   const ser=b&&String(b.mat?.serie||'').trim();
@@ -3674,7 +3699,7 @@ async function jobPanel(id){
 }
 function notesHtml(id){const L=notesOf(id);return L.length?L.map(n=>`<div class="jn ${n.author_id===ME.id?'me':''}${n.piece?' piece':''}"><b>${esc(tname(n.author_id)||'?')} · ${dtF.format(new Date(n.created_at))}${n.piece?` · pièce à commander${n.fait?' (commandée)':''}`:''}</b>${esc(n.text)}</div>`).join(''):'<p class="note">Pas encore de message.</p>'}
 const notesForm=id=>`<form class="jnf" data-jnf="${id}"><textarea rows="2" maxlength="2000" placeholder="${isB()?'Écrire au technicien…':'Écrire au bureau…'}" aria-label="Message"></textarea><label class="cbl"><input type="checkbox"> Pièce à commander</label><button type="submit" class="btn-k">Envoyer</button></form>`;
-function notesOpen(id){const j=JB.find(x=>x.id===id);const c=j&&client(j.client_id)||{};
+function notesOpen(id){const j=JB.find(x=>x.id===id);const c=j&&jcli(j)||{};
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Messages · ${esc(c.rs||'')}</h2><p class="note" style="margin-top:0">Le bureau et le technicien voient ces messages sur l'intervention.</p><div id="jnotes">${notesHtml(id)}</div>${notesForm(id)}`)}
 document.addEventListener('submit',async e=>{const f=e.target.closest('[data-jnf]');if(!f)return;e.preventDefault();
   const tx=f.querySelector('textarea').value.trim();if(!tx)return toast('Écrivez le message.');const pc=f.querySelector('input[type=checkbox]').checked;const btn=f.querySelector('button');
@@ -3689,7 +3714,7 @@ function vSemaine(){
   const G=geoC();const pos=c=>c?G[fold(addrOf(c))]:null;
   const miss=new Set();
   const cell=(tid,s)=>{const js=JB.filter(j=>onDay(j,s)&&(j.tech_id||'')===tid).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-    return js.map((j,i)=>{const c=client(j.client_id)||{};const p=js[i-1];let tr='';
+    return js.map((j,i)=>{const c=jcli(j)||{};const p=js[i-1];let tr='';
       if(p){const a=pos(client(p.client_id)),bq=pos(c);if(a&&bq){const m=Math.round(roadKm(hav(a,bq))/50*60);if(m>=5)tr=`<span class="wtr">${ic('nav')} ≈ ${m} min</span>`}else{if(a===undefined)miss.add(client(p.client_id));if(bq===undefined)miss.add(c)}}
       const t0=hmM(j.time),tp=p&&hmM(p.time);const clash=p&&t0!=null&&tp!=null&&t0-tp<60&&!(j.date_fin&&j.date_fin!==j.date);
       const b=bonOfJ(j);const multi=j.date_fin&&j.date_fin!==j.date;
@@ -3727,7 +3752,7 @@ function wkSuggest(){
   if(!RDV.length)return toast('Aucun RDV à planifier.');if(!D.length)return toast('Cette semaine est passée : choisissez la semaine suivante.');
   const T=techs();const load={};T.forEach(t=>D.forEach(s=>load[t.id+'|'+s]=JB.filter(j=>j.tech_id===t.id&&onDay(j,s)).length));
   const out=RDV.map(r=>{const c=client(r.client_id)||{};let best=null;
-    T.forEach(t=>D.forEach(s=>{const n=load[t.id+'|'+s];if(n>=5)return;const near=JB.some(j=>j.tech_id===t.id&&onDay(j,s)&&c.ville&&fold((client(j.client_id)||{}).ville)===fold(c.ville));const sc=(near?-10:0)+n*2+D.indexOf(s)*.5;if(!best||sc<best.sc)best={t,s,sc,near}}));
+    T.forEach(t=>D.forEach(s=>{const n=load[t.id+'|'+s];if(n>=5)return;const near=JB.some(j=>j.tech_id===t.id&&onDay(j,s)&&c.ville&&fold((jcli(j)||{}).ville)===fold(c.ville));const sc=(near?-10:0)+n*2+D.indexOf(s)*.5;if(!best||sc<best.sc)best={t,s,sc,near}}));
     if(best)load[best.t.id+'|'+best.s]++;return {r,c,best}});
   open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Proposition de planning</h2><p class="note" style="margin-top:0">Chaque RDV va chez le technicien le moins chargé, de préférence un jour où il est déjà dans la même ville. Vous validez un par un.</p>
   <div class="wsug">${out.map(({r,c,best})=>`<div class="ckit"><span class="ckt"><b>${esc(c.rs||'?')}${c.ville?' · '+esc(c.ville):''}</b><small>${best?`${esc(best.t.name)} · ${esc(longF.format(parse(best.s)))}${best.near?' · déjà dans cette ville ce jour-là':''}`:'Aucune place cette semaine'}</small></span>${best?`<button type="button" class="btn-k" data-wplace="${r.id}|${best.t.id}|${best.s}">Placer</button>`:''}</div>`).join('')}</div>`);
@@ -3817,7 +3842,7 @@ const TAV=['av-g','av-b','av-o','av-v','av-c'];
 const tAv=s=>{let h=0;for(const ch of String(s||''))h=(h*31+ch.charCodeAt(0))>>>0;return TAV[h%TAV.length]};
 function tJobState(j){const st=jobStatus(j);if(st==='prevue')return j.sms_at?['route','En route',25]:['prevue','Prévue',0];if(st==='brouillon')return ['cours','En cours',55];return [st,st==='traite'?'Traité':'Envoyé',100]}
 function tJobCard(j){
-  const c=client(j.client_id)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);const [sk,sl,pc]=tJobState(j);
+  const c=jcli(j)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);const [sk,sl,pc]=tJobState(j);
   const adr=[c.adresse,c.ville].filter(Boolean).join(' · ');const n=BN.filter(b=>b.client_id===j.client_id&&b.job_id!==j.id).length;
   const mates=(j.equipe||[]).filter(id=>id!==j.tech_id);const nn=notesOf(j.id).length;
   const A=(cls,attrs,icn,lab)=>`<${attrs.startsWith('href')?'a':'button type="button"'} class="tja ${cls}" ${attrs}><span class="tjr">${ic(icn)}</span><span class="tjl">${lab}</span></${attrs.startsWith('href')?'a':'button'}>`;
