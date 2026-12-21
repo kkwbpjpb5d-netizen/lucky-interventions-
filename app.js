@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0900';
+const APPV='20261221.1000';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -835,11 +835,13 @@ function jobForm(j){
    <label class="f" id="jnw" style="grid-column:1/-1;display:none">Nouveau client : nom, ou collez toutes les infos du bordereau (adresse, téléphone…)<input id="jnr" maxlength="400"><span class="note" id="jnp"></span></label>
    <label class="cbl jpl" style="grid-column:1/-1"><input type="checkbox" id="jpl" ${j.planif?'checked':''}> 📌 RDV à planifier : pas encore de jour fixé</label>
    <div class="f jnopl" style="grid-column:1/-1"><span class="pjt">Technicien(s) <span class="note">— cochez-en un ou plusieurs</span></span><div class="row b6jt" style="gap:8px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jtech="${t.id}" ${sel0.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+   <div class="b6jdt jnopl">
    <label class="f jnopl">Jour<input id="jd" type="date" value="${esc(j.planif?'':j.date)}"></label>
    <label class="f jnopl">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
-   <label class="f jnopl">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
-   <label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
-   <div class="f"><span class="pjt" id="jyl">Type</span><select id="jy" hidden aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select><div class="b6jy" role="group" aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<button type="button" class="b6chip${t===j.type?' on':''}" data-jyc="${t}" aria-pressed="${t===j.type}">${t}</button>`).join('')}</div></div>
+   <label class="f jnopl"><span>Jusqu'au <span class="note">(si plusieurs jours)</span></span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
+   </div>
+   <div class="b6jrt"><label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
+   <div class="f"><span class="pjt" id="jyl">Type</span><select id="jy" hidden aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select><div class="b6jy" role="group" aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<button type="button" class="b6chip${t===j.type?' on':''}" data-jyc="${t}" aria-pressed="${t===j.type}">${t}</button>`).join('')}</div></div></div>
    <label class="f" style="grid-column:1/-1">Défaut signalé, ou ce qu'il faut installer<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
    <div class="f" style="grid-column:1/-1"><span class="pjt">Pièces jointes pour le technicien (bordereau, bon de commande…)</span><div id="jpj" class="pjed"></div><label class="btnl pjadd">📎 Joindre un fichier (PDF ou photo)<input type="file" id="jpf" accept="application/pdf,image/*" multiple hidden></label></div>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${j.id?`<button type="button" class="btn-r" data-djob="${j.id}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>

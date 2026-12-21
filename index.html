@@ -1661,6 +1661,13 @@ body.b6tech .who .b6tme.on .b6av{box-shadow:0 0 0 2px #aac800}
 .tbi{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--tk,#666) 14%,transparent);color:var(--tk,#666)}
 .tbi svg.ic{width:17px;height:17px;margin:0}
 .tbi-metro{--tk:light-dark(#003d7c,#7fb0ec)}.tbi-lucky{--tk:light-dark(#c00,#ff8080)}.tbi-lrms{--tk:light-dark(#666,#bbb)}.tbi-pv{--tk:light-dark(#9a8200,#e3c600)}.tbi-be{--tk:light-dark(#21325e,#9fb0dd)}.tbi-previsite{--tk:light-dark(#0f8a7e,#5fd3c6)}
+.b6jdt,.b6jrt{grid-column:1/-1;display:grid;gap:12px;align-items:end}
+.b6jdt{grid-template-columns:repeat(3,minmax(0,1fr))}.b6jrt{grid-template-columns:minmax(180px,1fr) minmax(0,2fr)}
+.b6jdt .f,.b6jrt .f{min-width:0;margin:0}.b6jdt input{width:100%;min-width:0;box-sizing:border-box}
+.b6jrt .b6jy{flex-wrap:nowrap}.b6jrt .b6jy .b6chip{height:44px;padding:0 16px}
+.b6jdt .note{white-space:nowrap}
+@media(max-width:560px){.b6jdt{grid-template-columns:1fr 1fr}.b6jdt>label:last-child{grid-column:1/-1}.b6jrt{grid-template-columns:1fr}.b6jrt .b6jy{flex-wrap:wrap}}
+.b6jrt .pjt{font-weight:inherit;font-size:inherit}
 </style>
 </head>
 <body>
@@ -1678,8 +1685,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612210900"></script>
-<script src="supabase.js?v=202612210900"></script>
-<script src="app.js?v=202612210900"></script>
+<script src="config.js?v=202612211000"></script>
+<script src="supabase.js?v=202612211000"></script>
+<script src="app.js?v=202612211000"></script>
 </body>
 </html>
