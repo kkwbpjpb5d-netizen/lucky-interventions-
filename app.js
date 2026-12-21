@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0800';
+const APPV='20261221.0900';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -329,6 +329,8 @@ function chrome(){
   $('bot').innerHTML=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${ic(NAVI[g]||NAVI[k]||'file')}<span>${l}</span></button>`).join('');
   $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
   sideBuild();
+  document.body.classList.toggle('b6tech',!isB());
+  if(!isB()){$('who').innerHTML=`<button type="button" class="b6tsy" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" class="b6tme${V==='reglages'?' on':''}" data-go="reglages" aria-label="Mon compte" title="Mon compte">${b6av(ME.id,'s')}</button>`;return}
   $('who').innerHTML=`<span class="me">${esc(ME.name)}</span><button type="button" class="gear" data-go="reglages" aria-label="${isB()?'Réglages':'Mon compte'}" title="${isB()?'Réglages':'Mon compte'}">⚙</button><button type="button" data-act="refresh" aria-label="Actualiser" title="Actualiser">↻</button><button type="button" data-act="logout">Sortir</button>`;
 }
 // --- Menu latéral en verre (bureau, sur ordinateur) ---
@@ -435,7 +437,8 @@ function render(){
 }
 let toastT;
 function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4500)}
-function open(html,wide){$('sheet').className='sheet'+(wide?' wide':'');$('sheet').innerHTML=html;$('ov').hidden=false}
+const B6X='<button class="x b6x" type="button" data-act="close" aria-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+function open(html,wide){html=html.replace('<button class="x" type="button" data-act="close">Fermer</button>',B6X).replace('<button type="button" data-act="close">Fermer</button>',B6X);$('sheet').className='sheet b6sh'+(wide?' wide':'');$('sheet').innerHTML=html;$('ov').hidden=false}
 function close(){$('ov').hidden=true;$('sheet').innerHTML=''}
 async function busy(btn,fn){if(btn){btn.disabled=true}try{await fn()}catch(e){toast(errMsg(e))}finally{if(btn&&btn.isConnected)btn.disabled=false}}
 
@@ -788,16 +791,14 @@ function vAgenda(){
     body=`<div class="agcols" style="--n:${R.length}">${R.map(s=>{const l=agList(s);return `<div class="agcol${s===ts?' tod':''}" data-agdrop="${s}"><div class="agch">${agMode==='jour'?`<b>${l.length} intervention${l.length>1?'s':''}</b>`:`<button type="button" data-agday="${s}"><small>${wdF.format(parse(s))}</small> <b>${parse(s).getDate()}</b></button>`}<button type="button" class="agpl" data-calday="${s}" aria-label="Ajouter une intervention le ${fd(s)}" ${s<HMIN()?'disabled':''}>＋</button></div>${l.map(g=>agCard(g,s,agMode!=='semaine')).join('')||'<p class="agfree">Rien de prévu</p>'}</div>`}).join('')}</div>`;
   }
   const side=`<aside class="agside">
-    <button type="button" class="btn-k agnew" data-act="newjob">＋ Créer une intervention</button>
-    <button type="button" class="agrdv" data-agrdv="1">📌 RDV à planifier <b>${RDV.length}</b></button>
-    <div class="agfl"><h3>Statuts à afficher</h3>${AGST.map(([k,l,c])=>`<label class="agcb" style="--c:${c}"><input type="checkbox" data-agst="${k}" ${agHidS.has(k)?'':'checked'}> ${l}</label>`).join('')}</div>
-    <div class="agfl"><h3>Techniciens à afficher</h3>${techs().map(x=>`<label class="agcb" style="--c:${tcol(x.id)}"><input type="checkbox" data-agtx="${x.id}" ${agHidT.has(x.id)?'':'checked'}> ${esc(x.name)}</label>`).join('')}<label class="agcb" style="--c:#6b7280"><input type="checkbox" data-agtx="none" ${agHidT.has('none')?'':'checked'}> Sans technicien</label></div>
+    <button type="button" class="b6btn pri agnew" data-act="newjob">${ic('plus')}Créer une intervention</button>
+    <button type="button" class="b6btn agrdv" data-agrdv="1">${ic('pin')}<span>RDV à planifier</span><span class="b6pill b6-warn">${RDV.length}</span></button>
+    <div class="agfl b6card b6pad"><h3>Statuts</h3>${AGST.map(([k,l,c])=>`<label class="agcb" style="--c:${c}"><input type="checkbox" data-agst="${k}" ${agHidS.has(k)?'':'checked'}><i></i>${l}</label>`).join('')}</div>
+    <div class="agfl b6card b6pad"><h3>Techniciens</h3>${techs().map(x=>`<label class="agcb agct" style="--c:${tcol(x.id)}"><input type="checkbox" data-agtx="${x.id}" ${agHidT.has(x.id)?'':'checked'}>${b6av(x.id,'s')}${esc(x.name)}</label>`).join('')}<label class="agcb agct" style="--c:#6b7280"><input type="checkbox" data-agtx="none" ${agHidT.has('none')?'':'checked'}>Sans technicien</label></div>
   </aside>`;
   const isNow=agMode==='mois'||agMode==='liste'?day.slice(0,7)===ts.slice(0,7):R.includes(ts);
-  return `<div class="agw">${side}<section class="agmain">
-   <div class="agbar"><button type="button" class="agtd" data-agnav="0" ${isNow?'disabled':''}>Aujourd'hui</button><div class="agnv"><button type="button" data-agnav="-1" aria-label="Précédent" ${R[0]<=HMIN()?'disabled':''}>‹</button><h1>${agTitle(R)}</h1><button type="button" data-agnav="1" aria-label="Suivant">›</button></div>
-    <div class="seg agseg" role="group" aria-label="Affichage">${AGM.map(([k,l])=>`<button type="button" data-agv="${k}" aria-pressed="${agMode===k}">${l}</button>`).join('')}</div></div>
-   ${body}</section></div>`;
+  const right=`<div class="b6seg" role="group" aria-label="Affichage">${AGM.map(([k,l])=>`<button type="button" class="b6chip${agMode===k?' on':''}" data-agv="${k}" aria-pressed="${agMode===k}">${l}</button>`).join('')}</div><button type="button" class="b6btn" data-agnav="0" ${isNow?'disabled':''}>Aujourd'hui</button><button type="button" class="b6btn ic" data-agnav="-1" aria-label="Précédent" ${R[0]<=HMIN()?'disabled':''}>${ic('back')}</button><button type="button" class="b6btn ic" data-agnav="1" aria-label="Suivant">${ic('chev')}</button>`;
+  return `<div class="b6 b6ag">${b6head('Programme · Agenda',agTitle(R),right)}<div class="agw">${side}<section class="agmain b6card">${body}</section></div></div>`;
 }
 // RDV à planifier : demandes sans jour fixé
 function rdvSheet(){
@@ -833,17 +834,18 @@ function jobForm(j){
     <button type="button" class="lnk" id="jpsx" style="grid-column:1/-1;justify-self:start">Annuler : choisir une fiche client</button></fieldset>
    <label class="f" id="jnw" style="grid-column:1/-1;display:none">Nouveau client : nom, ou collez toutes les infos du bordereau (adresse, téléphone…)<input id="jnr" maxlength="400"><span class="note" id="jnp"></span></label>
    <label class="cbl jpl" style="grid-column:1/-1"><input type="checkbox" id="jpl" ${j.planif?'checked':''}> 📌 RDV à planifier : pas encore de jour fixé</label>
-   <div class="f jnopl" style="grid-column:1/-1"><span class="pjt">Technicien(s) <span class="note">— cochez-en un ou plusieurs</span></span><div class="row" style="gap:4px 14px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jtech="${t.id}" ${sel0.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
+   <div class="f jnopl" style="grid-column:1/-1"><span class="pjt">Technicien(s) <span class="note">— cochez-en un ou plusieurs</span></span><div class="row b6jt" style="gap:8px">${T.map(t=>`<label class="cbl"><input type="checkbox" data-jtech="${t.id}" ${sel0.includes(t.id)?'checked':''}> ${esc(t.name)}</label>`).join('')}</div></div>
    <label class="f jnopl">Jour<input id="jd" type="date" value="${esc(j.planif?'':j.date)}"></label>
    <label class="f jnopl">Heure<input id="jh" type="time" value="${esc(j.time)}"></label>
    <label class="f jnopl">Jusqu'au <span class="note">(chantier sur plusieurs jours, sinon laisser vide)</span><input id="jdfin" type="date" value="${esc(j.date_fin||'')}"></label>
    <label class="f">Rapport<select id="jk">${JKN.map(([v,l])=>`<option value="${v}" ${v===(j.kind||'')?'selected':''}>${l}</option>`).join('')}</select></label>
-   <label class="f">Type<select id="jy">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select></label>
+   <div class="f"><span class="pjt" id="jyl">Type</span><select id="jy" hidden aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<option ${t===j.type?'selected':''}>${t}</option>`).join('')}</select><div class="b6jy" role="group" aria-labelledby="jyl">${['Devis','Garantie','Hors garantie'].map(t=>`<button type="button" class="b6chip${t===j.type?' on':''}" data-jyc="${t}" aria-pressed="${t===j.type}">${t}</button>`).join('')}</div></div>
    <label class="f" style="grid-column:1/-1">Défaut signalé, ou ce qu'il faut installer<textarea id="jdf" maxlength="400">${esc(j.defaut)}</textarea></label>
    <div class="f" style="grid-column:1/-1"><span class="pjt">Pièces jointes pour le technicien (bordereau, bon de commande…)</span><div id="jpj" class="pjed"></div><label class="btnl pjadd">📎 Joindre un fichier (PDF ou photo)<input type="file" id="jpf" accept="application/pdf,image/*" multiple hidden></label></div>
    <div class="row" style="grid-column:1/-1;justify-content:space-between">${j.id?`<button type="button" class="btn-r" data-djob="${j.id}">Supprimer</button>`:'<span></span>'}<button class="btn-k" type="submit">Enregistrer</button></div>
   </form>`);
   const jq=$('jq'),jres=$('jres');
+  $('jf').querySelector('.b6jy').onclick=e=>{const b=e.target.closest('[data-jyc]');if(!b)return;$('jy').value=b.dataset.jyc;$('jf').querySelectorAll('[data-jyc]').forEach(x=>{const o=x===b;x.classList.toggle('on',o);x.setAttribute('aria-pressed',o)})};
   // client de passage : saisi ici, jamais montré dans la liste des clients
   const pc0=client(j.client_id)?.passage?client(j.client_id):null;
   const psOn=on=>{$('jps').style.display=on?'grid':'none';jq.closest('.f').style.display=on?'none':'';$('jpsb').style.display=on?'none':'';if(on){$('jc').value='__pass';jres.innerHTML='';showNew(false);if(!$('jpn').value&&jq.value.trim())$('jpn').value=jq.value.trim();$('jpn').focus()}else if($('jc').value==='__pass'){$('jc').value=''}};
@@ -1189,6 +1191,29 @@ function cerfaBox(b,lk){
    ${cs.length?`<div class="photos">${cs.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page du CERFA" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}</div>`:''}
    ${(!lk&&(need||cs.length))||(lk&&cerfaMiss(b))?`<div class="row" style="margin-top:8px"><button type="button" class="${cs.length?'':'btn-k'}" data-act="scancerfa">📷 ${cs.length?'Ajouter une page au CERFA':'Scanner le CERFA'}</button></div>`:''}</div></div>`;
 }
+const B6CUT='<!--b6cut-->';
+// bureau : haut du rapport dans la nouvelle DA (le papier en dessous ne change pas)
+function b6BonTop(b,lk,scans){
+  const stc={brouillon:'b6-warn',envoye:'b6-env',traite:'b6-ok',prevue:'b6-gray'}[b.status]||'b6-gray';
+  const recv=b.sent_at?'reçu le '+dtF.format(new Date(b.sent_at)):'';
+  const T=techs(),cc=client(b.client_id),nph=b6photos(b);
+  const act=b.status==='envoye'?`<button type="button" class="b6btn lime" data-act="traite">${ic('ok')}Marquer traité</button>`:b.status==='traite'?`<button type="button" class="b6btn" data-act="reopen">Rouvrir</button>`:`<button type="button" class="b6btn lime" data-act="send">${ic('send')}Envoyer au bureau</button>`;
+  const right=`<span class="sv" id="sv"></span><button type="button" class="b6btn" data-act="preview">${ic('eye')}Aperçu</button>${PFK.includes(b.kind)&&b.status!=='brouillon'?`<button type="button" class="b6btn" data-pf="${b.id}">${ic('euro')}Préfacture</button>`:''}${act}`;
+  const hrs=[b.arrivee,b.depart].filter(Boolean).join(' → ');
+  const kp=(l,v,x='')=>`<div class="b6card b6k${x}"><span>${l}</span><b>${v}</b></div>`;
+  const scanTxt=b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'||b.kind==='previsite'?'rapport':'bon';
+  return `<div class="b6 b6bon">${b6head(`<button type="button" class="b6back" data-go="bons">← Rapports</button> · ${esc(kname(b.kind))}${recv?' · '+recv:''}`,`Rapport N° ${nb(b.num)} <span class="b6pill ${stc}">${STATUS[b.status]}</span>`,right)}
+  ${lk?`<div class="b6card b6pad b6lock">${ic('alert')}Ce bon a été traité : il ne peut plus être modifié. « Rouvrir » pour le corriger.</div>`:''}
+  ${b.status!=='brouillon'?`<div class="b6card b6mail"><span class="b6mi${b.mailed_at?' ok':''}">${ic('mail')}</span><span class="b6mt">${b.mailed_at?`Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}`:'Pas encore envoyé par mail'}</span><button type="button" class="b6btn" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
+  <div class="b6ks">${kp('Technicien',b.tech_id?`${b6av(b.tech_id,'s')}${esc(tname(b.tech_id))}`:'<span class="b6pill b6-warn">À choisir</span>')}${kp('Intervention',`${b.date?fd(b.date):'—'}${hrs?' · '+esc(hrs):''}`)}${kp('Photos · signature',`${nph} photo${nph>1?'s':''} · ${b.sigClient?'signé':'non signé'}`)}${isFact(b)?kp('Total TTC',money(b),' b6kn'):kp('Type',esc(kname(b.kind)))}</div>
+  <section class="b6card b6pad b6bt"><div class="b6r b6sb"><h3 class="b6h">Type de rapport</h3><small class="b6mut">Changer le type garde ce qui est déjà rempli</small></div>
+   <div class="b6chips" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" class="b6chip${b.kind===k?' on':''}" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
+   ${scans.length?'':lk?'':`<div class="b6scan"><span>${ic('camera')}${KLONG[b.kind]} déjà rempli sur papier ? Scannez-le, il remplace ce rapport.</span><button type="button" class="b6btn" data-act="scan">${ic('camera')}Scanner le ${scanTxt} papier</button></div>`}</section>
+  ${lk?'':`<section class="b6card b6pad b6cli2"><div class="b6cc"><h3 class="b6h">Client</h3><div class="csearch"><label class="f" for="cq">Client déjà venu ? Nom, ville ou téléphone</label><input type="search" id="cq" autocomplete="off" placeholder="Rechercher une fiche client…" aria-controls="cres"><div id="cres" class="cres" role="listbox"></div></div>
+   ${cc?`<div class="b6lk"><span class="b6avc">${esc(fold((cc.rs||'?')[0]).toUpperCase())}</span><span class="b6lkt"><b>${esc(cc.rs)}</b><small>${esc([cc.adresse,[cc.cp,cc.ville].filter(Boolean).join(' '),cc.entrepot?'Métro '+String(cc.entrepot).replace(/^m[ée]tro\s*/i,''):''].filter(Boolean).join(' · '))}</small></span><span class="b6pill b6-ok">Fiche liée</span><button type="button" class="b6btn" data-cli="${cc.id}">Ouvrir</button></div>`:'<p class="b6mut" style="margin:0">Pas encore de fiche liée : cherchez-la, ou remplissez le bon, la fiche se crée à l\'envoi.</p>'}</div>
+   <div class="b6cc"><h3 class="b6h">Technicien</h3><div class="b6chips">${T.map(t=>`<button type="button" class="b6chip${t.id===b.tech_id?' on':''}" data-btech="${t.id}" aria-pressed="${t.id===b.tech_id}">${b6av(t.id,'s')}${esc(t.name)}</button>`).join('')}</div><small class="b6mut">Le rapport reste rangé chez le technicien choisi.</small></div></section>`}
+  <div class="b6sepl"><span>Le bon d'intervention</span></div></div>`;
+}
 function vBon(){
   const b=bon(cur);if(!b)return '<p>Bon introuvable.</p>';
   const T=techs();const lk=locked(b);
@@ -1199,10 +1224,10 @@ function vBon(){
   ${lk?'<p class="note" style="color:var(--red)">Ce bon a été traité par le bureau : il ne peut plus être modifié.</p>':''}
   ${b.status!=='brouillon'?`<div class="mailline">${b.mailed_at?`<span>✉ Envoyé par mail le ${dtF.format(new Date(b.mailed_at))}</span>`:'<span>✉ Pas encore envoyé par mail</span>'}<button type="button" data-act="mail">${b.mailed_at?'Renvoyer le mail':'Envoyer par mail'}</button></div>`:''}
   <div class="ttabs ktabs" role="tablist" aria-label="Type de rapport">${KINDS.map(([k,l])=>`<button type="button" role="tab" data-kind="${k}" aria-selected="${b.kind===k}" ${lk?'disabled':''}>${l}</button>`).join('')}</div>
-  ${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Le formulaire ci-dessous est facultatif, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
-  :(lk?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'||b.kind==='previsite'?'rapport':'bon'} papier</button></div>`)}
+  ${B6CUT}${scans.length?`<div class="sheetf"><div class="side">PAPIER</div><div class="sec"><p style="margin:0 0 8px">Bon rempli sur papier : <b>${scans.length} page${scans.length>1?'s':''} scannée${scans.length>1?'s':''}</b>. Le formulaire ci-dessous est facultatif, sauf le client.</p><div class="photos">${scans.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Page scannée" data-zoom="${esc(p.path)}">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer la page">✕</button>`:''}</figure>`).join('')}${lk?'':'<button type="button" class="addph" data-act="scan">+ Ajouter une page</button>'}</div></div></div>`
+  :(lk||isB()?'':`<div class="scanask"><span>${KLONG[b.kind]} déjà rempli sur papier ?</span><button type="button" data-act="scan">Scanner le ${b.kind==='pv'?'PV':b.kind==='lrms'||b.kind==='be'||b.kind==='previsite'?'rapport':'bon'} papier</button></div>`)}
   <fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
-  ${lk?'':paperTools(b)}
+  ${lk||isB()?'':paperTools(b)}
   ${b.kind==='lrms'?paperLrms(b):b.kind==='pv'?paperPv(b):b.kind==='be'?paperBe(b):b.kind==='previsite'?paperPrev(b):paperFact(b)}
   </fieldset>${cerfaBox(b,lk)}<fieldset class="pen" ${lk?'disabled':''} style="border:0;padding:0;margin:0;min-width:0">
   ${rxPhotos(b,photos)}
@@ -1210,7 +1235,7 @@ function vBon(){
   </fieldset>
   ${rxDep(BT,lk)}
   <div class="row" style="justify-content:space-between;margin-top:10px">${isB()?'<button type="button" class="btn-r" data-act="delbon">Supprimer ce bon</button>':'<span></span>'}${lk||isB()?'':'<button type="button" class="btn-y" data-act="send">Envoyer au bureau</button>'}</div>`;
-  return isB()?H:tBon(b,H,lk);
+  return isB()?b6BonTop(b,lk,scans)+H.slice(H.indexOf(B6CUT)+B6CUT.length):tBon(b,H,lk);
 }
 const flLab=F=>F.des.replace(/^Recharge de fluide /,'')+(F.unit==='kg'&&F.q>1?' : '+String(F.q).replace('.',',')+' kg × '+eur(F.pu):'');
 function updTot(){
@@ -1366,18 +1391,34 @@ function vClients(){
 }
 function vClient(){
   const c=client(cur);if(!c)return '<p>Client introuvable.</p>';
-  const bs=BN.filter(b=>b.client_id===c.id);
+  const bs=BN.filter(b=>b.client_id===c.id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const photos=PH.filter(p=>p.client_id===c.id&&p.kind!=='scan'&&p.kind!=='cerfa');
-  const G=(l,k,o={})=>`<label class="f">${l}<input data-cf="${k}" value="${esc(c[k])}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} maxlength="120"></label>`;
-  return `<div class="head"><div><button type="button" data-go="clients" style="margin-bottom:8px">← Clients</button><h1>${esc(c.rs)}</h1><p>${esc([c.adresse,c.cp,c.ville].filter(Boolean).join(', ')||'Adresse à compléter')}</p></div>
-  <div class="row"><span class="sv" id="sv"></span>${isB()?`<button type="button" class="btn-y" data-act="jobforclient">+ Intervention</button>`:''}</div></div>
-  <div class="sheetf"><div class="side">FICHE</div><div class="sec pen"><div class="grid">${G('Raison sociale','rs')}${G('Personne à contacter','contact')}${G('Adresse','adresse')}${G('Ville','ville')}${G('Code postal','cp',{im:'numeric'})}${G('Téléphone','tel',{type:'tel'})}${G('Entrepôt de rattachement','entrepot')}${G("N° carte d'achat",'carte')}${G('Email','email',{type:'email'})}${G('SIRET','siret')}${G('N° client (logiciel)','code')}${G('Notes','note')}</div>${c.tel||c.email?`<div class="row" style="margin-top:10px">${c.tel?c.tel.split('/').map(x=>`<a class="btn-k btnl" href="tel:${esc(x.replace(/\s/g,''))}">📞 ${esc(x.trim())}</a>`).join(''):''}${c.email?`<a class="btnl" href="mailto:${esc(c.email.split(',')[0].trim())}">✉️ Email</a>`:''}${c.adresse||c.ville?`<a class="btnl" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">🚗 Waze</a>`:''}</div>`:''}<p class="note">Modifications enregistrées automatiquement.</p></div></div>
-  <div class="sheetf"><div class="side">PHOTOS</div><div class="sec"><div class="photos">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer">✕</button>`:''}</figure>`).join('')}
-   <label class="addph">📷<br>Photo chez le client<input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label><label class="addph">🖼️<br>Depuis la galerie<input type="file" accept="image/*" multiple data-addph="client"></label></div></div></div>
-  <div class="sheetf"><div class="side">HISTORIQUE</div><div class="sec scroll"><table class="tbl stack"><thead><tr><th>N°</th><th>Date</th><th>Appareil</th><th>Technicien</th><th>État</th><th class="num">TTC</th></tr></thead><tbody>
-  ${bs.map(b=>`<tr class="click" data-bon="${b.id}"><td data-l="N°"><b>${nb(b.num)}</b></td><td data-l="Date">${fd(b.date)}</td><td data-l="Appareil">${esc(b.mat.design)}</td><td data-l="Technicien">${esc(tname(b.tech_id)||'—')}</td><td data-l="État"><span class="tag ${b.status}">${STATUS[b.status]}</span></td><td data-l="TTC" class="num">${money(b)}</td></tr>`).join('')||`<tr><td colspan="6" class="free">${isB()?"Pas encore d'intervention.":'Pas de bon à votre nom pour ce client.'}</td></tr>`}
-  </tbody></table></div></div>
-  ${isB()?'<button type="button" class="btn-r" data-act="delclient">Supprimer ce client</button>':''}`;
+  const G=(l,k,o={})=>`<label class="f">${l}<input data-cf="${k}" value="${esc(c[k])}" ${o.type?`type="${o.type}"`:''} ${o.im?`inputmode="${o.im}"`:''} ${o.ph?`placeholder="${o.ph}"`:''} maxlength="120"></label>`;
+  const adr=[c.adresse,[c.cp,c.ville].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  const tc={};bs.forEach(b=>{if(b.tech_id)tc[b.tech_id]=(tc[b.tech_id]||0)+1});const th=Object.keys(tc).sort((a,b)=>tc[b]-tc[a])[0];
+  const tel=String(c.tel||'').split('/')[0].trim();
+  const acts=`${tel?`<a class="b6btn" href="tel:${esc(tel.replace(/[^\d+]/g,''))}">${ic('phone')}Appeler</a>`:''}${c.adresse||c.ville?`<a class="b6btn" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent([c.adresse,c.cp,c.ville].filter(Boolean).join(" "))}&navigate=yes">${ic('nav')}Waze</a>`:''}${c.email?`<a class="b6btn" href="mailto:${esc(c.email.split(',')[0].trim())}">${ic('mail')}Email</a>`:''}${isB()?`<button type="button" class="b6btn lime" data-act="jobforclient">${ic('plus')}Intervention</button>`:''}`;
+  const stc={brouillon:'b6-warn',envoye:'b6-env',traite:'b6-ok',prevue:'b6-gray'};
+  const kp=(l,v)=>`<div class="b6card b6k"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="b6 b6fc">${b6head(`<button type="button" class="b6back" data-go="clients">← Clients</button>${c.ville?' · '+esc(c.ville):''}`,esc(c.rs||'Client'),`<span class="sv" id="sv"></span>${acts}`)}
+  <p class="b6mut b6fca">${esc(adr||'Adresse à compléter')}</p>
+  <div class="b6ks">${kp('Interventions',bs.length)}${kp('Dernière visite',bs[0]&&bs[0].date?fd(bs[0].date):'—')}${kp('Entrepôt',c.entrepot?esc(c.entrepot):'—')}${kp('Technicien habituel',th?`${b6av(th,'s')}${esc(tname(th))}`:'—')}</div>
+  <div class="b6fcg">
+   <section class="b6card b6pad b6fcf pen"><div class="b6r b6sb"><h3 class="b6h">${ic('user')}Coordonnées</h3><small class="b6mut">✓ Enregistré automatiquement</small></div>
+    <div class="b6f2">${G('Raison sociale','rs')}${G('Personne à contacter','contact',{ph:'Nom'})}</div>
+    <div class="b6f3">${G('Adresse','adresse')}${G('Code postal','cp',{im:'numeric'})}${G('Ville','ville')}</div>
+    <div class="b6f2">${G('Téléphone','tel',{type:'tel'})}${G('Email','email',{type:'email'})}</div>
+    <div class="b6hr2"></div><h3 class="b6h">${ic('box')}Métro & facturation</h3>
+    <div class="b6f3e">${G('Entrepôt de rattachement','entrepot')}${G("N° carte d'achat",'carte')}${G('N° client (logiciel)','code')}</div>
+    <div class="b6f2">${G('SIRET','siret')}${G('Notes','note',{ph:'Code portail, horaires…'})}</div></section>
+   <section class="b6card b6pad b6fcp"><h3 class="b6h">${ic('image')}Photos chez le client</h3><div class="b6phs">${photos.map(p=>`<figure><img src="${esc(purl('photos',p.path))}" alt="Photo" data-zoom="${esc(p.path)}" loading="lazy">${isB()?`<button type="button" data-dph="${p.id}" aria-label="Supprimer">✕</button>`:''}</figure>`).join('')}
+    <label class="b6addph">${ic('camera')}<span>Photo</span><input type="file" accept="image/*" capture="environment" multiple data-addph="client"></label><label class="b6addph">${ic('image')}<span>Galerie</span><input type="file" accept="image/*" multiple data-addph="client"></label></div></section>
+  </div>
+  <section class="b6card b6pad"><div class="b6r b6sb"><h3 class="b6h">${ic('hist')}Historique des interventions</h3><small class="b6mut">${bs.length} rapport${bs.length>1?'s':''}</small></div>
+   <div class="b6tw"><table class="b6tbl"><thead><tr><th>N°</th><th>Date</th><th>Appareil</th><th>Technicien</th><th>État</th><th class="num">TTC</th></tr></thead><tbody>
+   ${bs.map(b=>`<tr class="click" data-bon="${b.id}"><td><b>${nb(b.num)}</b></td><td>${fd(b.date)}</td><td>${esc(b.mat.design||kname(b.kind))}</td><td>${b.tech_id?`<span class="b6r">${b6av(b.tech_id,'s')}${esc(tname(b.tech_id))}</span>`:'—'}</td><td><span class="b6pill ${stc[b.status]||'b6-gray'}">${STATUS[b.status]}</span></td><td class="num">${money(b)}</td></tr>`).join('')||`<tr><td colspan="6" class="b6mut">${isB()?"Pas encore d'intervention.":'Pas de bon à votre nom pour ce client.'}</td></tr>`}
+   </tbody></table></div></section>
+  ${isB()?`<div class="b6r" style="justify-content:flex-end"><button type="button" class="b6btn b6danger" data-act="delclient">${ic('off')}Supprimer ce client</button></div>`:''}</div>`;
 }
 
 
@@ -1864,17 +1905,18 @@ function vTech(){
   const byCat=CATS.map(c=>({c,v:tkSum(tk.filter(t=>(t.category||'Carburant')===c))})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
   const mxc=Math.max(1,...byCat.map(x=>x.v));
   const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
-  return `<div class="head"><div><button type="button" data-go="equipe" style="margin-bottom:8px">← Équipe</button><h1><span class="av big">${esc(p.name[0]||'?')}</span>${esc(p.name)}</h1><p>${cap(monF.format(new Date(y,mo-1,1)))}</p></div>
-  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button></div></div>
-  <div class="kpis"><div class="kpi"><b>${bs.length}</b><span>Rapports envoyés</span></div><div class="kpi"><b>${bs.filter(b=>b.status==='envoye').length}</b><span>À traiter</span></div><div class="kpi"><b>${eur(ca)}</b><span>Total TTC des bons</span></div><div class="kpi"><b>${eur(mon)}</b><span>Dépenses carte${bud?' sur '+eur(bud):''}</span></div>${enc.length?`<div class="kpi"><b>${enc.length}</b><span>Bon${enc.length>1?'s':''} en cours (pas envoyé${enc.length>1?'s':''})</span></div>`:''}</div>
-  <div class="fgrid"><div class="panel"><h3>Dépenses cumulées du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>Ce mois <span class="lg prv"></span>Mois précédent${bud?' <span class="lg bud"></span>Budget':''}</p></div>
-   <div class="panel"><h3>Par type de dépense</h3>${byCat.length?`<div class="bars">${byCat.map(x=>`<div class="br"><span>${esc(x.c)}</span><div class="tr"><i style="width:${(x.v/mxc*100).toFixed(1)}%"></i></div><span class="num">${eur(x.v)}</span></div>`).join('')}</div>`:'<p class="note">Aucune dépense ce mois-ci.</p>'}</div></div>
-  <h2 style="margin-top:22px">Jour par jour</h2>
-  ${dlist.length?`<div class="dsplit"><div class="dlist">${dlist.map(d=>`<button type="button" data-tday="${d}" aria-pressed="${d===tDay}"><b>${cap(dayLongF.format(parse(d)))}</b><span>${map[d].b.length} rapport${map[d].b.length>1?'s':''} · ${eur(tkSum(map[d].t))} de dépenses</span></button>`).join('')}</div>
-   <div class="panel dday"><h3>${cap(dayLongF.format(parse(tDay)))}</h3>
+  const kp=(l,v,x='')=>`<div class="b6card b6k${x}"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="b6 b6tf">${b6head(`<button type="button" class="b6back" data-go="equipe">← Équipe</button> · ${cap(monF.format(new Date(y,mo-1,1)))}`,`<span class="b6tfn">${b6av(p.id)}${esc(p.name)}</span>`,`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">${ic('back')}</button><span class="b6chip on">${cap(new Intl.DateTimeFormat('fr-FR',{month:'long'}).format(new Date(y,mo-1,1)))}</span><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">${ic('chev')}</button>`)}
+  <div class="b6ks">${kp('Rapports envoyés',bs.length)}${kp('À traiter',bs.filter(b=>b.status==='envoye').length,bs.some(b=>b.status==='envoye')?' b6kw':'')}${kp('Total TTC des bons',eur(ca))}${kp('Dépenses carte',`${eur(mon)}${bud?` <small>sur ${eur(bud)}</small>`:''}`)}</div>
+  ${enc.length?`<div class="b6card b6pad b6mut">${enc.length} bon${enc.length>1?'s':''} en cours, pas encore envoyé${enc.length>1?'s':''}.</div>`:''}
+  <div class="b6tfg"><section class="b6card b6pad"><h3 class="b6h">Dépenses cumulées du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>Ce mois <span class="lg prv"></span>Mois précédent${bud?' <span class="lg bud"></span>Budget':''}</p></section>
+   <section class="b6card b6pad"><h3 class="b6h">Par type de dépense</h3>${byCat.length?`<div class="bars">${byCat.map(x=>`<div class="br"><span>${esc(x.c)}</span><div class="tr"><i style="width:${(x.v/mxc*100).toFixed(1)}%"></i></div><span class="num">${eur(x.v)}</span></div>`).join('')}</div>`:'<p class="note">Aucune dépense ce mois-ci.</p>'}</section></div>
+  ${b6h('Jour par jour')}
+  ${dlist.length?`<div class="b6tfd"><div class="b6tfl">${dlist.map(d=>`<button type="button" class="b6card" data-tday="${d}" aria-pressed="${d===tDay}"><b>${cap(dayLongF.format(parse(d)))}</b><span>${map[d].b.length} rapport${map[d].b.length>1?'s':''} · ${eur(tkSum(map[d].t))} de dépenses</span></button>`).join('')}</div>
+   <section class="b6card b6pad b6tfs"><h3 class="b6h">${cap(dayLongF.format(parse(tDay)))}</h3>
     <h4>Rapports (${sel.b.length})</h4><div class="rlist">${sel.b.map(bonRow).join('')||'<p class="note">Aucun rapport ce jour.</p>'}</div>
-    <h4>Dépenses (${sel.t.length}) · ${eur(tkSum(sel.t))}</h4><div class="tks">${sel.t.map(tkCard).join('')||'<p class="note">Aucune dépense ce jour.</p>'}</div></div></div>`
-  :'<p class="note">Aucun rapport ni dépense ce mois-ci.</p>'}`;
+    <h4>Dépenses (${sel.t.length}) · ${eur(tkSum(sel.t))}</h4><div class="tks">${sel.t.map(tkCard).join('')||'<p class="note">Aucune dépense ce jour.</p>'}</div></section></div>`
+  :'<p class="note">Aucun rapport ni dépense ce mois-ci.</p>'}</div>`;
 }
 
 /* ========= Catalogue des produits ========= */
@@ -1954,13 +1996,13 @@ function vCatalogue(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const l=CAT.filter(c=>!catQ||catMatch(c,catQ));
   const noP=CAT.filter(c=>!PRIX[c.code]||PRIX[c.code].prix_ht==null).length;
-  return `<div class="head"><div><button type="button" data-go="reglages" style="margin-bottom:8px">← Réglages</button><h1>Catalogue des produits</h1><p>${CAT.length} article${CAT.length>1?'s':''}${noP?` · <b>${noP} sans prix</b>`:''} · les prix ne sont visibles que par le bureau</p></div>
-  <div class="row"><button type="button" data-act="catimport">Importer une liste</button><button type="button" class="btn-y" data-act="catnew">+ Article</button></div></div>
-  <input type="search" id="catq2" placeholder="Chercher un article ou un code…" value="${esc(catQ)}" style="max-width:360px;margin-bottom:12px">
-  <div class="scroll"><table class="tbl stack"><thead><tr><th>Code</th><th>Désignation</th><th>Unité</th><th class="num">Prix HT</th><th class="num">Achat HT</th><th class="num">Marge</th></tr></thead><tbody>
+  return `<div class="b6 b6cat">${b6head(`<button type="button" class="b6back" data-go="reglages">← Réglages</button> · les prix ne sont visibles que par le bureau`,'Catalogue des produits',`<button type="button" class="b6btn" data-act="catimport">${ic('up')}Importer une liste</button><button type="button" class="b6btn lime" data-act="catnew">${ic('plus')}Article</button>`)}
+  <div class="b6ks b6k3"><div class="b6card b6k"><span>Articles</span><b>${CAT.length}</b></div><div class="b6card b6k${noP?' b6kw':''}"><span>Sans prix</span><b>${noP}</b></div><div class="b6card b6k"><span>Actifs</span><b>${CAT.filter(c=>c.actif!==false).length}</b></div></div>
+  <label class="b6srch">${ic('search')}<input type="search" id="catq2" placeholder="Chercher un article ou un code…" value="${esc(catQ)}" aria-label="Chercher un article"></label>
+  <section class="b6card b6tw"><table class="b6tbl"><thead><tr><th>Code</th><th>Désignation</th><th>Unité</th><th class="num">Prix HT</th><th class="num">Achat HT</th><th class="num">Marge</th></tr></thead><tbody>
   ${l.slice(0,400).map(c=>{const p=PRIX[c.code]||{};const v=p.prix_ht!=null?num(p.prix_ht):null,a=p.prix_achat!=null?num(p.prix_achat):null;
-   return `<tr class="click${c.actif===false?' off':''}" data-cat="${esc(c.code)}"><td data-l="Code"><b>${esc(c.code)}</b></td><td data-l="Désignation">${esc(c.designation)}</td><td data-l="Unité">${esc(c.unite)}</td><td data-l="Prix HT" class="num">${v!=null?eur(v):'<span class="note">—</span>'}</td><td data-l="Achat HT" class="num">${a!=null?eur(a):''}</td><td data-l="Marge" class="num">${v!=null&&a?Math.round((v-a)/a*100)+' %':''}</td></tr>`}).join('')||'<tr><td colspan="6" class="free">Catalogue vide : utilisez « Importer une liste ».</td></tr>'}
-  </tbody></table></div>`;
+   return `<tr class="click${c.actif===false?' off':''}" data-cat="${esc(c.code)}"><td class="b6mut"><b>${esc(c.code)}</b></td><td><b>${esc(c.designation)}</b></td><td>${c.unite?`<span class="b6pill b6-gray">${esc(c.unite)}</span>`:''}</td><td class="num">${v!=null?eur(v):'<span class="b6pill b6-warn">Prix ?</span>'}</td><td class="num b6mut">${a!=null?eur(a):''}</td><td class="num">${v!=null&&a?`<span class="b6pill b6-ok">${Math.round((v-a)/a*100)} %</span>`:''}</td></tr>`}).join('')||'<tr><td colspan="6" class="b6mut">Catalogue vide : utilisez « Importer une liste ».</td></tr>'}
+  </tbody></table></section></div>`;
 }
 function catForm(c){
   const p=c?PRIX[c.code]||{}:{};c=c||{code:'',designation:'',description:'',unite:'U',tva:20,actif:true};
@@ -2017,17 +2059,20 @@ function pushWho(){
 let MEMAIL='';
 function vCompte(){
   if(!MEMAIL)Promise.resolve().then(()=>sb.auth.getSession()).then(({data})=>{MEMAIL=data?.session?.user?.email||'';const e=$('cmail');if(e&&!e.value)e.value=MEMAIL}).catch(()=>{});
-  return `<div class="head"><div><h1>Mon compte</h1><p>${esc(ME.name)}</p></div></div>
+  return `<div class="b6 b6rg b6cpt">${b6head(esc(ME.name),'Mon compte')}`+b6sheets(`
   <div class="sheetf"><div class="side">TÉLÉPHONE</div><div class="sec"><label class="f">Mon numéro de portable<input id="ctel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(ME.tel||'')}" placeholder="06 12 34 56 78"></label>
   <p class="note" style="margin:4px 0 10px">Il est donné aux clients dans les messages envoyés par le bureau, pour qu'ils puissent vous joindre. Les SMS que vous envoyez depuis l'application partent de votre téléphone.</p>
   <button type="button" class="btn-k" data-act="ctelsave">Enregistrer le numéro</button></div></div>
   <div class="sheetf" style="margin-top:14px"><div class="side">MAIL</div><div class="sec"><label class="f">Mon adresse mail (pour me connecter et recevoir les rappels)<input id="cmail" type="email" autocomplete="email" value="${esc(MEMAIL)}" placeholder="prenom@exemple.fr"></label>
   <p class="note" style="margin:4px 0 10px">Après le changement, un mail de confirmation arrive sur la nouvelle adresse : cliquez sur le lien dedans pour valider. Tant que ce n'est pas validé, l'ancienne adresse reste active.</p>
-  <button type="button" class="btn-k" data-act="cmailsave">Changer l'adresse mail</button><p id="cmst" class="note"></p></div></div>`;
+  <button type="button" class="btn-k" data-act="cmailsave">Changer l'adresse mail</button><p id="cmst" class="note"></p></div></div>`)+`<button type="button" class="b6btn b6danger b6out" data-act="logout">Se déconnecter</button></div>`;
 }
+/* sections « à bandeau latéral » → cartes de la nouvelle DA */
+const SFL={MAIL:['mail','Mails'],COPIES:['users','Copies automatiques'],PENNYLANE:['euro','Pennylane'],HEURES:['clock','Rappel des heures'],'ENTREPÔTS':['build','Entrepôts'],CATALOGUE:['box','Catalogue'],FACTURATION:['receipt','Facturation'],TARIFS:['euro','Tarifs'],SAUVEGARDES:['file','Sauvegardes'],'ÉQUIPE':['users','Équipe'],'TÉLÉPHONE':['phone','Mon portable']};
+const b6sheets=h=>h.replace(/<div class="sheetf"( style="[^"]*")?><div class="side">([^<]+)<\/div>/g,(m,st,x)=>{const [k,l]=SFL[x.trim()]||['file',cap(x.trim().toLowerCase())];return `<div class="b6card b6pad b6sf" id="rg-${fold(x).replace(/[^a-z]/g,'')}"><h3 class="b6h"><span class="b6sfi">${ic(k)}</span>${l}</h3>`});
 function vReglages(){
   const R=(l,k,im)=>`<label class="f">${l}<input data-set="${k}" value="${esc(S[k])}" ${im?`inputmode="${im}"`:''}></label>`;
-  return `<div class="head"><div><h1>Réglages</h1><p>Visible uniquement par le bureau.</p></div><span class="sv" id="sv"></span></div>
+  const H=`
   <div class="sheetf"><div class="side">MAIL</div><div class="sec"><div class="grid"><label class="f">Adresse mail de l'entreprise (reçoit chaque bon envoyé et chaque ticket)<input type="email" multiple data-set="email" value="${esc(S.email)}" placeholder="exploitation@…"></label><label class="f">Copie de TOUS les mails envoyés par l'appli (rapports, mails aux clients, programmes, relances, rappels)<input type="email" multiple data-set="copie_globale" value="${esc(S.copie_globale??'exploitation@lucky-installations.fr')}" placeholder="exploitation@lucky-installations.fr"></label></div><p class="note" style="margin-bottom:0">Chaque bon envoyé part par mail avec son PDF, ses photos, ses pages scannées et ses tickets. Chaque nouveau ticket part aussi par mail avec sa photo. Plusieurs adresses : séparez-les par une virgule.</p><div class="row" style="margin-top:10px"><button type="button" data-act="testmail">Envoyer un mail d'essai</button><span id="mailst"></span></div></div></div>
   <div class="sheetf"><div class="side">COPIES</div><div class="sec"><p style="margin:0 0 10px">Adresses mises <b>automatiquement en copie</b> du mail de chaque rapport envoyé, selon son type (ex. vos contacts SAV Métro). Séparez plusieurs adresses par des virgules. Sur chaque rapport, on peut décocher une copie ou en ajouter une.</p>
    <div class="grid">${KINDS.map(([k])=>`<label class="f">Copie des ${k==='metro'?'bons SAV Métro':k==='lucky'?'bons SAV Lucky':k==='lrms'?'rapports LRMS':k==='be'?'rapports Bureau d\'études':k==='previsite'?'rapports de prévisite':'PV de réception Métro'}<input type="text" inputmode="email" data-copy="${k}" value="${esc(COPIES()[k]||'')}" placeholder="adresse1@…, adresse2@…"></label>`).join('')}</div>
@@ -2057,8 +2102,9 @@ function vReglages(){
   <h3 style="margin:22px 0 8px">Comptes de l'équipe</h3><p class="note" style="margin-top:0">Le prénom affiché dans l'application, et le rôle : un technicien ne voit que ses propres interventions, bons et dépenses ; le bureau voit tout.</p>
   <div class="team">${[...PROF].sort((x,y)=>x.name.localeCompare(y.name,'fr')).map(p=>`<div class="tm"><input data-pname="${p.id}" value="${esc(p.name)}" aria-label="Prénom" maxlength="40"><select data-prole="${p.id}" ${p.id===ME.id?'disabled title="Vous ne pouvez pas changer votre propre rôle"':''} aria-label="Rôle"><option value="tech" ${p.role==='tech'?'selected':''}>Technicien</option><option value="bureau" ${p.role==='bureau'?'selected':''}>Bureau</option></select><button type="button" data-pwd="${p.id}" title="Changer le mot de passe de ${esc(p.name)}">🔑 Mot de passe</button></div>`).join('')}</div>
   <p class="note">Mot de passe oublié : appuyez sur « 🔑 Mot de passe » à côté de la personne et choisissez-en un nouveau.</p><p class="note">Pour ajouter quelqu'un : Supabase → Authentication → Users → Add user, avec son adresse mail et un mot de passe, en cochant « Auto Confirm User ». Il apparaît ici à sa création ; corrigez son prénom si besoin.</p></div></div>`;
+  const body=b6sheets(H),secs=[...body.matchAll(/id="(rg-[a-z]+)"><h3 class="b6h"><span class="b6sfi">(<svg[\s\S]*?<\/svg>)<\/span>([^<]+)<\/h3>/g)];
+  return `<div class="b6 b6rg">${b6head('Visible uniquement par le bureau','Réglages','<span class="sv" id="sv"></span>')}<div class="b6rgw"><nav class="b6card b6rgn" aria-label="Rubriques">${secs.map((m,n)=>`<button type="button" data-rgjump="${m[1]}"${n?'':' class="on"'}>${m[2]}${m[3]}</button>`).join('')}</nav><div class="b6rgc">${body}</div></div></div>`;
 }
-
 /* ========= Créer un programme (bureau) ========= */
 const PLT=['08:00','10:00','13:30','15:30'];
 let PL=null;
@@ -3401,6 +3447,8 @@ document.addEventListener('click',e=>{
   if(d.dph)return busy(t,async()=>{const p=PH.find(x=>x.id===d.dph);if(p&&p.local){const i=OQ.findIndex(o=>o.t==='photo'&&o.row.path===p.path);if(i>=0){OQ.splice(i,1);qSave()}PH=PH.filter(x=>x!==p);if(p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);return render()}await must(sb.from('photos').delete().eq('id',d.dph));if(p)await sb.storage.from('photos').remove([p.path]);PH=PH.filter(x=>x.id!==d.dph);if(p&&p.kind==='cerfa'&&!PH.some(x=>x.bon_id===p.bon_id&&x.kind==='cerfa'))CFX.delete(p.bon_id);render()});
   if(d.dl!==undefined){const b=bon(cur);if(locked(b))return;b.lignes.splice(+d.dl,1);touchBon();return render()}
   if(d.now){const b=bon(cur);if(locked(b))return;b[d.now]=nowHM();touchBon();return render()}
+  if(d.rgjump){const e=document.getElementById(d.rgjump);if(e)e.scrollIntoView({behavior:RM()?'auto':'smooth',block:'start'});document.querySelectorAll('[data-rgjump]').forEach(x=>x.classList.toggle('on',x===t));return}
+  if(d.btech){const b=bon(cur);if(!b||locked(b))return;b.tech_id=b.tech_id===d.btech?null:d.btech;touchBon();return render()}
   if(d.kind){const b=bon(cur);if(locked(b)||b.kind===d.kind)return;b.kind=d.kind;if(d.kind==='be'&&!String(b.cli.entrepot||'').trim())b.cli.entrepot="Bureau d'études";localStorage.setItem('lucky-kind',d.kind);touchBon();return render()}
   if(d.dbe!==undefined){const b=bon(cur);if(locked(b))return;b.be.equip.splice(+d.dbe,1);touchBon();return render()}
   if(d.dp!==undefined){const b=bon(cur);if(locked(b))return;b.liv.produits.splice(+d.dp,1);touchBon();return render()}
@@ -3820,17 +3868,16 @@ function vSemaine(){
       return `${tr}<button type="button" class="wj${clash?' clash':''}${b?' hasb':''}" draggable="${!b&&!multi}" data-wjob="${j.id}" data-jpan="${j.id}" style="--tc:${tcol(j.tech_id)}"><b>${esc((j.time||'--:--').slice(0,5))} ${esc(c.rs||'?')}</b><small>${esc([c.ville,multi?'chantier jusqu\'au '+fd(j.date_fin).slice(0,5):j.type].filter(Boolean).join(' · '))}</small>${clash?'<em>Chevauchement</em>':''}</button>`}).join('')};
   const head=D.map(s=>`<div class="wh${s===iso(today())?' tod':''}">${cap(wdF.format(parse(s)))} ${parse(s).getDate()}</div>`).join('');
   const body=rows.map(([tid,n])=>{const nj=JB.filter(j=>(j.tech_id||'')===tid&&D.some(s=>onDay(j,s))).length;if(!tid&&!nj)return '';const pct=Math.min(100,Math.round(nj/20*100));
-    return `<div class="wn">${tid?`<b><i style="background:${tcol(tid)}"></i>${esc(n)}</b><span class="wload"><i class="${pct>=90?'full':pct<50?'low':''}" style="width:${pct}%"></i></span><small>${nj} intervention${nj>1?'s':''}</small>`:`<b>${esc(n)}</b>`}</div>${D.map(s=>`<div class="wc" data-wdrop="${tid}|${s}">${cell(tid,s)}</div>`).join('')}`}).join('');
+    return `<div class="wn">${tid?`<b>${b6av(tid)}<span>${esc(n)}</span></b><span class="wload"><i class="${pct>=90?'full':pct<50?'low':''}" style="width:${pct}%"></i></span><small>${nj} intervention${nj>1?'s':''}</small>`:`<b>${esc(n)}</b>`}</div>${D.map(s=>`<div class="wc" data-wdrop="${tid}|${s}">${cell(tid,s)}</div>`).join('')}`}).join('');
   // adresses manquantes : cherchées une seule fois par session, et on ne redessine que si on a trouvé quelque chose (sinon boucle sans fin)
   const todo=[...miss].filter(c=>c&&addrOf(c)&&!WGEO.has(fold(addrOf(c)))).slice(0,12);
   if(todo.length){todo.forEach(c=>WGEO.add(fold(addrOf(c))));setTimeout(async()=>{let got=false;for(const c of todo){if(await geocode(addrOf(c)).catch(()=>null))got=true}if(got&&V==='semaine'&&$('ov').hidden)render()},50)}
-  return `<div class="head"><div><h1>Planning de la semaine</h1><p>Semaine du ${fd(D[0])} · glissez une intervention ou un RDV dans une case pour la placer</p></div>
-   <div class="row"><button type="button" data-wk="-7" aria-label="Semaine précédente">←</button><button type="button" data-wk="0">Cette semaine</button><button type="button" data-wk="7" aria-label="Semaine suivante">→</button><button type="button" class="btn-k" data-wsug="1">${ic('zap')} Proposer un planning</button></div></div>
-  <div class="wsplit"><aside class="wrdv"><h3>À planifier <small>${RDV.length}</small></h3><p class="note" style="margin-top:0">Les demandes sans jour fixé. Glissez-les sur un technicien et un jour.</p>
-   ${RDV.map(r=>{const c=client(r.client_id)||{};return `<button type="button" class="wr" draggable="true" data-wrdv="${r.id}" data-rdvp="${r.id}"><b>${esc(c.rs||'?')}</b><small>${esc([c.ville,r.defaut].filter(Boolean).join(' · '))}</small></button>`}).join('')||'<p class="note">Aucun RDV en attente.</p>'}
-   <button type="button" data-rdvn="1" style="width:100%;margin-top:6px">+ Nouveau RDV</button></aside>
-   <div class="scroll"><div class="wgrid" style="grid-template-columns:140px repeat(6,minmax(130px,1fr))"><div></div>${head}${body}</div></div></div>
-   <p class="note">En rouge : deux interventions à moins d'une heure d'écart pour le même technicien. Le temps de route est estimé à vol d'oiseau. Une intervention avec un rapport commencé ne se déplace pas.</p>`;
+  return `<div class="b6 b6wk">${b6head(`Programme · semaine du ${fd(D[0])} · glissez une intervention dans une case pour la placer`,`Semaine du ${parse(D[0]).getDate()} ${new Intl.DateTimeFormat('fr-FR',{month:'long'}).format(parse(D[0]))}`,`<button type="button" class="b6btn ic" data-wk="-7" aria-label="Semaine précédente">${ic('back')}</button><button type="button" class="b6chip${!WKDAY||wkStart0(parse(WKDAY)).getTime()===wkStart0(today()).getTime()?' on':''}" data-wk="0">Cette semaine</button><button type="button" class="b6btn ic" data-wk="7" aria-label="Semaine suivante">${ic('chev')}</button><button type="button" class="b6btn pri" data-wsug="1">${ic('zap')}Proposer un planning</button>`)}
+  <div class="wsplit"><aside class="wrdv b6card b6pad"><h3 class="b6h">À planifier <span class="b6pill b6-warn">${RDV.length}</span></h3><p class="b6mut" style="margin:0">Demandes sans jour fixé : glissez-les sur un technicien et un jour.</p>
+   ${RDV.map(r=>{const c=client(r.client_id)||{};return `<button type="button" class="wr" draggable="true" data-wrdv="${r.id}" data-rdvp="${r.id}"><b>${esc(c.rs||'?')}</b><small>${esc([c.ville,r.defaut].filter(Boolean).join(' · '))}</small></button>`}).join('')||'<p class="b6mut" style="margin:0">Aucun RDV en attente.</p>'}
+   <button type="button" class="b6btn" data-rdvn="1" style="width:100%">${ic('plus')}Nouveau RDV</button></aside>
+   <div class="scroll b6card b6wkg"><div class="wgrid" style="grid-template-columns:150px repeat(6,minmax(130px,1fr))"><div class="wh wht">Technicien</div>${head}${body}</div></div></div>
+   <p class="b6mut" style="margin:0">En rouge : deux interventions à moins d'une heure d'écart pour le même technicien. Le temps de route est estimé à vol d'oiseau. Une intervention avec un rapport commencé ne se déplace pas.</p></div>`;
 }
 let WDRAG=null;
 const WGEO=new Set();
@@ -3977,7 +4024,7 @@ function tBons(list){
   const l=list.filter(F[TBF]||F.tous);const nc=list.filter(F.cours).length;
   const card=b=>{const cur=b.status==='brouillon';const sk=cur?'cours':b.status;
     return `<article class="tbc${cur?' cur':''}" data-bon="${b.id}" role="button" tabindex="0"><div class="tbh"><span><b class="num">N° ${nb(b.num)}</b><span class="mut num"> · ${fd(b.date).slice(0,5)}</span></span><span class="tpill tp-${sk}">${cur?'<i></i>':ic('ok')}${cur?'En cours':b.status==='traite'?'Traité':'Envoyé'}</span></div>
-     <div class="tbm"><b>${esc(b.cli.rs||'Client')}</b><span class="kd k-${b.kind}">${kname(b.kind)}</span></div>
+     <div class="tbm"><span class="tbi tbi-${b.kind}" aria-hidden="true">${ic('file')}</span><b>${esc(b.cli.rs||'Client')}</b><span class="kd k-${b.kind}">${kname(b.kind)}</span></div>
      ${cerfaMiss(b)?'<span class="tpill tp-warn">CERFA à scanner</span>':''}
      ${cur?`<button type="button" class="btn-k tbgo" data-bon="${b.id}">${ic('pen')} Continuer</button>`:''}</article>`};
   const cur=l.filter(b=>b.status==='brouillon'),rest=l.filter(b=>b.status!=='brouillon');
@@ -4000,7 +4047,8 @@ function tClients(){
   const L=c=>{const x=fold(c.rs||'').trim()[0]||'#';return /[a-z]/.test(x)?x.toUpperCase():'#'};
   const groups=[];for(const c of list){const k=L(c);if(!groups.length||groups.at(-1)[0]!==k)groups.push([k,[]]);groups.at(-1)[1].push(c)}
   const chips=[['tous','Tous'],['rec','Mes clients'],...(nbad?[['bad','À corriger · '+nbad]]:[])].map(([k,v])=>`<button type="button" class="tchip" data-tcf="${k}" aria-pressed="${TCF===k}">${v}</button>`).join('');
-  const row=c=>`<button type="button" class="tcr" data-cli="${c.id}"><span class="tav big ${tAv(c.rs)}">${esc(tInit(c.rs))}</span><span class="tcn"><b>${esc(c.rs||'Sans nom')}</b><span class="mut">${esc(c.ville||'Ville non renseignée')}${tBadCli(c)?' <span class="tpill tp-warn">à corriger</span>':''}</span></span>${ic('chev')}</button>`;
+  const row=c=>{const tel=(c.tel||'').replace(/[^\d+]/g,''),ad=c.adresse||c.ville;
+   return `<div class="tcrw"><button type="button" class="tcr" data-cli="${c.id}"><span class="tav big ${tAv(c.rs)}">${esc(tInit(c.rs))}</span><span class="tcn"><b>${esc(c.rs||'Sans nom')}</b><span class="mut">${esc(c.ville||'Ville non renseignée')}${tBadCli(c)?' <span class="tpill tp-warn">à corriger</span>':''}</span></span>${tel||ad?'':ic('chev')}</button>${tel||ad?`<span class="tcra">${tel?`<a href="tel:${esc(tel)}" class="tca tcp" aria-label="Appeler ${esc(c.rs||'')}" title="Appeler">${ic('phone')}</a>`:''}${ad?`<a href="${esc(rtWaze(c))}" target="_blank" rel="noopener" class="tca tcw" aria-label="Waze vers ${esc(c.rs||'')}" title="Waze">${ic('nav')}</a>`:''}</span>`:''}</div>`};
   return `<div class="head thead"><div><p class="tsub">${nCL} client${nCL>1?'s':''}</p><h1>Clients</h1></div><button type="button" class="tib tplus" data-act="newclient" aria-label="Ajouter un client">${ic('plus')}</button></div>
   <label class="tsearch">${ic('search')}<input type="search" id="q" placeholder="Nom, ville, téléphone…" value="${esc(q)}"></label>
   <div class="tchips" role="group" aria-label="Filtre">${chips}</div>
