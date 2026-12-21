@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0100';
+const APPV='20261221.0200';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -423,7 +423,7 @@ async function start(session){
 }
 
 function techTabs(all){
-  return `<div class="ttabs" role="tablist" aria-label="Technicien"><button type="button" role="tab" data-ft="" aria-selected="${!ftech}">${all}</button>${techs().map(t=>`<button type="button" role="tab" data-ft="${t.id}" aria-selected="${t.id===ftech}"><span class="av">${esc(t.name[0]||'?')}</span>${esc(t.name)}</button>`).join('')}</div>`;
+  return `<div class="b6tt" role="tablist" aria-label="Technicien"><button type="button" role="tab" class="b6chip${ftech?'':' on'}" data-ft="" aria-selected="${!ftech}">${all}</button>${techs().map(t=>`<button type="button" role="tab" class="b6chip${t.id===ftech?' on':''}" data-ft="${t.id}" aria-selected="${t.id===ftech}">${b6av(t.id,'s')}${esc(t.name)}</button>`).join('')}</div>`;
 }
 /* ========= Calendrier du mois (bureau) ========= */
 let progMode='jour',eqMode='jour',RDV=[];
@@ -668,19 +668,18 @@ function vProg(){
   }else if(isB()){
     const unassigned=js.filter(j=>!j.tech_id);
     body=`<div class="cols">${T.map(tp=>{const mine=js.filter(j=>j.tech_id===tp.id);
-      return `<div class="col" data-dtech="${tp.id}"><h3><span><span class="av">${esc(tp.name[0])}</span>${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pord="${tp.id}" title="Changer l'ordre de la tournée" aria-label="Ordre de la tournée de ${esc(tp.name)}">🔢</button><button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
+      return `<div class="col" data-dtech="${tp.id}"><h3><span class="b6pch">${b6av(tp.id,'s')}${esc(tp.name)}</span><span class="row">${mine.length?`<button type="button" class="mapb" data-pord="${tp.id}" title="Changer l'ordre de la tournée" aria-label="Ordre de la tournée de ${esc(tp.name)}">🔢</button><button type="button" class="mapb" data-pmap="${tp.id}" title="Tournée sur la carte" aria-label="Tournée de ${esc(tp.name)} sur la carte">🗺️</button>`:''}<small>${mine.length}</small></span></h3>${mine.map(jobCard).join('')||'<div class="free">Libre</div>'}</div>`}).join('')}</div>
       ${unassigned.length?`<h2 style="margin-top:16px">Sans technicien</h2><div class="cols">${unassigned.map(j=>`<div>${jobCard(j)}</div>`).join('')}</div>`:''}
       ${T.length?'':'<p class="note">Aucun compte technicien pour l\'instant : créez-les dans Supabase (Authentication → Users).</p>'}`;
   }else{
     body=`<div class="tjl" style="max-width:560px">${js.map(jobCard).join('')||'<div class="col free tfree">Aucune intervention prévue ce jour.</div>'}${tQuick()}</div>`;
   }
-  const head=`<div class="head"><div><h1>${isB()?(ftech?'Programme de '+esc(tname(ftech)):'Programme'):'Mon programme'}</h1><p>${isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':'')}</p></div>
-  ${isB()?`<div class="row">${modeSeg('prog',progMode)}<button type="button" data-act="newjob">+ Intervention</button></div>`:''}</div>`;
-  if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+calMonth(day,(s,out)=>{const l=JB.filter(j=>onDay(j,s)&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
-    return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog');
+  const head=`<div class="b6 b6v b6prog">`+b6head(isB()&&progMode==='mois'?'Touchez un jour pour voir ou ajouter des interventions':cap(longF.format(parse(day)))+' · '+js.length+' intervention'+(js.length>1?'s':''),ftech?'Programme de '+esc(tname(ftech)):'Planning par technicien',`${modeSeg('prog',progMode)}<button type="button" class="b6btn pri" data-act="newjob">${ic('plus')}Intervention</button>`);
+  if(isB()&&progMode==='mois')return head+techTabs('Toute l\'équipe')+'<section class="b6card b6pad">'+calMonth(day,(s,out)=>{const l=JB.filter(j=>onDay(j,s)&&pf(j));const by=T.map(tp=>[tp,l.filter(j=>j.tech_id===tp.id).length]).filter(x=>x[1]);
+    return `<button type="button" class="cd${out?' out':''}${s===iso(t)?' tod':''}${s===day?' sel':''}" data-calday="${s}" ${s<HMIN()?'disabled':''}><b>${parse(s).getDate()}</b>${l.length?`<span class="cn">${l.length} interv.</span><span class="ct">${by.map(([tp,n])=>`<i title="${esc(tp.name)}">${esc(tp.name.slice(0,3))} ${n}</i>`).join('')}</span>`:''}</button>`},'prog')+'</section></div>';
   if(!isB())return quickReports()+`<div class="head thead"><div><p class="tsub">${cap(longF.format(parse(day)))}</p><h1>Mon programme</h1></div></div>`+hRemind()+`<div class="days tdays" role="group" aria-label="Jour">${tStrip(days,pf,t)}</div>${body}`;
   return head+hRemind()+`${quickReports()}
-  ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}`;
+  ${isB()?techTabs('Toute l\'équipe'):''}${isB()?shiftBtns('prog',iso(addD(parse(day),-7))>=HMIN(),true,day!==iso(t)).replace('</div>',`<label class="dgo">📅 Aller au<input type="date" id="dgo" value="${day}" min="${HMIN()}"></label></div>`):''}<div class="days" role="group" aria-label="Jour">${strip}</div>${body}</div>`;
 }
 
 /* ========= Agenda du mois (bureau) : toutes les interventions, chantiers sur plusieurs jours compris ========= */
@@ -1433,8 +1432,7 @@ function vFrais(){
   const seen={};curL.filter(isFuel).forEach(t=>{const k=t.tech_id+'|'+t.date;seen[k]=(seen[k]||0)+1});
   Object.entries(seen).filter(([,n])=>n>1).forEach(([k,n])=>{const [id,dt]=k.split('|');al.push(`${tname(id)}, ${fd(dt)} : ${n} pleins le même jour`)});
   const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
-  return `<div class="head"><div><h1>${title}</h1><p>${cap(mname)} · ${curL.length} ticket${curL.length>1?'s':''}</p></div>
-  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="btn-y" data-act="newticket">+ Scanner un ticket</button></div></div>
+  return `<div class="b6 b6v">${b6head(`${cap(mname)} · ${curL.length} ticket${curL.length>1?'s':''}`,title,`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="b6btn lime" data-act="newticket">${ic('camera')}Scanner un ticket</button>`)}
   ${isB()?techTabs('Toute l\'équipe'):''}<p class="finding">${finding}</p>
   ${budget?`<div class="budget"><div class="row" style="justify-content:space-between"><span>Budget du mois : <b>${eur(budget)}</b></span><span class="${pct>100?'over':''}">${pct>100?'Dépassé de '+eur(total-budget):'Reste '+eur(budget-total)}</span></div><div class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></div>${proj!=null?`<p class="note" style="margin:6px 0 0">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:''}</div>`:(proj!=null?`<p class="note">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:'')}
   <div class="fgrid"><div class="panel"><h3>Cumul du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>${cap(mname)} <span class="lg prv"></span>Mois précédent${budget?' <span class="lg bud"></span>Budget':''}</p></div>
@@ -1443,7 +1441,7 @@ function vFrais(){
   ${per.length?`<h2 style="margin-top:22px">Par technicien</h2><div class="bars tech">${per.map(p=>`<button type="button" class="br" data-ft="${p.p.id}"><b>${esc(p.p.name)}</b><div class="tr"><i style="width:${(p.eur/mxp*100).toFixed(1)}%" class="${p.b&&p.eur>p.b?'over':''}"></i>${p.b?`<s style="left:${(p.b/mxp*100).toFixed(1)}%" title="Budget"></s>`:''}</div><span class="num">${eur(p.eur)}<br><small class="note">${p.b?'sur '+eur(p.b):p.n+' ticket'+(p.n>1?'s':'')}</small></span></button>`).join('')}</div>`:''}
   ${al.length?`<div class="alerts"><h3>À vérifier</h3><ul>${al.map(a=>`<li>${esc(a)}</li>`).join('')}</ul></div>`:''}
   <h2 style="margin-top:24px">Tickets</h2>
-  <div class="tks">${curL.map(tkCard).join('')||'<p class="note">Aucun ticket ce mois-ci.</p>'}</div>`;
+  <div class="tks">${curL.map(tkCard).join('')||'<p class="note">Aucun ticket ce mois-ci.</p>'}</div></div>`;
 }
 function drawCum(){
   const box=$('cum');if(!box)return;const C=fraisCtx();
@@ -1641,11 +1639,10 @@ function vBL(){
   const [y,mo]=month.split('-').map(Number);const mname=monF.format(new Date(y,mo-1,1));
   const L=BLS.filter(l=>!isB()||!ftech||l.tech_id===ftech);
   const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
-  return `<div class="head"><div><h1>${isB()?'BL scannés':'Mes BL'}</h1><p>${cap(mname)} · ${L.length} BL</p></div>
-  <div class="row"><button type="button" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="btn-y" data-act="newbl">+ Scanner un BL</button></div></div>
+  return `<div class="b6 b6v">${b6head(`${cap(mname)} · ${L.length} BL`,isB()?'BL scannés':'Mes BL',`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="b6btn lime" data-act="newbl">${ic('camera')}Scanner un BL</button>`)}
   ${isB()?techTabs("Toute l'équipe"):''}
   <p class="note">Bons de livraison des fournisseurs : chaque BL scanné part tout de suite par mail à l'exploitation.</p>
-  <div class="tks">${L.map(blCard).join('')||'<p class="note">Aucun BL ce mois-ci.</p>'}</div>`;
+  <section class="b6card b6pad"><div class="tks">${L.map(blCard).join('')||'<p class="note" style="margin:0">Aucun BL ce mois-ci.</p>'}</div></section></div>`;
 }
 function blForm(l){
   const T=techs();
@@ -2796,12 +2793,11 @@ function vCompta(){
   if(!isB())return '<p>Réservé au bureau.</p>';
   const P=rPer(RS.g,RS.ref),PP=rShift(P,-1),T=techs();
   const chips=[['all',"Toute l'équipe"],...T.map(p=>[p.id,p.name])];
-  const head=`<div class="head"><div><h1>Rentabilité</h1><p>Ce qui rentre et ce qui sort, par technicien.${RD?` Mis à jour à ${RD.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}.`:''}</p></div>
-   <div class="row"><button type="button" data-act="refresh" title="Recharger les chiffres">↻ Actualiser</button></div></div>
+  const head=`<div class="b6 b6v">`+b6head(`Ce qui rentre et ce qui sort${RD?` · mis à jour à ${RD.at.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`:''}`,'Rentabilité',`<button type="button" class="b6btn" data-act="refresh" title="Recharger les chiffres">↻ Actualiser</button>`)+`
   <div class="rbar"><div class="seg" role="group" aria-label="Période">${Object.entries(RG).map(([k,[l]])=>`<button type="button" data-rg="${k}" aria-pressed="${RS.g===k}">${l}</button>`).join('')}</div>
    <div class="rnav"><button type="button" data-rnav="-1" aria-label="Période précédente">←</button><b>${esc(rLabel(P))}</b><button type="button" data-rnav="1" aria-label="Période suivante" ${P.to>today()?'disabled':''}>→</button>${rIn(P,iso(today()))?'':'<button type="button" data-rnav="0">Aujourd\'hui</button>'}</div></div>
-  <div class="rchips" role="group" aria-label="Technicien">${chips.map(([k,l])=>`<button type="button" data-rwho="${k}" aria-pressed="${RS.who===k}">${esc(l)}</button>`).join('')}</div>`;
-  if(!RD)return head+'<p class="note">Chargement des chiffres…</p>';
+  <div class="rchips" role="group" aria-label="Technicien">${chips.map(([k,l])=>`<button type="button" class="b6chip${RS.who===k?' on':''}" data-rwho="${k}" aria-pressed="${RS.who===k}">${k==='all'?'':b6av(k,'s')}${esc(l)}</button>`).join('')}</div>`;
+  if(!RD)return head+'<p class="note">Chargement des chiffres…</p></div>';
   const A=rAgg(P,RS.who),live=rIn(P,iso(today()));
   // période en cours : on compare au même moment de la période précédente (ex. du 1er au 4 du mois dernier)
   const PPc=live?{...PP,to:(()=>{const e=addD(today(),1),o=e-P.from;const x=new Date(PP.from.getTime()+o);return x>PP.to?PP.to:x})()}:PP;
@@ -2833,7 +2829,7 @@ function vCompta(){
    <section class="panel"><h2>Où part l'argent <small class="note">${esc(who)}</small></h2>${cl.length?`<div class="hbars">${cl.map(([c,v])=>`<div><span>${esc(c)}</span><span class="hb"><i class="s2" style="width:${(v/cm*100).toFixed(1)}%"></i></span><b>${eur(v)}</b></div>`).join('')}</div>`:'<p class="note">Aucun ticket sur la période.</p>'}</section>
    <section class="panel"><h2>D'où vient l'argent <small class="note">${esc(who)}</small></h2>${kl.length?`<div class="hbars">${kl.map(([k,v])=>`<div><span>${esc(k)} <small class="note">(${v.n})</small></span><span class="hb"><i class="s1" style="width:${(v.ca/km*100).toFixed(1)}%"></i></span><b>${eur(v.ca)}</b></div>`).join('')}</div>`:'<p class="note">Aucun rapport envoyé sur la période.</p>'}
    ${zero?`<p class="mailko" style="margin-top:10px">${zero} rapport${zero>1?'s':''} sans montant (prix manquants) : complétez ${zero>1?'leurs':'sa'} préfacture${zero>1?'s':''} pour des chiffres justes. <button type="button" data-go="pfs">Préfacturation</button></p>`:''}</section></div>
-  <p class="note" style="margin-top:14px">Recettes : montant HT de la préfacture quand elle existe, sinon calculé depuis le rapport (tarifs et catalogue). Les PV de réception ne comptent pas. Dépenses : montants TTC des tickets scannés par les techniciens.</p>`;
+  <p class="note" style="margin-top:14px">Recettes : montant HT de la préfacture quand elle existe, sinon calculé depuis le rapport (tarifs et catalogue). Les PV de réception ne comptent pas. Dépenses : montants TTC des tickets scannés par les techniciens.</p></div>`;
 }
 function rSeries(id){
   if(id==='rtrend')return rTrend().map(P=>({P,label:rLabel(P),short:rLabel(P,1),sel:rIn(P,iso(parse(RS.ref))),...rAgg(P,RS.who)}));
