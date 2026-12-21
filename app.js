@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0600';
+const APPV='20261221.0700';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -1787,7 +1787,10 @@ async function ticketsPdf(list,title,file){
       const mw=W-2*M,mh=H-2*M-40,k=Math.min(mw/img.width,mh/img.height,1.6);
       pg.drawImage(img,{x:(W-img.width*k)/2,y:H-M-30-img.height*k,width:img.width*k,height:img.height*k})}
     catch(e){txt(pg,M,H-M-50,'Photo du ticket indisponible.',{s:10,c:mute})}}
-  const bytes=await doc.save();const blob=new Blob([bytes],{type:'application/pdf'});const fl=new File([blob],file,{type:'application/pdf'});
+  return savePdf(await doc.save(),file,title);
+}
+async function savePdf(bytes,file,title){
+  const blob=new Blob([bytes],{type:'application/pdf'});const fl=new File([blob],file,{type:'application/pdf'});
   if(navigator.canShare&&navigator.canShare({files:[fl]})&&/iP(ad|hone)|Android/.test(navigator.userAgent)){try{await navigator.share({files:[fl],title});return}catch(e){if(e&&e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
 }
@@ -2613,7 +2616,7 @@ function vFac(){
   const np=facLines(D).filter(l=>!num(l.pu)).length;const ci=FCH.indexOf(key);const mois=cap(monF.format(parse(f.periode+'-01')));
   const nav=ci<0?'':`<button type="button" class="b6btn" data-facnav="-1" ${ci?'':'disabled'}>← Précédente</button><button type="button" class="b6btn" data-facnav="0">Arrêter</button><button type="button" class="b6btn pri" data-facnav="1">${ci<FCH.length-1?'✓ Valider et suivante →':'✓ Valider et terminer'}</button>`;
   const stc=f.status==='exportee'?'b6-ok':f.status==='brouillon'?'b6-warn':'b6-env';
-  const head=b6head(`<button type="button" class="lnk fxback" data-go="facs">← Factures du mois</button> · ${mois}`,esc(facLabel(f.kind,f.groupe)),`<span class="sv" id="sv"></span><select id="facst" class="fxst ${stc}" aria-label="État">${Object.entries(PFST).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select>${nav}`);
+  const head=b6head(`<button type="button" class="lnk fxback" data-go="facs">← Factures du mois</button> · ${mois}`,esc(facLabel(f.kind,f.groupe)),`<span class="sv" id="sv"></span><button type="button" class="b6btn" data-act="facpdf">⬇ PDF</button><select id="facst" class="fxst ${stc}" aria-label="État">${Object.entries(PFST).map(([k,l])=>`<option value="${k}" ${f.status===k?'selected':''}>${l}</option>`).join('')}</select>${nav}`);
   const kp=(l,v,c='')=>`<div class="fxk ${c}"><span>${l}</span><b>${v}</b></div>`;
   const kpis=`<div class="fxks">${kp('Facture',ci<0?esc(D.numero||'—'):`${ci+1} sur ${FCH.length}`)}${kp('Interventions',`${D.sections.length} dossier${D.sections.length>1?'s':''}`)}${kp('À chiffrer',np?`${np} ligne${np>1?'s':''} sans prix`:'Tout est chiffré',np?'warn':'ok')}<div class="fxk tot" id="factop">${facTopHtml(T)}</div></div>`;
   const sec=(s,i)=>{const bs=(s.bons||[]).map(bon).filter(Boolean),b0=bs[0];const tid=b0&&b0.tech_id;const col=tid?b6c(tid):'#6b7280';
@@ -2644,7 +2647,7 @@ function vFac(){
    ${(D.relances||[]).length?`<p class="note" style="margin:8px 0 0">Relance${D.relances.length>1?'s':''} envoyée${D.relances.length>1?'s':''} le ${D.relances.map(x=>fd(x)).join(', ')}.</p>`:''}`}</section>`}
   <section class="b6card b6pad fxc"><h2 class="b6h">Export</h2><p style="margin:0 0 8px">Le fichier <b>XML Factur-X (EN 16931)</b> s'importe dans votre plateforme de facturation électronique ; « Imprimer / PDF » reprend la présentation de vos factures.</p>
    <div class="plbox">${D.pennylane?`<p class="mailok" style="margin:0 0 8px">✓ Dans Pennylane depuis le ${fd(String(D.pennylane.at).slice(0,10))}${D.pennylane.numero?' (n° '+esc(D.pennylane.numero)+')':''}, en brouillon : vérifiez-la et finalisez-la dans Pennylane.</p>`:''}<button type="button" class="btn-k" data-act="facpl">${D.pennylane?'↻ Recréer dans Pennylane':'📤 Envoyer à Pennylane'}</button></div>
-   <div class="row"><button type="button" class="btn-y" data-act="facxml">⬇ XML Factur-X</button><button type="button" data-act="faccsv">⬇ CSV (Excel)</button><button type="button" data-act="facprint">🖨 Imprimer / PDF</button></div></section>
+   <div class="row"><button type="button" class="btn-y" data-act="facpdf">⬇ PDF de la facture</button><button type="button" data-act="facxml">⬇ XML Factur-X</button><button type="button" data-act="faccsv">⬇ CSV (Excel)</button><button type="button" data-act="facprint">🖨 Imprimer</button></div></section>
   </div>`;
 }
 function facTopHtml(T){return `<span>Total de la facture</span><div class="fxtt"><span>HT <b>${eur(T.ht)}</b></span><span>TVA <b>${eur(r2(T.ttc-T.ht))}</b></span><span class="big">TTC <b>${eur(T.ttc)}</b></span></div>`}
@@ -2674,6 +2677,60 @@ function facPrint(key){
   </body></html>`);w.document.close();
 }
 
+// facture en vrai PDF, propre, prête à envoyer par mail
+async function facPdf(key){
+  const D=FAC[key].data,T=facTot(D),soc=SOC(),B=D.buyer;
+  await loadPdfLib();const {PDFDocument,StandardFonts,rgb}=window.PDFLib;
+  const doc=await PDFDocument.create();doc.setTitle('Facture '+(D.numero||''));doc.setAuthor(soc.nom||CO.name);
+  const F=await doc.embedFont(StandardFonts.Helvetica),FB=await doc.embedFont(StandardFonts.HelveticaBold);
+  const ok=new Map();const san=x=>[...String(x??'').replace(/[\u2019\u2018]/g,"'").replace(/\u202f|\u00a0/g,' ')].map(c=>{if(c==='\n')return c;if(!ok.has(c)){try{F.encodeText(c);ok.set(c,true)}catch(e){ok.set(c,false)}}return ok.get(c)?c:''}).join('');
+  const W=595.28,H=841.89,M=42,navy=rgb(.129,.196,.369),ink=rgb(.07,.07,.09),mute=rgb(.38,.4,.44),line=rgb(.87,.88,.89),tint=rgb(.95,.96,.98);
+  const tw=(t,sz,b)=>(b?FB:F).widthOfTextAtSize(san(t),sz);
+  const txt=(p,x,y,t,o={})=>p.drawText(san(t),{x,y,size:o.s||9.5,font:o.b?FB:F,color:o.c||ink});
+  const rtx=(p,x,y,t,o={})=>txt(p,x-tw(t,o.s||9.5,o.b),y,t,o);
+  const wrap=(t,w,sz,b)=>{const out=[];for(const para of san(t).split('\n')){let cur='';for(const wd of para.split(/\s+/)){const nx=cur?cur+' '+wd:wd;if(tw(nx,sz,b)<=w)cur=nx;else{if(cur)out.push(cur);let x=wd;while(tw(x,sz,b)>w){let k=x.length;while(k>1&&tw(x.slice(0,k),sz,b)>w)k--;out.push(x.slice(0,k));x=x.slice(k)}cur=x}}out.push(cur)}return out};
+  let logo=null;try{const r=await fetch('logo.png');if(r.ok)logo=await doc.embedPng(new Uint8Array(await r.arrayBuffer()))}catch(e){}
+  const unit=x=>({U:'U',h:'h',km:'km',forfait:'forfait'})[x]||x||'';
+  const pages=[];let p,y;
+  const cols={q:M+300,pu:M+382,tva:M+430,tot:W-M-8};
+  const thead=()=>{p.drawRectangle({x:M,y:y-6,width:W-2*M,height:20,color:navy});const o={s:8.5,b:1,c:rgb(1,1,1)};txt(p,M+8,y,'Désignation',o);rtx(p,cols.q,y,'Quantité',o);rtx(p,cols.pu,y,'P.U HT',o);rtx(p,cols.tva,y,'TVA',o);rtx(p,cols.tot,y,'Total HT',o);y-=24};
+  const newPage=first=>{p=doc.addPage([W,H]);pages.push(p);y=H-M;
+    if(first){if(logo){const k=Math.min(110/logo.width,46/logo.height);p.drawImage(logo,{x:M,y:y-logo.height*k+4,width:logo.width*k,height:logo.height*k});}
+      let yy=y-58;txt(p,M,yy,soc.nom||CO.name,{s:11,b:1});yy-=13;
+      [[soc.adresse,[soc.cp,soc.ville].filter(Boolean).join(' ')].filter(Boolean).join(', '),[soc.tel,soc.email].filter(Boolean).join(' · '),soc.siret?'SIRET '+soc.siret+(soc.tva?' · TVA '+soc.tva:''):''].filter(Boolean).forEach(l=>{txt(p,M,yy,l,{s:8.5,c:mute});yy-=11});
+      rtx(p,W-M,y-14,'FACTURE',{s:22,b:1,c:navy});rtx(p,W-M,y-32,'N° '+(D.numero||'—'),{s:10.5,b:1});
+      rtx(p,W-M,y-46,'Date : '+fd(D.date),{s:9,c:mute});rtx(p,W-M,y-58,'Échéance : '+fd(D.echeance),{s:9,c:mute});
+      const bx=W-M-230,by=y-82;const bl=[B.rs,B.adresse,[B.cp,B.ville].filter(Boolean).join(' '),B.siret?'SIRET '+B.siret:'',B.tva?'TVA '+B.tva:'',B.email].filter(Boolean);
+      const bh=22+bl.length*12;p.drawRectangle({x:bx,y:by-bh,width:230,height:bh,color:tint,borderColor:line,borderWidth:.6});
+      txt(p,bx+10,by-13,'FACTURÉ À',{s:7.5,b:1,c:mute});bl.forEach((l,i)=>txt(p,bx+10,by-26-i*12,l,{s:i?9:10,b:!i}));
+      y=Math.min(yy,by-bh)-22;
+      if(D.titre){for(const l of wrap('Objet : '+D.titre,W-2*M,9.5,1)){txt(p,M,y,l,{b:1});y-=13}y-=6}}
+    else{txt(p,M,y-4,(soc.nom||CO.name)+' · Facture N° '+(D.numero||''),{s:8.5,c:mute});y-=26}
+    thead()};
+  const need=h=>{if(y-h<M+40)newPage(false)};
+  newPage(true);
+  for(const sct of D.sections){
+    const tl=wrap(sct.titre,W-2*M-16,9,1);need(tl.length*12+22);
+    p.drawRectangle({x:M,y:y-4-(tl.length-1)*12,width:W-2*M,height:12*tl.length+6,color:tint});
+    tl.forEach((l,i)=>txt(p,M+8,y-i*12,l,{s:9,b:1,c:navy}));y-=tl.length*12+8;
+    for(const l of sct.lines){const dl=wrap(l.des,cols.q-M-70,9.5);need(dl.length*12+6);
+      dl.forEach((x,i)=>txt(p,M+14,y-i*12,x));
+      rtx(p,cols.q,y,String(r2(num(l.q))).replace('.',',')+' '+unit(l.unit));rtx(p,cols.pu,y,num(l.pu)?eur(num(l.pu)):'—');rtx(p,cols.tva,y,String(r2(num(l.tva))).replace('.',',')+' %');rtx(p,cols.tot,y,eur(r2(num(l.q)*num(l.pu))),{b:1});
+      y-=dl.length*12+2;p.drawLine({start:{x:M,y:y+4},end:{x:W-M,y:y+4},thickness:.4,color:line});y-=8}
+    y-=4}
+  // totaux
+  const rows=[['Total HT',eur(T.ht)],...T.taxes.map(t=>['TVA '+fr2(t.rate)+' % sur '+eur(t.base),eur(t.amount)])];if(T.acompte)rows.push(['Acompte reçu','− '+eur(T.acompte)]);
+  need(rows.length*15+50);y-=6;const tx=W-M-230;
+  rows.forEach(([a,b])=>{txt(p,tx,y,a,{c:mute});rtx(p,W-M-8,y,b);y-=15});
+  y-=8;p.drawRectangle({x:tx-8,y:y-10,width:238,height:26,color:navy});txt(p,tx,y-1,T.acompte?'Net à payer':'Total TTC',{s:11,b:1,c:rgb(1,1,1)});rtx(p,W-M-8,y-1,eur(T.acompte?T.net:T.ttc),{s:12,b:1,c:rgb(1,1,1)});y-=36;
+  if(D.note){for(const l of wrap(D.note,W-2*M,9)){need(12);txt(p,M,y,l,{s:9});y-=12}y-=6}
+  const mt=pfMentions();const foot=[soc.iban?'Règlement par virement · IBAN '+soc.iban+(soc.bic?' · BIC '+soc.bic:''):'','À régler avant le '+fd(D.echeance)+'.',mt.pmd,mt.pmt,mt.aab].filter(Boolean);
+  const fl=foot.flatMap(l=>wrap(l,W-2*M,7.8));need(fl.length*10+10);y-=4;p.drawLine({start:{x:M,y:y+8},end:{x:W-M,y:y+8},thickness:.5,color:line});
+  fl.forEach(l=>{txt(p,M,y-2,l,{s:7.8,c:mute});y-=10});
+  pages.forEach((pg,i)=>rtx(pg,W-M,24,`Page ${i+1} / ${pages.length}`,{s:7.5,c:mute}));
+  const nm=String(D.numero||'facture').replace(/[^\w.-]+/g,'-');const who=fold(B.rs||'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40);
+  return savePdf(await doc.save(),`Facture-${nm}${who?'-'+who:''}.pdf`,'Facture '+(D.numero||''));
+}
 /* ========= Événements ========= */
 const m=$('main');
 /* ========= Rentabilité (bureau) : ce qui rentre, ce qui sort ========= */
@@ -3400,6 +3457,7 @@ document.addEventListener('click',e=>{
   if(a==='facxml'){facSave(cur);dl(`Facture_${String(FAC[cur].data.numero).replace(/[^\w.-]+/g,'_')}.xml`,pfXml(null,facFlat(cur)),'application/xml');return toast('Fichier XML téléchargé : importez-le dans votre plateforme de facturation')}
   if(a==='faccsv'){facSave(cur);return dl(`Facture_${String(FAC[cur].data.numero).replace(/[^\w.-]+/g,'_')}.csv`,facCsv(cur),'text/csv')}
   if(a==='facprint'){facSave(cur);return facPrint(cur)}
+  if(a==='facpdf'){facSave(cur);return busy(t,()=>facPdf(cur))}
   if(a==='facpaid'){FAC[cur].data.paye=iso(today());facSave(cur);toast('Facture marquée payée');return render()}
   if(a==='facunpaid'){delete FAC[cur].data.paye;facSave(cur);return render()}
   if(a==='facpl'){const f=FAC[cur];if(f.data.pennylane&&!confirm('Cette facture est déjà dans Pennylane. La créer une deuxième fois ?'))return;
