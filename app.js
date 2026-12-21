@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261219.3400';
+const APPV='20261221.0100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -3515,7 +3515,7 @@ function vAccueil(){
   const kp=(k,v,l)=>`<div class="kpi"><b data-kv="${k}">${v}</b><span>${l}</span></div>`;
   return `<div class="head ck"><div><p class="ckd">${cap(longF.format(today()))} · ${nowHM()}</p><h1>${h<12?'Bonjour':h<18?'Bon après-midi':'Bonsoir'} ${esc(ME.name)}</h1></div>
    <div class="row"><button type="button" class="cksearch" data-ckk="1">${ic('search')}<span>Chercher ou faire…</span><kbd>Ctrl K</kbd></button><button type="button" class="btn-k" data-act="newjob">+ Intervention</button></div></div>
-  ${statBand()}
+  
   <div class="kpis">${kp('jt',jt.length,"Interventions aujourd'hui")}${kp('fin',fin+' / '+jt.length,'Terminées')}${kp('tr',BN.filter(b=>b.status==='envoye').length,'Rapports à traiter')}${kp('rdv',RDV.length,'RDV à planifier')}</div>
   <div class="ckgrid"><div class="ckmain">
    ${A.length?`<section class="panel"><h3>À surveiller maintenant <small class="note">mis à jour toutes les minutes</small></h3>${A.map(([c,i,t,j,act,b])=>`<div class="ckal ck-${c}">${ic(i)}<span>${t}</span>${act==='tech'?`<button type="button" data-ejob="${j.id}">Attribuer</button>`:act==='mail'?`<button type="button" data-ckmail="${b.id}">Envoyer le mail</button>`:act==='facs'?`<button type="button" data-go="facs">Voir</button>`:j?`${(PROF.find(p=>p.id===j.tech_id)||{}).tel?`<a class="btnl" href="tel:${esc(String(PROF.find(p=>p.id===j.tech_id).tel).replace(/\s/g,''))}">Appeler ${esc(tname(j.tech_id))}</a>`:''}<button type="button" data-jpan="${j.id}">Voir</button>`:''}</div>`).join('')}</section>`:''}
@@ -3996,7 +3996,7 @@ function b6Bons(){
     ${[['Client',(pv.cli.rs||'').trim()?esc(pv.cli.rs):'<span class="b6wa">manquant</span>'],['Appareil',esc(pv.mat.design||'—')],['Photos',b6photos(pv)],['Signature client',pv.sigClient?'oui':'<span class="b6wa">non</span>'],['Copies',nc?'exploitation + '+nc:'exploitation'],['Total TTC',money(pv)]].map(([a,v])=>`<div class="b6ln"><span>${a}</span><b>${v}</b></div>`).join('')}
     <div class="b6g2"><button type="button" class="b6btn" data-bon="${pv.id}">${ic('eye')}Ouvrir</button>${PFK.includes(pv.kind)&&pv.status!=='brouillon'?`<button type="button" class="b6btn" data-pf="${pv.id}">€ Préfacture</button>`:'<span></span>'}</div>
     ${pv.status==='envoye'?`<button type="button" class="b6btn pri big" data-b6tr="${pv.id}">${ic('ok')}Marquer traité</button>`:pv.status==='traite'?`<button type="button" class="b6btn big" data-b6ro="${pv.id}">Rouvrir</button>`:''}</section>`})():`<section class="b6card b6pad"><p class="note" style="margin:0">Aucun rapport dans cette liste.</p></section>`;
-  return `<div class="b6">${b6head(`${BN.length} rapport${BN.length>1?'s':''}${waiting?' · '+waiting+' à traiter':''}`,'Rapports',`<button type="button" class="b6btn" data-go="pfs">€ Préfacturation</button><button type="button" class="b6btn" data-act="newscan">${ic('camera')}Scanner un rapport papier</button><button type="button" class="b6btn pri" data-act="newbon">${ic('plus')}Nouveau rapport (sans rendez-vous)</button>`)}${statBand()}
+  return `<div class="b6">${b6head(`${BN.length} rapport${BN.length>1?'s':''}${waiting?' · '+waiting+' à traiter':''}`,'Rapports',`<button type="button" class="b6btn" data-go="pfs">€ Préfacturation</button><button type="button" class="b6btn" data-act="newscan">${ic('camera')}Scanner un rapport papier</button><button type="button" class="b6btn pri" data-act="newbon">${ic('plus')}Nouveau rapport (sans rendez-vous)</button>`)}
   <div class="b6grid"><div class="b6col">
    <div class="b6row b6wrap">${tabs}</div>
    <div class="b6row b6wrap"><input type="search" id="q" class="b6q" placeholder="Client, N°, appareil…" value="${esc(q)}"><span class="b6row b6wrap"><button type="button" class="b6chip${ftech?'':' on'}" data-ft="">Tous</button>${techs().map(x=>`<button type="button" class="b6chip${x.id===ftech?' on':''}" data-ft="${x.id}">${b6av(x.id,'s')}${esc(x.name)}</button>`).join('')}</span></div>
