@@ -1472,6 +1472,14 @@ body.bside .lside{display:flex;position:fixed;left:16px;top:16px;bottom:16px;z-i
 .b6prog .col>h3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px;font:600 15px Inter,sans-serif}
 .b6prog .psplit>div{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:14px}
 .b6prog .ph{font:600 15px Inter,sans-serif;margin:0 0 10px}
+
+/* Tickets patron */
+.b6pat .pscan{display:flex;gap:10px;flex-wrap:wrap}.b6pat .pscan .b6btn{height:48px;min-height:48px;font-size:15px;padding:0 18px;flex:1 1 220px}
+.b6pat .pcards{display:flex;flex-direction:column;gap:16px}
+.b6pat .pcard{padding:16px 18px;border-top:4px solid var(--navy)}.b6pat .pc-amex{border-top-color:#2f7fd1}.b6pat .pc-none{border-top-color:var(--mute)}
+.b6pat .pch{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.b6pat .pch>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.b6pat .pcl{font:700 16px 'Inter Tight',Inter,sans-serif}.b6pat .pch b{font:800 20px 'Inter Tight',Inter,sans-serif}.b6pat .pch small{color:var(--mute);font-size:12.5px}
+#tkf .tkcs{display:flex}#tkf .tkcs button{flex:1;min-height:46px;font-weight:700}
 </style>
 </head>
 <body>
@@ -1489,8 +1497,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612210300"></script>
-<script src="supabase.js?v=202612210300"></script>
-<script src="app.js?v=202612210300"></script>
+<script src="config.js?v=202612210400"></script>
+<script src="supabase.js?v=202612210400"></script>
+<script src="app.js?v=202612210400"></script>
 </body>
 </html>

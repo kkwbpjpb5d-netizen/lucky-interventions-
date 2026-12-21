@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0300';
+const APPV='20261221.0400';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -134,7 +134,7 @@ async function loadCat(){
 async function loadAll(){
   const from=iso(addD(today(),isB()?-125:-60));
   const [pr,st,cl,jb,bn]=await Promise.all([
-    must(sb.from('profiles').select('id,name,role,budget,tel')),
+    must(sb.from('profiles').select('id,name,role,budget,tel,patron')),
     must(sb.from('settings').select('*').eq('id',1).maybeSingle()),
     must(sb.from('clients').select('*').order('rs')),
     must(sb.from('jobs').select('*').gte('date',from).order('date').order('time')),
@@ -152,7 +152,7 @@ async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
   const [a,b]=await Promise.all([
     must(sb.from('tickets').select('*').gte('date',month+'-01').lt('date',iso(new Date(y,m,1))).order('date',{ascending:false})),
-    must(sb.from('tickets').select('id,tech_id,date,montant,litres,category').gte('date',iso(new Date(y,m-2,1))).lt('date',month+'-01'))]);
+    must(sb.from('tickets').select('id,tech_id,date,montant,litres,category,carte').gte('date',iso(new Date(y,m-2,1))).lt('date',month+'-01'))]);
   TK=a;TKP=b;
   await signUrls('tickets',TK.flatMap(t=>[t.path,cptOf(t)]).filter(Boolean));
 }
@@ -268,9 +268,9 @@ window.addEventListener('beforeunload',e=>{if(pend||Object.values(timers).some(B
 /* ========= Interface générale ========= */
 const VIEWS=[['prog','Programme'],['bons','Rapports'],['frais','Dépenses'],['bl','BL'],['heures','Heures'],['clients','Clients']];
 // bureau : 5 rubriques, chacune avec ses sous-onglets
-const GRP={equipe:['equipe','heures'],prog:['agenda','semaine','prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','bl']};
+const GRP={equipe:['equipe','heures'],prog:['agenda','semaine','prog','plan'],bons:['bons'],clients:['clients'],argent:['compta','facs','pfs','frais','patron','bl']};
 const GLAB={equipe:'Équipe',prog:'Programme',bons:'Rapports',clients:'Clients',argent:'Comptabilité'};
-const SUBL={accueil:'Cockpit',semaine:'Semaine par technicien',equipe:"Aujourd'hui",heures:'Heures',prog:'Planning par technicien',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',bl:'BL scannés'};
+const SUBL={accueil:'Cockpit',semaine:'Semaine par technicien',equipe:"Aujourd'hui",heures:'Heures',prog:'Planning par technicien',agenda:'Agenda',plan:'Créer un programme',compta:'Rentabilité',facs:'Factures du mois',pfs:'Préfacturation au bon',frais:'Dépenses',patron:'Tickets patron',bl:'BL scannés'};
 const vBase=v=>v==='bon'?'bons':v==='pf'?'pfs':v==='fac'?'facs':v==='client'?'clients':v==='tech'?'equipe':v;
 const gOf=v=>Object.keys(GRP).find(g=>GRP[g].includes(vBase(v)))||'';
 function subnav(){if(!isB())return '';const g=gOf(V);if(!g||GRP[g].length<2)return '';const b=vBase(V);
@@ -279,7 +279,7 @@ function chrome(){
   const v=isB()?gOf(V):vBase(V);
   const list=isB()?Object.keys(GRP).map(g=>[GRP[g][0],GLAB[g],g]):VIEWS.map(([k,l])=>[k,l,k]);
   const btns=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${l}</button>`).join('');
-  const NAVI={accueil:'home',semaine:'cal',equipe:'users',prog:'cal',agenda:'cal',bons:'file',clients:'fiche',argent:'euro',compta:'euro',frais:'receipt',bl:'box',heures:'clock'};
+  const NAVI={accueil:'home',semaine:'cal',equipe:'users',prog:'cal',agenda:'cal',bons:'file',clients:'fiche',argent:'euro',compta:'euro',frais:'receipt',patron:'receipt',bl:'box',heures:'clock'};
   $('nav').innerHTML=btns;
   $('bot').innerHTML=list.map(([k,l,g])=>`<button type="button" data-go="${k}" aria-current="${v===g}">${ic(NAVI[g]||NAVI[k]||'file')}<span>${l}</span></button>`).join('');
   $('bot').style.gridTemplateColumns=`repeat(${list.length},minmax(0,1fr))`;
@@ -347,7 +347,7 @@ async function go(v,id){
   if(v==='accueil')v='equipe';
   V=v;cur=id??null;if(v==='reglages')PUSHW=null;
   try{
-    if(v==='frais')await loadTickets();
+    if(v==='frais'||v==='patron')await loadTickets();
     if(v==='accueil'){month=iso(today()).slice(0,7);await Promise.all([loadTickets(),loadBL(),loadNotes()])}
     if(v==='bl')await loadBL();
     if(v==='equipe'){month=eqDay.slice(0,7);await loadTickets()}
@@ -376,7 +376,7 @@ function render(){
   chrome();
   const m=$('main');
   const pg=pushGate();if(pg){m.innerHTML=pg;return}
-  m.innerHTML=subnav()+(V==='prog'?vProg():V==='agenda'?vAgenda():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?vFrais():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():V==='accueil'?vAccueil():V==='semaine'?vSemaine():'');
+  m.innerHTML=subnav()+(V==='prog'?vProg():V==='agenda'?vAgenda():V==='bons'?vBons():V==='bon'?vBon():V==='clients'?vClients():V==='client'?vClient():V==='frais'?(isPat(ME.id)?vPatron():vFrais()):V==='patron'?vPatron():V==='bl'?vBL():V==='reglages'?(isB()?vReglages():vCompte()):V==='equipe'?vEquipe():V==='tech'?vTech():V==='catalogue'?vCatalogue():V==='plan'?vPlan():V==='pfs'?vPfs():V==='pf'?vPf():V==='compta'?vCompta():V==='heures'?vHeures():V==='facs'?vFacs():V==='fac'?vFac():V==='accueil'?vAccueil():V==='semaine'?vSemaine():'');
   if(LASTV!==V){LASTV=V;VINAT=Date.now()}if(Date.now()-VINAT<2500&&!RM()){m.classList.remove('vin');void m.offsetWidth;m.classList.add('vin')}else m.classList.remove('vin');
   if(V==='accueil')setTimeout(ckMap,0);fxKV();if(Date.now()-VINAT<300)statCount();
   m.insertAdjacentHTML('beforeend',`<p class="ver">Version ${APPV} · connecté : ${esc(ME.name||'?')} (${isB()?'compte bureau':'compte technicien'})</p>`);
@@ -1401,7 +1401,7 @@ function fraisCtx(){
   const [y,mo]=month.split('-').map(Number);
   const who=isB()?ftech:ME.id;
   const mine=l=>who?l.filter(t=>t.tech_id===who):l;
-  const curL=mine(TK),prevL=mine(TKP);
+  const curL=mine(TK.filter(t=>!t.carte)),prevL=mine(TKP.filter(t=>!t.carte));
   const dim=new Date(y,mo,0).getDate(),dimP=new Date(y,mo-1,0).getDate();
   const isNow=month===iso(today()).slice(0,7);
   const upTo=isNow?today().getDate():dim;
@@ -1414,6 +1414,7 @@ function fraisCtx(){
 function vFrais(){
   const C=fraisCtx();const {y,mo,who,curL,total,budget}=C;
   const name=who?(who===ME.id?'':tname(who)):'';
+  const xl=curL.filter(t=>t.path);
   const title=!who?"Dépenses de l'équipe":who===ME.id?'Mes dépenses':'Dépenses de '+esc(name);
   const fuel=curL.filter(isFuel),lit=fuel.reduce((s,t)=>s+num(t.litres),0),fuelEur=fuel.reduce((s,t)=>s+num(t.montant),0);
   const diff=C.prevSame?((total-C.prevSame)/C.prevSame*100):null;
@@ -1425,7 +1426,7 @@ function vFrais(){
   const proj=C.isNow&&C.upTo>=7?total/C.upTo*C.dim:null;
   const byCat=CATS.map(c=>({c,v:curL.filter(t=>(t.category||'Carburant')===c).reduce((s,t)=>s+num(t.montant),0)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
   const mxc=Math.max(1,...byCat.map(x=>x.v));
-  const per=isB()&&!who?techs().map(p=>{const m=TK.filter(x=>x.tech_id===p.id);const e=m.reduce((s,x)=>s+num(x.montant),0);return {p,n:m.length,eur:e,b:p.budget!=null?num(p.budget):null}}):[];
+  const per=isB()&&!who?techs().map(p=>{const m=TK.filter(x=>x.tech_id===p.id&&!x.carte);const e=m.reduce((s,x)=>s+num(x.montant),0);return {p,n:m.length,eur:e,b:p.budget!=null?num(p.budget):null}}):[];
   const mxp=Math.max(1,...per.map(p=>Math.max(p.eur,p.b||0)));
   const al=[];
   curL.forEach(t=>{const who2=tname(t.tech_id);
@@ -1436,7 +1437,7 @@ function vFrais(){
   const seen={};curL.filter(isFuel).forEach(t=>{const k=t.tech_id+'|'+t.date;seen[k]=(seen[k]||0)+1});
   Object.entries(seen).filter(([,n])=>n>1).forEach(([k,n])=>{const [id,dt]=k.split('|');al.push(`${tname(id)}, ${fd(dt)} : ${n} pleins le même jour`)});
   const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
-  return `<div class="b6 b6v">${b6head(`${cap(mname)} · ${curL.length} ticket${curL.length>1?'s':''}`,title,`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="b6btn lime" data-act="newticket">${ic('camera')}Scanner un ticket</button>`)}
+  return `<div class="b6 b6v">${b6head(`${cap(mname)} · ${curL.length} ticket${curL.length>1?'s':''}`,title,`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="b6btn" data-act="tkpdf" ${curL.length?'':'disabled'}>⬇ Exporter en PDF</button><button type="button" class="b6btn lime" data-act="newticket">${ic('camera')}Scanner un ticket</button>`)}
   ${isB()?techTabs('Toute l\'équipe'):''}<p class="finding">${finding}</p>
   ${budget?`<div class="budget"><div class="row" style="justify-content:space-between"><span>Budget du mois : <b>${eur(budget)}</b></span><span class="${pct>100?'over':''}">${pct>100?'Dépassé de '+eur(total-budget):'Reste '+eur(budget-total)}</span></div><div class="bm"><i style="width:${Math.min(100,pct).toFixed(1)}%" class="${pct>100?'over':pct>80?'warn':''}"></i></div>${proj!=null?`<p class="note" style="margin:6px 0 0">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:''}</div>`:(proj!=null?`<p class="note">À ce rythme, fin du mois vers <b>${eur(proj)}</b>.</p>`:'')}
   <div class="fgrid"><div class="panel"><h3>Cumul du mois</h3><div class="fig" id="cum"></div><p class="note legend"><span class="lg cur"></span>${cap(mname)} <span class="lg prv"></span>Mois précédent${budget?' <span class="lg bud"></span>Budget':''}</p></div>
@@ -1586,6 +1587,7 @@ function ticketForm(t,preset){
   ${t&&cptOf(e)?`<p class="f" style="margin:0 0 4px">Photo du compteur</p><img src="${esc(purl('tickets',cptOf(e)))}" alt="Compteur kilométrique" style="max-width:100%;max-height:50vh;display:block;margin:0 auto 12px">`:t&&isFuel(e)&&!e.km?'<p class="mailko">Pas de photo du compteur pour ce ticket.</p>':''}
   <form id="tkf" class="grid pen"><fieldset ${ro?'disabled':''} style="display:contents">
    <label class="f">Technicien<select id="tt" ${isB()?'':'disabled'}>${(isB()?T:[ME]).map(x=>`<option value="${x.id}" ${x.id===e.tech_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <div class="f tkcar" style="grid-column:1/-1"><span>Payé avec</span><div class="seg tkcs" role="group" aria-label="Carte">${CARTES.map(([k,l])=>`<button type="button" data-tkc="${k}" aria-pressed="${e.carte===k}">${l}</button>`).join('')}</div></div>
    <label class="f">Type de dépense<select id="tc">${CATS.map(c=>`<option ${c===(e.category||'Carburant')?'selected':''}>${c}</option>`).join('')}</select></label>
    <label class="f">Date<input id="td" type="date" value="${esc(e.date)}" required></label>
    <label class="f abe">N° du BE / chantier<input id="tbe" value="${esc(e.be||'')}" maxlength="60" placeholder="ex. BE 2412-018"></label>
@@ -1601,6 +1603,8 @@ function ticketForm(t,preset){
   </form>`);
   const sync=()=>{const f=$('tc').value==='Carburant';document.querySelectorAll('#tkf .fuel').forEach(x=>x.style.display=f?'':'none');document.querySelectorAll('#tkf .abe').forEach(x=>x.style.display=$('tc').value==='Achat BE'?'':'none')};
   $('tc').onchange=sync;sync();
+  let car=e.carte||null;const csync=()=>{const p=isPat($('tt').value);document.querySelector('#tkf .tkcar').style.display=p?'':'none';document.querySelectorAll('#tkf [data-tkc]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tkc===car)))};
+  document.querySelectorAll('#tkf [data-tkc]').forEach(b=>b.onclick=ev=>{ev.preventDefault();if(ro)return;car=b.dataset.tkc;csync()});$('tt').addEventListener('change',csync);csync();
   if(!t){bindScan();const orig=$('tf').onchange;$('tf').onchange=ev=>{const f=ev.target.files[0];if(f&&!fresh(f)){ev.target.value='';toast('Cette photo est ancienne : prenez le ticket en photo maintenant.');return}tkAt=new Date();return orig(ev)}}
   let cpt=null,tkAt=null,cptAt=null;
   if(!t)$('tcf').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;
@@ -1609,12 +1613,13 @@ function ticketForm(t,preset){
     try{const im=await loadImg(f);cptAt=new Date();const cv=stamp(toCanvas(im,1600,0),cptAt,tname($('tt').value)||ME.name,'Compteur');cpt=await blobOf(cv,.8);$('tcp').innerHTML=`<img src="${URL.createObjectURL(cpt)}" alt="Compteur">`;$('tcp').insertAdjacentHTML('beforeend','<span class="ok">✓ Photo du compteur prise</span>')}catch(er){toast("Impossible de lire cette image.")}};
   $('tkf').onsubmit=ev=>{ev.preventDefault();
     if(!t&&!scanSrc){toast("Prenez d'abord la photo du ticket.");return}
+    if(isPat($('tt').value)&&!car){toast('Choisissez la carte : Visa ou American Express.');return}
     const kmv=parseInt(String($('tkm').value).replace(/\D/g,''),10);
     if(!t&&$('tc').value==='Carburant'&&!(kmv>0)){toast('Notez les kilomètres affichés au compteur.');$('tkm').focus();return}
     if(!t&&$('tc').value==='Carburant'&&!cpt){toast('Prenez aussi la photo du compteur kilométrique.');$('tcf').closest('label').scrollIntoView({block:'center'});return}
     busy(ev.submitter,async()=>{
       const f=$('tc').value==='Carburant';
-      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',be:$('tc').value==='Achat BE'?$('tbe').value.trim():'',...(f&&kmv>0?{kmc:kmv}:(t&&f?{kmc:null}:{}))};
+      const row={tech_id:$('tt').value,category:$('tc').value,date:$('td').value,montant:num($('tm').value),litres:f?num($('tl').value):0,station:$('ts').value.trim(),immat:f?$('ti').value.trim().toUpperCase():'',be:$('tc').value==='Achat BE'?$('tbe').value.trim():'',carte:isPat($('tt').value)?car:null,...(f&&kmv>0?{kmc:kmv}:(t&&f?{kmc:null}:{}))};
       if(t){await must(sb.from('tickets').update(row).eq('id',t.id))}
       else{const blob=await blobOf(stamp($('scv'),tkAt||new Date(),tname(row.tech_id)||ME.name,'Ticket'),.78);const path=row.tech_id+'/'+rid()+'.jpg';
         const {error}=await sb.storage.from('tickets').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;
@@ -1705,7 +1710,65 @@ function bonRow(b){
   return `<button type="button" class="rrow" data-bon="${b.id}"><span class="rn">N° ${nb(b.num)}</span><span class="rc"><b>${esc(b.cli.rs||'Client ?')}</b><small>${esc([kname(b.kind),isFact(b)?b.mat.design:'',b.sent_at?'reçu à '+tsF.format(new Date(b.sent_at)):''].filter(Boolean).join(' · '))}${PH.length?'':''}</small></span><span class="tag ${b.status}">${STATUS[b.status]}</span><span class="num">${money(b)}</span></button>`;
 }
 function tkCard(t){
-  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}${t.be?' · '+esc(t.be):''}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
+  return `<button type="button" class="tk" data-tk="${t.id}">${t.path?`<img src="${esc(purl('tickets',t.path))}" alt="Ticket" loading="lazy">`:'<img alt="">'}<div><b>${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}</b>${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}<br>${esc(t.category||'Carburant')}${t.be?' · '+esc(t.be):''}${t.carte?' · '+(t.carte==='amex'?'Amex':'Visa'):''}<br>${esc(tname(t.tech_id))} · ${fd(t.date)}${isFuel(t)&&cptOf(t)?'<br><span class="note">📷 compteur</span>':''}${t.bon_id&&bonNum(t.bon_id)?`<br><span class="note">Bon N° ${bonNum(t.bon_id)}</span>`:''}</div></button>`;
+}
+/* ========= Tickets patron : cartes Visa et American Express ========= */
+const CARTES=[['visa','Carte Visa'],['amex','American Express']];
+const isPat=id=>!!(PROF.find(p=>p.id===id)||{}).patron;
+const pats=()=>PROF.filter(p=>p.patron);
+function vPatron(){
+  const own=!isB();const [y,mo]=month.split('-').map(Number);const mname=monF.format(new Date(y,mo-1,1));
+  const prev=iso(new Date(y,mo-2,1)).slice(0,7),next=iso(new Date(y,mo,1)).slice(0,7);
+  const P=pats();const L=TK.filter(t=>own?t.tech_id===ME.id:isPat(t.tech_id));
+  const tot=l=>l.reduce((s,t)=>s+num(t.montant),0);
+  const sec=[...CARTES,['','Sans carte']].map(([k,l])=>({k,l,list:L.filter(t=>(t.carte||'')===k)})).filter(x=>x.k||x.list.length);
+  const scan=P.length===1||own?CARTES.map(([k,l])=>`<button type="button" class="b6btn ${k==='visa'?'pri':'lime'}" data-tkscan="${k}">${ic('camera')}Scanner · ${l}</button>`).join(''):'';
+  return `<div class="b6 b6v b6pat">${b6head(`${cap(mname)} · ${L.length} ticket${L.length>1?'s':''}${!own&&P.length?' · '+P.map(p=>esc(p.name)).join(', '):''}`,own?'Mes tickets':'Tickets patron',`<button type="button" class="b6btn ic" data-month="${prev}" aria-label="Mois précédent">←</button><button type="button" class="b6btn ic" data-month="${next}" aria-label="Mois suivant">→</button><button type="button" class="b6btn" data-tkpdf="" ${L.length?'':'disabled'}>⬇ Exporter tout en PDF</button>`)}
+  ${scan?`<div class="pscan">${scan}</div>`:''}
+  ${!own&&!P.length?'<p class="note">Aucun compte patron défini.</p>':''}
+  <div class="pcards">${sec.map(x=>`<section class="b6card pcard pc-${x.k||'none'}"><div class="pch"><div><span class="pcl">${x.l}</span><b>${eur(tot(x.list))}</b><small>${x.list.length} ticket${x.list.length>1?'s':''}</small></div>${x.k?`<button type="button" class="b6btn" data-tkpdf="${x.k}" ${x.list.length?'':'disabled'}>⬇ PDF</button>`:''}</div>
+   <div class="tks">${x.list.map(tkCard).join('')||'<p class="note" style="margin:0">Aucun ticket ce mois-ci.</p>'}</div></section>`).join('')}</div></div>`;
+}
+let PDFP=null;
+function loadPdfLib(){if(window.PDFLib)return Promise.resolve();if(PDFP)return PDFP;
+  PDFP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='lib/pdf-lib.min.js?v='+APPV;s.onload=()=>res();s.onerror=()=>{PDFP=null;rej(new Error('Export PDF indisponible : vérifiez la connexion.'))};document.head.appendChild(s)});return PDFP}
+async function ticketsPdf(list,title,file){
+  if(!list.length){toast('Aucun ticket à exporter.');return}
+  await loadPdfLib();const {PDFDocument,StandardFonts,rgb}=window.PDFLib;
+  const doc=await PDFDocument.create();const F=await doc.embedFont(StandardFonts.Helvetica),FB=await doc.embedFont(StandardFonts.HelveticaBold);
+  const ok=new Map();const san=x=>[...String(x??'')].map(c=>{if(!ok.has(c)){try{F.encodeText(c);ok.set(c,true)}catch(e){ok.set(c,false)}}return ok.get(c)?c:(c==='\u2019'?"'":'')}).join('');
+  const W=595.28,H=841.89,M=40,navy=rgb(.106,.153,.278),mute=rgb(.42,.45,.5),line=rgb(.86,.87,.88);
+  const txt=(p,x,y,t,o={})=>p.drawText(san(t),{x,y,size:o.s||10,font:o.b?FB:F,color:o.c||rgb(.1,.1,.12)});
+  const L=[...list].sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const carL=k=>(CARTES.find(c=>c[0]===k)||[,''])[1];
+  const total=L.reduce((s,t)=>s+num(t.montant),0);
+  // page récapitulative
+  let p=doc.addPage([W,H]);p.drawRectangle({x:0,y:H-70,width:W,height:70,color:navy});
+  txt(p,M,H-38,'Lucky Installations',{s:16,b:1,c:rgb(1,1,1)});txt(p,M,H-56,title,{s:11,c:rgb(.85,.88,.95)});
+  let y=H-100;txt(p,M,y,`${L.length} ticket${L.length>1?'s':''} · total TTC ${eur(total)}`,{s:12,b:1});y-=14;
+  const byC={};L.forEach(t=>{const k=t.carte?carL(t.carte):'';if(k)byC[k]=(byC[k]||0)+num(t.montant)});
+  if(Object.keys(byC).length){txt(p,M,y,Object.entries(byC).map(([k,v])=>k+' : '+eur(v)).join('   ·   '),{s:10,c:mute});y-=14}
+  y-=12;const cols=[[M,'Date'],[M+62,'Personne'],[M+150,'Type'],[M+260,'Magasin / station'],[M+400,'Carte'],[W-M,'Montant TTC']];
+  const head=()=>{cols.forEach(([x,l],i)=>i===cols.length-1?txt(p,x-FB.widthOfTextAtSize(san(l),9),y,l,{s:9,b:1,c:mute}):txt(p,x,y,l,{s:9,b:1,c:mute}));y-=6;p.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:.8,color:line});y-=14};
+  const cut=(t,w)=>{t=san(t);while(t&&F.widthOfTextAtSize(t,9.5)>w)t=t.slice(0,-1);return t};
+  head();
+  L.forEach((t,i)=>{if(y<M+30){p=doc.addPage([W,H]);y=H-M;head()}
+    const m=num(t.montant)?eur(num(t.montant)):'à lire sur la photo';
+    [[fd(t.date),58],[tname(t.tech_id)||'',84],[(t.category||'Carburant')+(t.be?' '+t.be:''),106],[t.station||'',136],[t.carte==='amex'?'Amex':carL(t.carte),62]].forEach(([v,w],j)=>txt(p,cols[j][0],y,cut(v,w),{s:9.5}));
+    txt(p,W-M-F.widthOfTextAtSize(san(m),9.5),y,m,{s:9.5});y-=6;p.drawLine({start:{x:M,y},end:{x:W-M,y},thickness:.4,color:line});y-=13});
+  y-=4;const tt='Total TTC  '+eur(total);txt(p,W-M-FB.widthOfTextAtSize(san(tt),11),y,tt,{s:11,b:1});
+  // une page par ticket avec la photo
+  for(const t of L){if(!t.path)continue;const pg=doc.addPage([W,H]);
+    txt(pg,M,H-M,`${fd(t.date)} · ${tname(t.tech_id)||''} · ${t.category||'Carburant'}${t.carte?' · '+carL(t.carte):''}`,{s:11,b:1});
+    txt(pg,M,H-M-15,`${num(t.montant)?eur(num(t.montant)):'Montant sur la photo'}${t.station?' · '+t.station:''}${isFuel(t)&&num(t.litres)?' · '+num(t.litres).toFixed(1)+' L':''}${t.be?' · '+t.be:''}`,{s:10,c:mute});
+    try{const r=await fetch(purl('tickets',t.path));const buf=new Uint8Array(await r.arrayBuffer());
+      const img=buf[0]===0x89?await doc.embedPng(buf):await doc.embedJpg(buf);
+      const mw=W-2*M,mh=H-2*M-40,k=Math.min(mw/img.width,mh/img.height,1.6);
+      pg.drawImage(img,{x:(W-img.width*k)/2,y:H-M-30-img.height*k,width:img.width*k,height:img.height*k})}
+    catch(e){txt(pg,M,H-M-50,'Photo du ticket indisponible.',{s:10,c:mute})}}
+  const bytes=await doc.save();const blob=new Blob([bytes],{type:'application/pdf'});const fl=new File([blob],file,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[fl]})&&/iP(ad|hone)|Android/.test(navigator.userAgent)){try{await navigator.share({files:[fl],title});return}catch(e){if(e&&e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
 }
 function vEquipe(){
   if(isB())return b6Equipe();
@@ -2509,7 +2572,7 @@ function vFacs(){
   const perso=()=>{if(!facT)return '';let all=0;
     const rowsK=[];G0.forEach(x=>{const key=facKey(x.kind,facM,x.groupe);const D=facDoc(key,x.ds);x.ds.filter(has).forEach(bs=>{const s=D.sections.find(s=>s.bons&&s.bons.join()===bs.map(b=>b.id).join())||facSection(bs);const ht=r2(s.lines.reduce((t,l)=>t+num(l.q)*num(l.pu),0));all+=ht;rowsK.push({bs,ht,key,inv:D.numero,k:FK[x.kind].l})})});
     return `<section class="fsec2">${b6h('Dossiers de '+esc(tname(facT)),`${rowsK.length} · ${eur(r2(all))} HT`)}<div class="b6card"><div class="b6scroll"><table class="b6tbl"><thead><tr><th>Dates</th><th>Catégorie</th><th>Client</th><th>Facture</th><th class="num">HT</th></tr></thead><tbody>${rowsK.map(r=>`<tr data-fac="${esc(r.key)}"><td>${r.bs.map(b=>fd(b.date)).join(' · ')}</td><td>${esc(r.k)}</td><td>${esc(r.bs[r.bs.length-1].cli.rs||'')}</td><td class="b6mut">${esc(r.inv)}</td><td class="num">${eur(r.ht)}</td></tr>`).join('')||'<tr><td colspan="5" class="b6mut">Aucun dossier ce mois-ci.</td></tr>'}</tbody></table></div></div></section>`};
-  return `<div class="b6 fpage">${b6head('Comptabilité','Factures du mois',nav+seg)}
+  return `<div class="b6 fpage">${b6head('Comptabilité','Factures du mois',nav+seg+`<button type="button" class="b6btn" data-act="factkpdf" title="Tous les tickets de l'équipe du mois, en un PDF">⬇ Tickets du mois (PDF)</button>`)}
   ${FACERR==='sql'?'<p class="mailko">La table des factures n\'existe pas encore dans Supabase : les factures s\'affichent mais ne peuvent pas être enregistrées.</p>':FACERR?`<p class="mailko">${esc(FACERR)}</p>`:''}
   ${alerts.length?`<div class="b6card b6pad fal">${alerts.map(x=>`<p>${x}</p>`).join('')}</div>`:''}
   ${chips}${kpis}${chain}${catbar}${perso()}${sh('lrms')?secL:''}${sh('metro')?secM:''}${sh('lucky')?secK:''}${sh('be')?secB:''}${sh('tk')?secT:''}${sh('bl')?secBL:''}${sh('pv')?secP:''}
@@ -3190,6 +3253,9 @@ document.addEventListener('click',e=>{
   if(d.dshift){const n=+d.dshift;const isP=d.which==='prog';let x=n?addD(parse(isP?day:eqDay),n):today();
     if(iso(x)<HMIN())x=parse(HMIN());if(!isP&&x>today())x=today();
     if(isP){day=iso(x);return render()}const ch=iso(x).slice(0,7)!==month;eqDay=iso(x);if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
+  if(d.tkscan!==undefined){const P=pats();return ticketForm(null,{carte:d.tkscan,tech_id:isB()?(P[0]||{}).id:ME.id})}
+  if(d.tkpdf!==undefined){const own=!isB();const L=TK.filter(x=>(own?x.tech_id===ME.id:isPat(x.tech_id))&&(!d.tkpdf||x.carte===d.tkpdf));const cl=(CARTES.find(c=>c[0]===d.tkpdf)||[,''])[1];
+    return busy(t,()=>ticketsPdf(L,`Tickets patron${cl?' · '+cl:''} · ${cap(monF.format(parse(month+'-01')))}`,`tickets-patron-${month}${d.tkpdf?'-'+d.tkpdf:''}.pdf`))}
   if(d.month){month=d.month;return busy(null,async()=>{if(V==='bl')await loadBL();else await loadTickets();render()})}
   if((d.job||d.jobscan)&&cerfaStop((BN.find(b=>b.job_id===(d.job||d.jobscan))||{}).id))return;
   if(d.cerfago){close();return go('bon',d.cerfago).then(()=>scanSheet('cerfa'))}
@@ -3322,7 +3388,7 @@ document.addEventListener('click',e=>{
     await must(sb.from('charges').upsert({id:1,data,updated_at:new Date().toISOString()}));CH=data;CHX=null;render();toast('Charges enregistrées')});
   if(a==='pushon')return busy(t,async()=>{PUSHERR='';try{const ok=await pushSub(true);if(ok){render();toast('🔔 Notifications activées');const reg=await navigator.serviceWorker.ready;reg.showNotification('🔔 Notifications activées',{body:'Vous recevrez ici les rappels des heures et des rapports.',icon:'icon2-192.png'}).catch(()=>{})}else render()}catch(e){PUSHERR=errMsg(e);render()}});
   if(a==='pushre')return location.reload();
-  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();if(V==='facs')await loadFacX(1);render();toast('À jour')});
+  if(a==='refresh')return busy(t,async()=>{await loadAll();if(['frais','patron','equipe','tech'].includes(V))await loadTickets();if(V==='bon')await loadBonTickets(cur);if(V==='compta')await loadR();if(V==='heures')await loadH();if(V==='facs'||V==='fac')await loadFac();if(V==='facs')await loadFacX(1);render();toast('À jour')});
   if(a==='newjob')return jobForm();
   if(a==='jobforclient')return jobForm({client_id:cur,tech_id:techs()[0]?.id||'',date:day,time:'08:00',type:'Hors garantie',defaut:''});
   if(a==='addline'){const b=bon(cur);b.lignes.push({ref:'',des:'',q:'1',pu:''});touchBon();render();const ins=m.querySelectorAll('[data-l$=".ref"]');ins[ins.length-1]?.focus();return}
@@ -3340,6 +3406,8 @@ document.addEventListener('click',e=>{
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
   if(a==='newticket')return ticketForm();
+  if(a==='tkpdf'){const C=fraisCtx();const w=C.who?tname(C.who):"l'équipe";return busy(t,()=>ticketsPdf(C.curL,`Tickets de ${w} · ${cap(monF.format(parse(month+'-01')))}`,`tickets-${C.who?fold(w).replace(/[^a-z0-9]+/g,'-')+'-':''}${month}.pdf`))}
+  if(a==='factkpdf')return busy(t,async()=>{month=facM;await loadTickets();const L=TK.filter(x=>!x.carte);await ticketsPdf(L,`Tickets de l'équipe · ${cap(monF.format(parse(facM+'-01')))}`,`tickets-${facM}.pdf`)});
   if(a==='newbl')return blForm();
   if(a==='catpick')return catPick(t.dataset.for);
   if(a==='catnew')return catForm();
