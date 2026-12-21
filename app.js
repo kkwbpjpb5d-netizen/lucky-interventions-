@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.1000';
+const APPV='20261221.1100';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -191,7 +191,7 @@ async function loadAll(){
   await loadNotes();
   ME=PROF.find(p=>p.id===ME.id)||ME;
   await loadCat();await loadPF();await loadFac();
-  HTD=null;  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);
+  HTD=null;  if(OQU===ME.id)qApply();setOff(false);snapSave();if(OQ.length)setTimeout(qFlush,0);setTimeout(signPj,0);
 }
 async function loadTickets(){
   const [y,m]=month.split('-').map(Number);
@@ -531,7 +531,7 @@ const onDay=(j,s)=>j.date===s||(!!j.date_fin&&j.date<=s&&s<=j.date_fin);
 const notifNow=d=>{const t=iso(today()),tm=iso(addD(today(),1));return d<=t||(d===tm&&new Date().getHours()>=19)};
 function jobStatus(j){const b=BN.find(x=>x.job_id===j.id);return b?b.status:'prevue'}
 // pièces jointes d'une intervention (bordereau Métro, bon de commande…) : ajoutées par le bureau, ouvertes par le technicien
-const pjList=j=>(j.pj||[]).length?`<div class="pjs">${j.pj.map(f=>`<button type="button" data-pjo="${esc(f.path)}">${/pdf/i.test(f.type||f.name)?'📄':'🖼️'} ${esc(f.name)}</button>`).join('')}</div>`:'';
+const pjList=j=>(j.pj||[]).length?`<div class="pjs">${j.pj.map(f=>{const u=purl('pj',f.path),lb=`${/pdf/i.test(f.type||f.name)?'📄':'🖼️'} ${esc(f.name)}`;return u?`<a class="btnl pjl" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${lb}</a>`:`<button type="button" data-pjo="${esc(f.path)}">${lb}</button>`}).join('')}</div>`:'';
 async function pjUpload(jobId,files){const up=[];
   for(const f of files){const ex=(f.name.split('.').pop()||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,5)||(/pdf/.test(f.type)?'pdf':'jpg');
     const path=jobId+'/'+rid()+'.'+ex;const {error}=await sb.storage.from('pj').upload(path,f,{contentType:f.type||undefined});
@@ -539,9 +539,14 @@ async function pjUpload(jobId,files){const up=[];
   return up}
 const PLF=new WeakMap(); // fichiers joints aux lignes de « Créer un programme » (gardés en mémoire jusqu'à l'envoi)
 const pjAccept=(list,files)=>{for(const f of files){if(f.size>20*1024*1024){toast(f.name+' : trop lourd (20 Mo maximum)');continue}list.push(f)}};
-function pjOpen(path){const w=window.open('','_blank');
-  sb.storage.from('pj').createSignedUrl(path,3600).then(({data,error})=>{if(error||!data){if(w)w.close();toast(OFF?'Pas de réseau : la pièce jointe ne peut pas s\'ouvrir.':'Pièce jointe introuvable.');return}
-    if(w)w.location.href=data.signedUrl;else location.href=data.signedUrl})}
+// liens des pièces jointes signés à l'avance : un vrai lien s'ouvre dans un onglet indépendant, sans bloquer l'appli
+let PJT=0;
+async function signPj(){if(OFF)return;if(Date.now()-PJT>5*3600e3){for(const k of Object.keys(URLS))if(k.startsWith('pj/'))delete URLS[k];PJT=Date.now()}
+  const p=[...JB,...RDV].flatMap(j=>(j.pj||[]).map(f=>f.path)).filter(Boolean);if(!p.length)return;
+  const before=Object.keys(URLS).length;try{await signUrls('pj',[...new Set(p)])}catch(e){return}if(Object.keys(URLS).length!==before&&$('ov').hidden&&!['bon','reglages','client'].includes(V))render()}
+function pjOpen(path){
+  sb.storage.from('pj').createSignedUrl(path,3600).then(({data,error})=>{if(error||!data){toast(OFF?'Pas de réseau : la pièce jointe ne peut pas s\'ouvrir.':'Pièce jointe introuvable.');return}
+    URLS['pj/'+path]=data.signedUrl;const w=window.open(data.signedUrl,'_blank','noopener');if(!w)render()})}
 function jobCard(j){
   if(!isB())return tJobCard(j);
   const c=jcli(j)||{rs:'Client supprimé',ville:''};const st=jobStatus(j);
