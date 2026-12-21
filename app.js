@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0200';
+const APPV='20261221.0300';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -302,15 +302,19 @@ function sideBuild(){
   const grp=Object.keys(GRP).map(k=>{const on=k===g,bd=badge[k];
     const subs=on&&GRP[k].length>1?`<div class="sdsubs">${GRP[k].map(s=>`<button type="button" class="sdsub" data-go="${s}" aria-current="${b===s}">${SUBL[s]}${subB[s]?`<small>${subB[s]}</small>`:''}</button>`).join('')}</div>`:'';
     return `<div class="sdg${on?' on':''}"><button type="button" class="sdit" data-go="${GRP[k][0]}" aria-current="${on}"${bd?` aria-describedby="sdb-${k}"`:''}>${ic(SIDEI[k])}<span>${GLAB[k]}</span>${bd?`<span class="sdbadge" id="sdb-${k}" title="${bd[1]}"><span class="sr-only">${bd[1]}</span><span aria-hidden="true">${bd[0]}</span></span>`:''}</button>${subs}</div>`}).join('');
-  const cnt={};BN.filter(x=>(x.date||'').slice(0,7)===mo&&x.status!=='brouillon').forEach(x=>{const e=(x.cli.entrepot||'').trim();if(e)cnt[e]=(cnt[e]||0)+1});
-  const ents=[...new Set([...(Array.isArray(S.entrepots)?S.entrepots.map(e=>String(e.nom||'').trim()):[]),...Object.keys(cnt)].filter(Boolean))].sort((a,c)=>(cnt[c]||0)-(cnt[a]||0)||a.localeCompare(c,'fr')).slice(0,6);
+  // un seul entrée par entrepôt : « Metro Strasbourg » = « Métro  strasbourg » (accents, majuscules, espaces ignorés)
+  const ek=x=>fold(x).replace(/\s+/g,' ').trim(),eN={},eV={},cnt={};
+  (Array.isArray(S.entrepots)?S.entrepots:[]).forEach(e=>{const n=String(e.nom||'').trim(),k=ek(n);if(k&&!eN[k])eN[k]=n});
+  BN.filter(x=>(x.date||'').slice(0,7)===mo&&x.status!=='brouillon').forEach(x=>{const e=(x.cli.entrepot||'').trim(),k=ek(e);if(!k)return;cnt[k]=(cnt[k]||0)+1;(eV[k]=eV[k]||{})[e]=(eV[k][e]||0)+1});
+  const eLab=k=>eN[k]||Object.entries(eV[k]||{}).sort((a,c)=>c[1]-a[1])[0][0];
+  const ents=[...new Set([...Object.keys(eN),...Object.keys(cnt)])].sort((a,c)=>(cnt[c]||0)-(cnt[a]||0)||eLab(a).localeCompare(eLab(c),'fr')).slice(0,6);
   const ini=String(ME.name||'?').trim().slice(0,2).toUpperCase();
   const act=document.activeElement&&document.activeElement.id==='sq'?[document.activeElement.selectionStart]:null;
   el.innerHTML=`<nav class="sdnav" aria-label="Menu du bureau">
    <div class="sdhd"><img src="logo.png" alt="Lucky Installations" width="98" height="40"><span>Espace bureau</span></div>
    <label class="sdq">${ic('search')}<span class="sr-only">Rechercher un rapport</span><input type="search" id="sq" autocomplete="off" placeholder="Client, n° de rapport…" value="${esc(q)}"></label>
    ${grp}
-   ${ents.length?`<span class="sdh">Entrepôts · ce mois</span><div class="sdents">${ents.map((e,i)=>`<button type="button" class="sdsub sdent" data-sideent="${esc(e)}"><i style="background:${SIDEC[i%SIDEC.length]}"></i><span>${esc(e)}</span><small>${cnt[e]||0}</small></button>`).join('')}</div>`:''}
+   ${ents.length?`<span class="sdh">Entrepôts · ce mois</span><div class="sdents">${ents.map((e,i)=>`<button type="button" class="sdsub sdent" data-sideent="${esc(eLab(e))}"><i style="background:${SIDEC[i%SIDEC.length]}"></i><span>${esc(eLab(e))}</span><small>${cnt[e]||0}</small></button>`).join('')}</div>`:''}
    <div class="sdme"><span class="sdav">${esc(ini)}<i></i></span><span class="sdmn"><b>${esc(ME.name||'')}</b><small>Connecté</small></span>
     <button type="button" data-go="reglages" aria-label="Réglages" title="Réglages">${ic('gear')}</button><button type="button" data-act="logout" aria-label="Sortir" title="Sortir">${ic('off')}</button></div>
   </nav>
@@ -3975,7 +3979,7 @@ function b6Heures(){
 function b6Bons(){
   const ST={todo:['À traiter',b=>b.status==='envoye'],cours:['En cours',b=>b.status==='brouillon'],traite:['Traités',b=>b.status==='traite'],tous:['Tous',()=>true],nocli:['Client manquant',b=>!(b.cli.rs||'').trim()]};
   let base=[...BN];if(ftech)base=base.filter(b=>b.tech_id===ftech);
-  if(q)base=base.filter(b=>(nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design+' '+(b.metro&&b.metro.num||'')+' '+(b.cli.entrepot||'')).toLowerCase().includes(q));
+  if(q)base=base.filter(b=>fold((nb(b.num)+' '+b.cli.rs+' '+tname(b.tech_id)+' '+b.mat.design+' '+(b.metro&&b.metro.num||'')+' '+(b.cli.entrepot||'')).replace(/\s+/g,' ')).includes(fold(q).replace(/\s+/g,' ')));
   if(B6R.k)base=base.filter(b=>b.kind===B6R.k);
   const list=base.filter(ST[B6R.st][1]);
   const waiting=BN.filter(b=>b.status==='envoye').length;
