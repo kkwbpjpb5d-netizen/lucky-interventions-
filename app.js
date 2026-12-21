@@ -3,7 +3,7 @@
 const SUPABASE_URL='https://kxmvwsskcajjcvylyyes.supabase.co';
 const SUPABASE_KEY=window.LUCKY_KEY||'';
 const NAMES=['Kevin','Tommy','Burak','Joseph','Luc'];
-const APPV='20261221.0700';
+const APPV='20261221.0800';
 const CO={name:'LUCKY INSTALLATIONS',addr:'10 rue des Pyrénées - DIDENHEIM 68350',tel:'03 89 45 72 23 - 06 34 84 37 12'};
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -107,13 +107,37 @@ const jInfo=(j,c)=>infoIn([...JTXT.map(k=>j&&typeof j[k]==='string'?j[k]:''),c&&
 function jcli(j){const c=client(j.client_id);if(!c)return c;const noA=!(c.adresse||c.ville),noT=!c.tel;if(!noA&&!noT)return c;
   const d=jInfo(j,c);if(!(noA&&(d.adresse||d.ville))&&!(noT&&d.tel))return c;
   return {...c,...(noA&&(d.adresse||d.ville)?{adresse:d.adresse||'',cp:d.cp||c.cp||'',ville:d.ville||''}:{}),...(noT&&d.tel?{tel:d.tel}:{})}}
+/* ========= Code postal retrouvé tout seul (Base Adresse Nationale) ========= */
+// grandes villes à plusieurs codes : il faut la rue ; sans rue, on ne devine que si la commune n'a qu'un code postal
+const CPC={};
+async function cpFind(adr,ville){
+  adr=String(adr||'').replace(/\s+/g,' ').trim();ville=String(ville||'').replace(/\s+/g,' ').trim();if(!ville)return null;
+  const k=fold(adr+'|'+ville);if(k in CPC)return CPC[k];const fv=fold(ville).replace(/[^a-z0-9]+/g,' ').replace(/\bcedex\b.*$/,'').trim();
+  const same=c=>{const x=fold(c||'').replace(/[^a-z0-9]+/g,' ').trim();return x===fv||x.replace(/\bst\b/g,'saint')===fv.replace(/\bst\b/g,'saint')};
+  let res=null;
+  if(adr&&/[a-z]{3}/i.test(adr)){for(const u of ['https://data.geopf.fr/geocodage/search?limit=5&q=','https://api-adresse.data.gouv.fr/search/?limit=5&q=']){
+    try{const r=await fetch(u+encodeURIComponent(adr+' '+ville));if(!r.ok)continue;const j=await r.json();
+      const f=(j.features||[]).find(f=>f.properties&&f.properties.postcode&&['housenumber','street','locality'].includes(f.properties.type)&&(f.properties.score||0)>=.45&&same(f.properties.city));
+      res=f?{cp:f.properties.postcode,ville:f.properties.city}:null;break}catch(e){}}}
+  if(!res){try{const r=await fetch('https://geo.api.gouv.fr/communes?fields=nom,codesPostaux&limit=8&nom='+encodeURIComponent(ville));if(r.ok){const L=(await r.json()).filter(c=>same(c.nom));
+    const cps=[...new Set(L.flatMap(c=>c.codesPostaux||[]))];if(cps.length===1)res={cp:cps[0],ville:L[0].nom}}}catch(e){}}
+  CPC[k]=res;return res}
+// fiche client sans code postal : on le cherche et on l'enregistre
+async function cliCpFix(c){if(!c||String(c.cp||'').trim()||!String(c.ville||'').trim())return false;const r=await cpFind(c.adresse,c.ville);if(!r)return false;
+  c.cp=r.cp;const u=await sb.from('clients').update({cp:r.cp}).eq('id',c.id);return !u.error}
+async function cpBon(b){if(!b||!b.cli||String(b.cli.cp||'').trim()||!String(b.cli.ville||'').trim())return;const r=await cpFind(b.cli.adresse,b.cli.ville);if(!r||String(b.cli.cp||'').trim())return;
+  b.cli.cp=r.cp;touchBon();const e=document.querySelector('[data-b="cli.cp"]');if(e&&!e.value)e.value=r.cp}
+async function cpAll(btn){const L=CL.filter(c=>!c.passage&&!String(c.cp||'').trim()&&String(c.ville||'').trim());if(!L.length)return toast('Toutes les fiches avec une ville ont déjà leur code postal.');
+  let ok=0;const ko=[];for(const [i,c] of L.entries()){if(btn)btn.textContent=`Recherche… ${i+1}/${L.length}`;(await cliCpFix(c))?ok++:ko.push(c.rs);await new Promise(r=>setTimeout(r,120))}
+  render();open(`<button class="x" type="button" data-act="close">Fermer</button><h2>Codes postaux</h2><p>${ok} fiche${ok>1?'s':''} complétée${ok>1?'s':''}.</p>${ko.length?`<p><b>${ko.length} à vérifier</b> (rue absente ou ville à plusieurs codes postaux) :</p><ul>${ko.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`)}
+const cpTimed=(p,ms=3500)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
 // nouveau client tapé ou collé : on range les infos dans la fiche, et on réutilise la fiche si elle existe déjà (même n° de carte ou même nom)
 async function newCli(text){
   const o=cliParse(text)||{rs:String(text||'').trim()};o.rs=(o.rs||String(text).trim()).slice(0,120);
   const ex=CL.find(c=>!c.passage&&((o.carte&&c.carte===o.carte)||fold(c.rs).trim()===fold(o.rs).trim()));
   if(ex){const fill={};for(const k of ['contact','carte','adresse','cp','ville','tel','email'])if(o[k]&&!ex[k])fill[k]=o[k];
-    if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',ex.id).select().single();if(!u.error)Object.assign(ex,u.data)}return ex}
-  const c=await must(sb.from('clients').insert(o).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));return c}
+    if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',ex.id).select().single();if(!u.error)Object.assign(ex,u.data)}await cpTimed(cliCpFix(ex));return ex}
+  const c=await must(sb.from('clients').insert(o).select().single());CL.push(c);CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));await cpTimed(cliCpFix(c));return c}
 const cliPrev=t=>{const o=cliParse(t);return o&&(o.ville||o.tel||o.carte)?[o.rs,o.contact,o.adresse,[o.cp,o.ville].filter(Boolean).join(' '),o.tel?'☎ '+o.tel:'',o.carte?'carte '+o.carte:''].filter(Boolean).join(' · '):''};
 function cliFind(text,n=8){const w=fold(text).split(/\s+/).filter(Boolean);if(!w.length)return [];const r=[];for(const c of CL){if(c.passage)continue;const h=cliHay(c);if(w.every(x=>h.includes(x))){r.push(c);if(r.length>=n)break}}return r}
 const bon=id=>BN.find(b=>b.id===id);
@@ -1305,6 +1329,7 @@ async function send(btn){
   // nouveau client rempli à la main : on crée sa fiche pour la prochaine fois
   if(!b.client_id&&b.cli.rs.trim()){try{const ex=CL.find(c=>fold(c.rs)===fold(b.cli.rs.trim())&&(!b.cli.ville||!c.ville||fold(c.ville)===fold(b.cli.ville)));
     if(ex)b.client_id=ex.id;else{const c=await must(sb.from('clients').insert(Object.assign(pickRow(pick(b.cli)),{rs:b.cli.rs.trim()})).select().single());CL.push(c);CL.sort((x,y)=>x.rs.localeCompare(y.rs,'fr'));b.client_id=c.id}touchBon()}catch(e){}}
+  if(!String(b.cli.cp||'').trim()&&String(b.cli.ville||'').trim())await cpTimed(cpBon(b));
   b._send=1;await setStatus(b,'envoye',btn);b._send=0;
   if(b.status==='envoye')open(`${fxSent()}<h2>${kname(b.kind)} N° ${nb(b.num)} envoyé au bureau</h2><p>Le bureau le voit maintenant dans la liste des bons, avec les photos et les signatures.</p>
   <div id="mailst"></div>
@@ -1333,7 +1358,7 @@ function vClients(){
   return b6Clients();
   let list=CL.filter(c=>!c.passage);const nCL=list.length;
   if(q)list=cliFind(q,1e9);
-  return `<div class="head"><div><h1>Clients</h1><p>${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}</p></div><button type="button" class="btn-y" data-act="newclient">+ Client</button></div>
+  return `<div class="head"><div><h1>Clients</h1><p>${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}</p></div><div class="row">${CL.some(c=>!c.passage&&!String(c.cp||'').trim()&&String(c.ville||'').trim())?'<button type="button" data-act="cpall">📮 Compléter les codes postaux manquants</button>':''}<button type="button" class="btn-y" data-act="newclient">+ Client</button></div></div>
   <input type="search" id="q" placeholder="Rechercher un client, une ville, un téléphone…" value="${esc(q)}" style="max-width:420px;margin-bottom:12px">
   <div class="scroll"><table class="tbl stack"><thead><tr><th>Raison sociale</th><th>Ville</th><th>Contact</th><th>Téléphone</th><th class="num">Bons</th></tr></thead><tbody>
   ${list.map(c=>`<tr class="click" data-cli="${c.id}"><td data-l="Client"><b>${esc(c.rs)}</b></td><td data-l="Ville">${esc(c.ville)}</td><td data-l="Contact">${esc(c.contact)}</td><td data-l="Téléphone" style="white-space:nowrap">${esc(c.tel)}</td><td data-l="Bons" class="num">${BN.filter(b=>b.client_id===c.id).length}</td></tr>`).join('')||'<tr><td colspan="5" class="free">Aucun client. Ajoutez le premier avec « + Client ».</td></tr>'}
@@ -2177,6 +2202,7 @@ async function plSend(btn){
       if(Object.keys(fill).length){const u=await sb.from('clients').update(fill).eq('id',c.id).select().single();if(!u.error)Object.assign(c,u.data)}
       for(const k of Object.keys(fill).length?['defaut','entrepot']:['entrepot']){let v=String(it.r[k]||'');for(const x of d.raw)v=v.replace(x,' ');it.r[k]=v.replace(/\s+/g,' ').replace(/^[\s,;:–-]+|[\s,;:–-]+$/g,'').trim()}}
     CL.sort((a,b)=>a.rs.localeCompare(b.rs,'fr'));
+    await Promise.all([...new Set(items.map(it=>it.r.client_id))].map(id=>cpTimed(cliCpFix(client(id)))));
     const rows=TT.flatMap(tid=>items.map(({dt,r})=>({client_id:r.client_id,tech_id:tid,date:dt,time:r.time,type:r.type,defaut:r.defaut.trim(),entrepot:(r.entrepot||client(r.client_id)?.entrepot||'').trim(),...(r.kind?{kind:r.kind}:{}),...(TT.length>1?{equipe:TT}:{})})));
     let res=await sb.from('jobs').insert(rows).select();
     if(res.error&&/entrepot/.test(res.error.message||'')){res=await sb.from('jobs').insert(rows.map(({entrepot,...x})=>x)).select();if(!res.error)res.data.forEach((j,i)=>j.entrepot=rows[i].entrepot)}
@@ -2624,7 +2650,7 @@ function vFac(){
     const ko=s.lines.some(l=>!num(l.pu));const sub=r2(s.lines.reduce((a,l)=>a+num(l.q)*num(l.pu),0));
     return `<section class="b6card fxs" style="--fc:${col}"><div class="fxsh">
      <div class="fxd">${dd?`<b>${pad(dd.getDate())}</b><small>${esc(cap(new Intl.DateTimeFormat('fr-FR',{month:'short'}).format(dd)).replace('.',''))}</small>`:'<b>—</b>'}</div>
-     <div class="fxt"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier"><span class="fxm">${[tid?esc(tname(tid)):'',bs.map(b=>'Rapport N° '+nb(b.num)).join(', ')].filter(Boolean).join(' · ')}<span class="b6pill ${ko?'b6-warn':'b6-ok'}" data-fcsp="${i}">${ko?'À chiffrer':'Chiffré'}</span></span></div>
+     <div class="fxt"><span class="fxtw"><input data-fst="${i}" value="${esc(s.titre)}" aria-label="Titre du dossier" placeholder="Titre de l'intervention"><button type="button" class="fxpen" data-fspen="${i}" aria-label="Modifier le titre" title="Modifier le titre">${ic('pen')}</button></span><span class="fxm">${[tid?esc(tname(tid)):'',bs.map(b=>'Rapport N° '+nb(b.num)).join(', ')].filter(Boolean).join(' · ')}<span class="b6pill ${ko?'b6-warn':'b6-ok'}" data-fcsp="${i}">${ko?'À chiffrer':'Chiffré'}</span></span></div>
      <div class="fxsub"><span>Sous-total HT</span><b data-fcst="${i}">${eur(sub)}</b></div>
      <div class="fxsa">${bs.map(b=>`<button type="button" class="b6btn" data-fcbon="${b.id}" title="Ouvrir le rapport du technicien">Voir le rapport${bs.length>1?' du '+fd(b.date):''}</button>`).join('')}<button type="button" class="b6btn ic" data-fsdel="${i}" aria-label="Retirer ce dossier">✕</button></div></div>
      <div class="fxl"><div class="fxr fxhd"><span>Libellé</span><span>Qté</span><span>Unité</span><span>P.U HT</span><span>TVA %</span><span>Total HT</span><span></span></div>
@@ -3347,6 +3373,7 @@ document.addEventListener('click',e=>{
   if(d.dshift){const n=+d.dshift;const isP=d.which==='prog';let x=n?addD(parse(isP?day:eqDay),n):today();
     if(iso(x)<HMIN())x=parse(HMIN());if(!isP&&x>today())x=today();
     if(isP){day=iso(x);return render()}const ch=iso(x).slice(0,7)!==month;eqDay=iso(x);if(ch){month=eqDay.slice(0,7);return busy(t,async()=>{await loadTickets();render()})}return render()}
+  if(d.fspen!==undefined){const x=document.querySelector(`[data-fst="${d.fspen}"]`);if(x){x.focus();x.select()}return}
   if(d.tkscan!==undefined){const P=pats();return ticketForm(null,{carte:d.tkscan,tech_id:isB()?(P[0]||{}).id:ME.id})}
   if(d.tkpdf!==undefined){const own=!isB();const L=TK.filter(x=>(own?x.tech_id===ME.id:isPat(x.tech_id))&&(!d.tkpdf||x.carte===d.tkpdf));const cl=(CARTES.find(c=>c[0]===d.tkpdf)||[,''])[1];
     return busy(t,()=>ticketsPdf(L,`Tickets patron${cl?' · '+cl:''} · ${cap(monF.format(parse(month+'-01')))}`,`tickets-patron-${month}${d.tkpdf?'-'+d.tkpdf:''}.pdf`))}
@@ -3497,6 +3524,7 @@ document.addEventListener('click',e=>{
   if(a==='newbon')return kindPick(null,'fill');
   if(a==='delbon')return open(`<h2>Supprimer le bon N° ${nb(bon(cur).num)} ?</h2><p>Le bon sera supprimé définitivement. Les photos restent dans la fiche du client.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delbon2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delbon2')return busy(t,async()=>{await must(sb.from('bons').delete().eq('id',cur));BN=BN.filter(x=>x.id!==cur);close();go('bons');toast('Bon supprimé')});
+  if(a==='cpall')return busy(t,()=>cpAll(t));
   if(a==='newclient')return busy(t,async()=>{const c=await must(sb.from('clients').insert({rs:'Nouveau client'}).select().single());CL.push(c);await go('client',c.id);m.querySelector('[data-cf=rs]')?.select()});
   if(a==='delclient')return open(`<h2>Supprimer ce client ?</h2><p>Ses interventions prévues et ses photos seront supprimées. Ses bons sont gardés.</p><div class="row" style="justify-content:flex-end"><button type="button" data-act="close">Annuler</button><button type="button" class="btn-k" data-act="delclient2" style="background:var(--red);border-color:var(--red)">Supprimer</button></div>`);
   if(a==='delclient2')return busy(t,async()=>{await must(sb.from('clients').delete().eq('id',cur));CL=CL.filter(c=>c.id!==cur);JB=JB.filter(j=>j.client_id!==cur);close();go('clients');toast('Client supprimé')});
@@ -3531,7 +3559,7 @@ m.addEventListener('input',e=>{
   if(d.b){const b=bon(cur);setPath(b,d.b,t.type==='checkbox'?t.checked:t.value);if(d.b==='metro.clos')t.closest('.clos').classList.toggle('on',t.checked);touchBon();updTot();return}
   if(d.l){const [i,k]=d.l.split('.');bon(cur).lignes[+i][k]=t.value;touchBon();updTot();return}
   if(t.id==='hname'){HS.p=t.value;return}
-  if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));return}
+  if(d.cf){const c=client(cur);c[d.cf]=t.value;later('client'+c.id,()=>must(sb.from('clients').update(pickRow(c)).eq('id',c.id)));if((d.cf==='adresse'||d.cf==='ville')&&!String(c.cp||'').trim())later('cp'+c.id,async()=>{const r=await cpFind(c.adresse,c.ville);if(r&&!String(c.cp||'').trim()){c.cp=r.cp;const e=m.querySelector('[data-cf=cp]');if(e&&!e.value)e.value=r.cp;await must(sb.from('clients').update({cp:r.cp}).eq('id',c.id));toast('Code postal trouvé : '+r.cp)}});return}
   if(d.set){S[d.set]=d.set==='email'||d.set==='copie_globale'?t.value.trim():t.value;later('set',()=>must(sb.from('settings').update({email:S.email,copie_globale:S.copie_globale??'exploitation@lucky-installations.fr',z1:num(S.z1),z2:num(S.z2),z3:num(S.z3),taux:num(S.taux),km:num(S.km),tva:num(S.tva)}).eq('id',1)));return}
   if(d.pname){const pr=PROF.find(x=>x.id===d.pname);pr.name=t.value.trim()||pr.name;later('pn'+pr.id,()=>must(sb.from('profiles').update({name:pr.name}).eq('id',pr.id)));return}
   if(d.budget){const pr=PROF.find(x=>x.id===d.budget);const v=t.value.trim();pr.budget=v===''?null:num(v);later('bud'+pr.id,()=>must(sb.from('profiles').update({budget:pr.budget}).eq('id',pr.id)));return}
@@ -3583,6 +3611,7 @@ m.addEventListener('change',e=>{
   if(d.actChange==='tech'){const b=bon(cur);b.tech_id=t.value||null;touchBon();return render()}
   if(d.addph&&t.files.length)return addPhotos([...t.files],d.addph);
   if(d.b==='diag'||d.b==='horsZone'||(t.type==='radio'&&/^prev\./.test(d.b||'')))render();
+  if(d.b==='cli.adresse'||d.b==='cli.ville')cpBon(bon(cur));
 });
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ME&&ME.name&&$('ov').hidden&&!['bon','client','reglages'].includes(V)){loadAll().then(()=>['frais','equipe','tech'].includes(V)?loadTickets():null).then(render).catch(()=>{})}});
 
@@ -4195,7 +4224,7 @@ function b6Clients(){
     <div class="b6sep"><b>Dernières interventions</b>${bs.length?bs.map(b=>`<button type="button" class="b6ln b6lnb" data-bon="${b.id}"><span>${fd(b.date)} · ${esc(b.mat.design||kname(b.kind))}</span><span class="kd k-${b.kind}">${kname(b.kind)}</span></button>`).join(''):'<p class="note" style="margin:0">Aucun rapport pour ce client.</p>'}</div>
     <div class="b6g2"><button type="button" class="b6btn" data-cli="${sc.id}">${ic('pen')}Ouvrir la fiche</button>${sc.tel?`<a class="b6btn" href="tel:${esc(String(sc.tel).split('/')[0].replace(/[^\d+]/g,''))}">${ic('phone')}Appeler</a>`:'<span></span>'}</div>
     <button type="button" class="b6btn pri big" data-b6job="${sc.id}">${ic('plus')}Nouvelle intervention</button></section>`})():'';
-  return `<div class="b6">${b6head(`${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}`,'Clients',`<button type="button" class="b6btn pri" data-act="newclient">${ic('plus')}Client</button>`)}
+  return `<div class="b6">${b6head(`${nCL} client${nCL>1?'s':''} recensé${nCL>1?'s':''}`,'Clients',`${CL.some(c=>!c.passage&&!String(c.cp||'').trim()&&String(c.ville||'').trim())?`<button type="button" class="b6btn" data-act="cpall">${ic('pin')}Compléter les codes postaux</button>`:''}<button type="button" class="b6btn pri" data-act="newclient">${ic('plus')}Client</button>`)}
   <div class="b6grid"><div class="b6col">
    <div class="b6row b6wrap"><input type="search" id="q" class="b6q big" placeholder="Nom, ville, téléphone, N° de carte…" value="${esc(q)}">${Object.entries(F).filter(([k])=>!['dbl','adr'].includes(k)||B6C.f===k).map(([k,[l,f]])=>`<button type="button" class="b6chip${B6C.f===k?' on':''}" data-b6cf="${k}">${l} <small>${all.filter(f).length}</small></button>`).join('')}</div>
    ${nD||nA||nT?`<div class="b6card b6pad b6rang"><span><b>À ranger :</b> ${[nD?nD+' fiche'+(nD>1?'s':'')+' en double possible':'',nA?nA+' avec l’adresse dans le nom':'',nT?nT+' sans téléphone':''].filter(Boolean).join(' · ')}</span><span class="b6row b6wrap">${nD?'<button type="button" class="b6btn" data-b6cf="dbl">Voir les doublons</button>':''}${nA?'<button type="button" class="b6btn" data-b6cf="adr">Voir les noms à corriger</button>':''}</span></div>`:''}

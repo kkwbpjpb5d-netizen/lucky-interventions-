@@ -1521,6 +1521,10 @@ body.bside .lside{display:flex;position:fixed;left:16px;top:16px;bottom:16px;z-i
 @media(max-width:700px){.fxsh{flex-wrap:wrap}.fxt{flex-basis:calc(100% - 70px)}.fxsub{text-align:left}.fxsa{margin-left:auto}
  .fxhd{display:none}.fxr{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);row-gap:6px}.fxr>input:first-child{grid-column:1/-1}.fxr>b{text-align:center}.fxr>.fxx{justify-self:end}
  .fxg4,.fxg3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.fxtw{display:flex;align-items:center;gap:6px;min-width:0}.fxtw input{flex:1;min-width:0}
+.fxpen{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;border:1px solid color-mix(in srgb,var(--fc,var(--navy)) 45%,transparent);background:transparent;color:var(--fc,var(--navy));cursor:pointer}
+.fxpen:hover,.fxpen:focus-visible{background:var(--fc,var(--navy));color:#fff}.fxpen svg{width:15px;height:15px}
+.fxt input[data-fst]:focus{outline:2px solid var(--fc,var(--navy));outline-offset:2px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -1538,8 +1542,8 @@ el.addEventListener('animationend',function(e){if(e.target===el)el.remove()});se
 <nav class="bot" id="bot"></nav>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" hidden></div>
-<script src="config.js?v=202612210700"></script>
-<script src="supabase.js?v=202612210700"></script>
-<script src="app.js?v=202612210700"></script>
+<script src="config.js?v=202612210800"></script>
+<script src="supabase.js?v=202612210800"></script>
+<script src="app.js?v=202612210800"></script>
 </body>
 </html>
